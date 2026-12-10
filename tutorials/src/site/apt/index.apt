@@ -36,146 +36,148 @@ OfficeFloor Tutorials
    * <<Thread injection>> assigns dedicated thread pools to functions based on their dependencies.
      Java 21 and 25 virtual threads now cover the common case, so this is mostly a tuning option.
 
-  The first section covers existing Spring MVC functionality delivered through OfficeFloor function
-  injection.  The second covers function orchestration.  It composes an endpoint from small,
-  single-purpose functions wired together in YAML.  The third shows where OfficeFloor goes beyond
-  Spring MVC, adding capabilities such as thread injection and polyglot procedure logic.
+  These tutorials build applications directly on the OfficeFloor framework.  Start with
+  {{{./native/native-core/RestHttpServer/index.html}REST}}, then follow the sections below.
+
+  Using Spring Boot?  {{{https://spring.officefloor.net/}OfficeSpring}} adds the same YAML endpoints
+  to an existing Spring Boot application, and its tutorials cover Spring beans, Spring Web MVC,
+  WebFlux and JEE within OfficeFloor.  Further modules, such as other HTTP servers, serverless
+  platforms and NoSQL datastores, are in {{{https://github.com/officefloor/OfficeExtras}OfficeExtras}}.
 
   All tutorials are part of the OfficeFloor continuous builds and their source can be found
   {{{https://github.com/officefloor/OfficeFloor/tree/master/tutorials}here}}.
 
 
-* Spring Boot
+* Building Applications
 
-  For developers already using Spring Boot, this is the starting point.  The
-  {{{../springboot/officefloor-rest-spring-boot-starter/index.html}OfficeFloor REST Spring Boot Starter}} adds REST
-  YAML composition to your existing Spring Boot application without requiring any code migration.
-  Your Spring beans, security, persistence, and all other Spring configuration remain unchanged.
-  OfficeFloor simply takes over the declaration of REST endpoints via YAML files.
+** Core REST and Dependency Injection
 
-  The starter is published to Maven Central, so no additional repository configuration is needed.
-  Add the single dependency to your <<<pom.xml>>> and Maven downloads it automatically.
+  The foundation tutorials for OfficeFloor REST applications.
 
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
 || Tutorial                                                    || Description                                               || Covered
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestGettingStartedHttpServer/index.html}Getting Started}} | Add the single starter dependency, write one YAML file, and serve your first REST endpoint. No controllers, no annotations. | OfficeFloor REST Spring Boot Starter\
-|                                                              |                                                            | YAML endpoint basics\
-|                                                              |                                                            | Spring bean injection
+| {{{./native/native-core/RestHttpServer/index.html}REST}}            | Declare REST endpoints as YAML configuration; dependency inject request data and services. | REST\
+|                                                              |                                                            | @PathParameter , HttpException
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestHttpServer/index.html}Spring REST}} | YAML naming conventions, multi-method service classes, multiple path variables, and custom response headers via ResponseEntity. | YAML naming conventions\
-|                                                              |                                                            | method: for multi-method classes\
-|                                                              |                                                            | ResponseEntity
+| {{{./native/native-core/DiPojoHttpServer/index.html}Dependency Injection}} | Dependency inject plain old Java objects (POJOs) into REST procedures. | Dependency Injection
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestSpringBoot3HttpServer/index.html}Spring Boot 3}} | Add OfficeFloor REST to an existing Spring Boot 3 application using the version-specific starter. Explains which starter to choose for SB3 vs SB4 and how to migrate between them. | officefloor-rest-spring-boot-3-starter\
-|                                                              |                                                            | Starter version selection
+| {{{./native/native-core/EnvironmentHttpServer/index.html}Environment}} | Configure application behaviour across environments using properties and profiles. | @Property , Profile
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestExceptionHttpServer/index.html}Exception Handling}} | Handle exceptions thrown from REST service methods and map them to HTTP responses. | @ExceptionHandler\
-|                                                              |                                                            | REST error handling
+| {{{./native/native-core/LoggerHttpServer/index.html}Logging}}       | Inject loggers that identify their location within the application. | Logger
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestValidationHttpServer/index.html}Validation}} | Validate request payloads and path parameters using Bean Validation. | @Valid\
-|                                                              |                                                            | ConstraintViolationException
+| {{{./native/native-core/VariableHttpServer/index.html}Variables}} | Pass values downstream with variables, without the caller sending them directly. | In / Out / Val / Var
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestSecurityHttpServer/index.html}Spring Security}} | Secure REST endpoints using Spring Security with OfficeFloor REST composition. | Spring Security\
-|                                                              |                                                            | HTTP authorisation
+| {{{./native/native-core/SwaggerHttpServer/index.html}OpenAPI / Swagger}} | Generate OpenAPI documentation from OfficeFloor REST YAML endpoint declarations. | {{{https://www.openapis.org/}OpenAPI}}\
+|                                                              |                                                            | {{{https://swagger.io/}Swagger}}
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestCorsHttpServer/index.html}CORS}}   | Configure Cross-Origin Resource Sharing for REST endpoints. | CORS\
-|                                                              |                                                            | @CrossOrigin
-*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestOpenApiHttpServer/index.html}OpenAPI / Swagger}} | Generate OpenAPI documentation from REST YAML endpoint declarations. | OpenAPI\
-|                                                              |                                                            | Swagger UI
-*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestThymeleafHttpServer/index.html}Thymeleaf}} | Render Thymeleaf server-side templates from OfficeFloor REST YAML composition. | Thymeleaf\
-|                                                              |                                                            | Server-side rendering
-*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestServletHttpServer/index.html}Servlet Interop}} | Inject HttpServletRequest and HttpServletResponse directly into REST service methods. | HttpServletRequest\
-|                                                              |                                                            | HttpServletResponse
-*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestQualifierHttpServer/index.html}Qualifier}} | Disambiguate multiple Spring beans of the same type using @Qualifier in service methods. | @Qualifier\
-|                                                              |                                                            | Bean disambiguation
-*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestDataJpaHttpServer/index.html}Spring Data JPA}} | Integrate Spring Data JPA repositories with transaction governance in REST YAML composition. | Spring Data JPA\
-|                                                              |                                                            | @Transactional governance
-*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestActuatorHttpServer/index.html}Actuator}} | Spring Boot Actuator health, info, and metrics endpoints continue to work alongside OfficeFloor REST YAML endpoints with no additional configuration. | spring-boot-starter-actuator\
-|                                                              |                                                            | /actuator/health
-*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestConversionReference/index.html}Conversion Reference}} | Side-by-side reference for converting a Spring MVC REST application to OfficeFloor REST YAML configuration. Covers all common substitutions from endpoint declaration to transaction governance. | Spring → OfficeFloor mapping\
-|                                                              |                                                            | Conversion checklist
+| {{{./native/native-core/ExceptionHttpServer/index.html}Exception Handling}} | Handle and map exceptions within OfficeFloor REST flows. | @Parameter\
+|                                                              |                                                            | Exception handling
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
 
 
+** Persistence
 
-* Function Orchestration
-
-  These tutorials cover OfficeFloor's function orchestration model: composing an endpoint from small,
-  single-purpose functions wired together in YAML.  Each function is a plain Java method handling one concern,
-  and the YAML names the functions, their order, how state flows between them, and the cross-cutting
-  concerns that wrap them.  The final two tutorials apply the complete producer to action to responder
-  pattern to a REST resource, with the naming conventions that keep it navigable.
+  Connecting OfficeFloor applications to relational databases with JDBC, JPA and Flyway.
 
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
 || Tutorial                                                    || Description                                               || Covered
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestFunctionHttpServer/index.html}Function Injection}} | Compose a multi-function request pipeline via YAML. Conditional branching with @Flow, sequential continuation with return values, and typed data passing between functions. | @Flow\
-|                                                              |                                                            | @Parameter\
-|                                                              |                                                            | Pipeline composition
+| {{{./native/native-persistence/DatabaseHttpServer/index.html}Database}} | Dependency inject a customised managed object backed by a database connection pool. | ManagedObjectSource
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestVariableHttpServer/index.html}Variables}} | Pass state downstream through a procedure flow without coupling callers to callees. | Out\<T\>\
-|                                                              |                                                            | @Val
-*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestGovernanceHttpServer/index.html}Governance}} | Wrap function execution with framework-managed pre/post lifecycle declared in YAML, with no annotations on the service class required. Governed objects implement a typed extension interface; OfficeFloor enrolls them automatically. | officefloor/govern/\
-|                                                              |                                                            | @Govern, @Enforce, @Disregard\
-|                                                              |                                                            | Auto-wire extensions
-*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestCrudHttpServer/index.html}REST CRUD Orchestration}} | Build a full CRUD resource from single-purpose functions for GET, POST, PUT and DELETE.  Load and Build producers, Apply and Save actions, RespondWith responders.  Entities flow between functions as variables; DTOs appear only at the edges. | Load / Build / Save / RespondWith
-*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestFilterHttpServer/index.html}Filtering and Pagination}} | Collection endpoints with an optional query-parameter filter and pagination, combined.  The read side of a resource, where the list stays a single function. | Optional filter and pagination
-*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestRelationshipHttpServer/index.html}Related Entities}} | Two related entities.  A shared Load reused across endpoints, and an ownership-scoped load that finds a child within its parent.  A global load would leak data across parents. | Shared and scoped loads
-*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestResolveHttpServer/index.html}Resolving References}} | A Resolve function enriches an entity by looking up managed references from a second repository, between Build/Apply and Save.  Shared across create and update. | Resolve function
-*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestProblemDetailHttpServer/index.html}Problem Detail Errors}} | Structured RFC 7807 error responses (application/problem+json) via office-level escalation handlers: a domain 404, a validation 400 with field errors, and a catch-all 500. | RFC 7807 error responses
-*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestTestingHttpServer/index.html}Testing Functions}} | Unit test each function as a plain object with the shipped MockVar and MockObjectResponse, then one integration test for the wiring.  A testing pyramid over composed functions. | Unit and integration testing
-*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestOrchestrationReference/index.html}Orchestration Patterns and Naming}} | Reference for the function naming conventions and the request-to-response data flow: validate the DTO, publish the entity via a variable, work only with entities, then transform back to a DTO when responding.  Covers the one-shot request body, @Valid ordering, and variable reference semantics. | Naming and data-flow reference
+| {{{./native/native-persistence/FlywayHttpServer/index.html}Flyway}} | Run Flyway schema migrations on application start up. | {{{https://flywaydb.org/}Flyway}}
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
 
 
-* Beyond Spring MVC: Additional OfficeFloor Capabilities
+** Security
 
-  The following tutorials cover capabilities that OfficeFloor provides over and above what Spring MVC
-  offers.  Thread injection assigns dedicated thread pools to pipeline functions so that socket threads
-  are never blocked waiting on databases or external services.  The remaining tutorials extend that
-  further with reactive interop, implicit state passing via variables, and polyglot procedure logic
-  written in Kotlin, Scala, JavaScript, or other JVM languages.
+  Authentication and authorisation for OfficeFloor REST applications.
 
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
 || Tutorial                                                    || Description                                               || Covered
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestTeamHttpServer/index.html}Thread Injection}} | Assign dedicated thread pools to functions based on their dependencies. Socket threads are freed immediately; blocking database calls run on a separate team. | Teams\
-|                                                              |                                                            | Thread injection\
-|                                                              |                                                            | officefloor/teams/
+| {{{./native/native-security/AuthenticationHttpServer/index.html}Authentication}} | Configure HTTP authentication across REST endpoints. | Authentication
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestManagedObjectHttpServer/index.html}Managed Objects}} | Declare managed objects via YAML with PROCESS, THREAD, or FUNCTION scope. Implement ManagedObjectSource for flows and asynchronous completion managed by the OfficeFloor framework. | officefloor/managedobjects/\
-|                                                              |                                                            | ManagedObjectSource flows\
-|                                                              |                                                            | PROCESS / THREAD / FUNCTION scope
+| {{{./native/native-security/JwtHttpServer/index.html}JWT}}          | Single-server application with combined JWT security and authority. | JWT Security\
+|                                                              |                                                            | JWT Authority
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestSupplierHttpServer/index.html}Supplier}} | Register a library of related managed objects from a single YAML declaration. A SupplierSource holds shared state (connections, queues, DI containers) and vends it through multiple typed wrappers, ideal for third-party library integration. | officefloor/suppliers/\
-|                                                              |                                                            | SupplierSource\
-|                                                              |                                                            | Library integration
+| {{{./native/native-security/JwtAuthorityHttpServer/index.html}JWT Authority}} | Dedicated JWT authority server issuing and renewing tokens. | JWT Authority
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestKotlinHttpServer/index.html}Kotlin}}  | Implement REST procedure logic in Kotlin alongside Java procedures. | Polyglot Kotlin
+| {{{./native/native-security/JwtResourceHttpServer/index.html}JWT Resource}} | JWT-secured resource server validating tokens issued by a separate authority. | JWT Security
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestScalaHttpServer/index.html}Scala}}    | Implement REST procedure logic in Scala alongside Java procedures. | Polyglot Scala
+| {{{./native/native-security/SessionHttpServer/index.html}Session}}  | Store and retrieve state between requests using the HTTP session. | @HttpSessionStateful
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestJavaScriptHttpServer/index.html}JavaScript}} | Implement REST procedure logic in JavaScript via GraalVM. | Polyglot JavaScript\
+| {{{./native/native-security/SecurePageHttpServer/index.html}Secure Page}} | Require HTTPS for an entire page and its links. | Template Secure
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+| {{{./native/native-security/SecureLinkHttpServer/index.html}Secure Link}} | Require HTTPS for an individual link within a page. | Link Secure
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+
+
+** Infrastructure and Concurrency
+
+  OfficeFloor's {{{https://sagenschneider.blogspot.com/2019/02/inversion-of-coupling-control.html}IOCC}}
+  model provides fine-grained control over threads, start-up ordering, and modularisation.
+  These tutorials explore that infrastructure layer.
+
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+|| Tutorial                                                    || Description                                               || Covered
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+| {{{./native/native-infrastructure/TeamHttpServer/index.html}Thread Injection}} | Assign specific thread teams to procedures to performance-tune the application. | Thread Injection
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+| {{{./native/native-infrastructure/ThreadAffinityHttpServer/index.html}Thread Affinity}} | Bind procedures to CPU cores using the Executive for cache-friendly execution. | Executive
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+| {{{./native/native-infrastructure/StartBeforeHttpServer/index.html}Start-up Ordering}} | Declare ordered start-up dependencies between ManagedObjectSource instances. | start-before , start-after
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+| {{{./native/native-infrastructure/ActivityHttpServer/index.html}Activity}} | Modularise REST YAML configuration into reusable Activity units. | Activity (Section)
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+| {{{./native/native-infrastructure/TestHttpServer/index.html}Testing}} | Unit, system, and integration test OfficeFloor REST applications. | Unit / System / Integration testing
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+
+
+** Static Content
+
+  For modern single-page applications, the REST YAML endpoints provide the API and static assets
+  are served directly from the classpath.
+
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+|| Tutorial                                                    || Description                                               || Covered
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+| {{{./native/native-core/StaticContentHttpServer/index.html}Static Content}} | Serve SPA assets (HTML, CSS, JavaScript) from the <<<PUBLIC/>>> classpath directory alongside REST endpoints. | /PUBLIC
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+
+
+* Polyglot
+
+  Write individual procedures in any JVM language.  Each procedure in a REST YAML flow can be
+  implemented in a different language; OfficeFloor injects dependencies and executes them together
+  in one pipeline.
+
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+|| Tutorial                                                    || Description                                               || Covered
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+| {{{./features/features-polyglot/ScalaHttpServer/index.html}Scala}}    | Implement OfficeFloor procedure logic in Scala. | Polyglot Scala\
+|                                                              |                                                            | Scala Procedure
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+| {{{./features/features-polyglot/KotlinHttpServer/index.html}Kotlin}}  | Implement OfficeFloor procedure logic in Kotlin. | Polyglot Kotlin
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+| {{{./features/features-polyglot/JavaScriptHttpServer/index.html}JavaScript}} | Implement OfficeFloor procedure logic in JavaScript via GraalVM. | Polyglot JavaScript\
 |                                                              |                                                            | GraalVM
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestCatsHttpServer/index.html}Cats Effect}} | Integrate Cats Effect functional IO into OfficeFloor REST composition. | {{{https://typelevel.org/cats-effect/}Cats Effect}}
+| {{{./features/features-polyglot/CatsHttpServer/index.html}Cats Effect}} | Integrate Cats Effect functional IO into OfficeFloor REST composition. | {{{https://typelevel.org/cats-effect/}Cats Effect}}
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
-| {{{./springboot/SpringRestZioHttpServer/index.html}ZIO}}        | Integrate ZIO functional effects into OfficeFloor REST composition. | {{{https://zio.dev}ZIO}}
+| {{{./features/features-polyglot/ZioHttpServer/index.html}ZIO}}        | Integrate ZIO functional effects into OfficeFloor REST composition. | {{{https://zio.dev}ZIO}}
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
 
+
+* Deployment
+
+  OfficeFloor applications start from a single command, so they deploy as an executable jar or a
+  container image.
+
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+|| Tutorial                                                    || Description                                               || Covered
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+| {{{./cloud/cloud-platforms/DeployHttpServer/index.html}Deploy}}    | Package and deploy an OfficeFloor application including Docker containerisation. | Deploy , Docker
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+| {{{./legacy/HttpServletHttpServer/index.html}Embed in HttpServlet Container}} | Embed WoOF inside an existing HttpServlet container such as Tomcat or Jetty. | Servlet , PaaS / Cloud
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+

@@ -73,4 +73,4 @@ CMD ["java", "-Dhttp.port=8080", "-jar", "server.jar"]
 
 *Next
 
-  The {{{../AwsSamHttpServer/index.html}next tutorial}} covers deploying as an AWS Serverless Application Model (SAM) function.
+  The {{{https://github.com/officefloor/OfficeExtras/tree/master/tutorials/cloud/platforms/AwsSamHttpServer}next tutorial}} covers deploying as an AWS Serverless Application Model (SAM) function.

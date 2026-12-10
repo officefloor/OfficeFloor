@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/officefloor/OfficeFloor/discussions
     about: Ask questions, share ideas, or get help using OfficeFloor here rather than opening an issue.
   - name: Documentation & tutorials
-    url: https://officefloor.net/tutorials/index.html
-    about: The tutorial series covers the YAML endpoint model and Spring integration.
+    url: https://framework.officefloor.net/tutorials/index.html
+    about: The tutorial series covers the YAML endpoint model and the OfficeFloor framework.

@@ -11,7 +11,7 @@
 	<artifactId>bom</artifactId>
 	<version>${revision}</version>
 	<packaging>pom</packaging>
-	<url>http://officefloor.net/</url>
+	<url>https://framework.officefloor.net/</url>
 	<licenses>
 		<license>
 			<name>Apache License, Version 2.0</name>

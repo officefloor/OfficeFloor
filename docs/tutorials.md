@@ -1,59 +1,64 @@
-# Spring Boot Plugin Tutorials
+# OfficeFloor Tutorials
 
-The OfficeFloor Spring Boot tutorial series covers the YAML endpoint model and its integration
-with the wider Spring ecosystem. Each tutorial is a complete, runnable Spring Boot project.
+Each tutorial is a complete, runnable OfficeFloor application, built and tested as part of the
+OfficeFloor continuous build.
 
 The full series with narrated explanations is on the website:
-[https://officefloor.net/tutorials/index.html](https://officefloor.net/tutorials/index.html).
+[https://framework.officefloor.net/tutorials/index.html](https://framework.officefloor.net/tutorials/index.html).
 Each entry below links to its runnable source on GitHub.
+
+Using Spring Boot? See the [OfficeSpring tutorials](https://spring.officefloor.net/tutorials/index.html).
 
 ## Start here
 
-* **[Getting Started](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestGettingStartedHttpServer)** — from zero to a running REST endpoint: one dependency, one YAML file. See also [Getting Started](getting-started.md).
-* **[Spring REST HTTP Server](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestHttpServer)** — the YAML endpoint model in depth: naming conventions, multi-method service classes, multiple path variables, custom response headers.
-* **[Spring Boot 3 REST](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestSpringBoot3HttpServer)** — choosing the correct version-specific starter for your Spring Boot generation.
-* **[Spring REST to OfficeFloor Conversion Reference](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestConversionReference)** — the mechanical substitutions to convert a Spring MVC `@RestController` into YAML composition.
+* **[Getting Started](getting-started.md)**: one dependency, one YAML file and one class, from zero to a running endpoint.
 
-## Function orchestration
+## Core REST and Dependency Injection
 
-Composing an endpoint from small, single-purpose functions wired together in YAML — the function is the unit of composition, the YAML is the specification.
+* **[REST](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/RestHttpServer)**: Declare REST endpoints as YAML configuration; dependency inject request data and services.
+* **[Dependency Injection](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/DiPojoHttpServer)**: Dependency inject plain old Java objects (POJOs) into REST procedures.
+* **[Environment](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/EnvironmentHttpServer)**: Configure application behaviour across environments using properties and profiles.
+* **[Logging](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/LoggerHttpServer)**: Inject loggers that identify their location within the application.
+* **[Variables](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/VariableHttpServer)**: Pass values downstream with variables, without the caller sending them directly.
+* **[OpenAPI / Swagger](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/SwaggerHttpServer)**: Generate OpenAPI documentation from OfficeFloor REST YAML endpoint declarations.
+* **[Exception Handling](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/ExceptionHttpServer)**: Handle and map exceptions within OfficeFloor REST flows.
 
-* **[Function](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestFunctionHttpServer)** — multi-function endpoints with `next:` and `outputs:` (Continuation Injection).
-* **[Variable](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestVariableHttpServer)** — passing state downstream between functions via `Out<T>` / `@Val`, without coupling caller to callee.
-* **[Governance](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestGovernanceHttpServer)** — wrapping function execution with cross-cutting concerns via `govern:`.
-* **[Exception](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestExceptionHttpServer)** — handling exceptions (escalations) via `escalations:` and global handlers.
-* **[REST CRUD Orchestration](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestCrudHttpServer)** — a full CRUD resource built from `Load`/`Build` producers, `Apply`/`Save` actions and `RespondWith` responders for GET, POST, PUT and DELETE.
-* **[Filtering and Pagination](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestFilterHttpServer)** — collection endpoints with an optional query-parameter filter combined with pagination.
-* **[Related Entities](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestRelationshipHttpServer)** — two related entities showing a shared `Load` reused across endpoints and an ownership-scoped load that finds a child within its parent.
-* **[Resolving References](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestResolveHttpServer)** — a `Resolve` function that enriches an entity by looking up managed references, shared across create and update.
-* **[Problem Detail Errors](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestProblemDetailHttpServer)** — structured RFC 7807 error responses via office-level escalation handlers (domain 404, validation 400 with field errors, catch-all 500).
-* **[Testing Functions](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestTestingHttpServer)** — unit testing individual functions with the shipped `MockVar` and `MockObjectResponse`, and one integration test for the wiring.
-* **[Orchestration Patterns and Naming](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestOrchestrationReference)** — the function naming conventions and the DTO to entity to DTO data-flow, plus the one-shot request body, `@Valid` ordering and variable reference-semantics rules.
+## Persistence
 
-## Beyond Spring MVC — additional capabilities
+* **[Database](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/persistence/DatabaseHttpServer)**: Dependency inject a customised managed object backed by a database connection pool.
+* **[Flyway](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/persistence/FlywayHttpServer)**: Run Flyway schema migrations on application start up.
 
-Capabilities OfficeFloor provides over and above Spring MVC, through its function and thread injection.
+## Security
 
-* **[Managed Object](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestManagedObjectHttpServer)** — OfficeFloor Managed Objects, the native unit of state.
-* **[Supplier](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestSupplierHttpServer)** — supplying a library of related managed objects from a single declaration.
-* **[Team](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestTeamHttpServer)** — Thread Injection: assigning threads/pools to functions.
+* **[Authentication](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/security/AuthenticationHttpServer)**: Configure HTTP authentication across REST endpoints.
+* **[JWT](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/security/JwtHttpServer)**: Single-server application with combined JWT security and authority.
+* **[JWT Authority](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/security/JwtAuthorityHttpServer)**: Dedicated JWT authority server issuing and renewing tokens.
+* **[JWT Resource](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/security/JwtResourceHttpServer)**: JWT-secured resource server validating tokens issued by a separate authority.
+* **[Session](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/security/SessionHttpServer)**: Store and retrieve state between requests using the HTTP session.
+* **[Secure Page](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/security/SecurePageHttpServer)**: Require HTTPS for an entire page and its links.
+* **[Secure Link](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/security/SecureLinkHttpServer)**: Require HTTPS for an individual link within a page.
 
-## Spring ecosystem integration
+## Infrastructure and Concurrency
 
-* **[Data JPA](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestDataJpaHttpServer)** — Spring Data JPA with YAML composition and transaction governance.
-* **[Security](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestSecurityHttpServer)** — securing endpoints with Spring Security.
-* **[Validation](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestValidationHttpServer)** — Bean Validation with YAML composition.
-* **[Qualifier](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestQualifierHttpServer)** — `@Qualifier` injection into service methods.
-* **[Actuator](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestActuatorHttpServer)** — Spring Boot Actuator production endpoints.
-* **[OpenAPI](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestOpenApiHttpServer)** — YAML endpoints appearing in generated OpenAPI documentation.
-* **[CORS](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestCorsHttpServer)** — configuring Cross-Origin Resource Sharing.
-* **[Servlet](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestServletHttpServer)** — direct injection of `jakarta.servlet.http.HttpServletRequest`.
-* **[Thymeleaf](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestThymeleafHttpServer)** — server-side HTML rendering from service methods.
+* **[Thread Injection](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/infrastructure/TeamHttpServer)**: Assign specific thread teams to procedures to performance-tune the application.
+* **[Thread Affinity](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/infrastructure/ThreadAffinityHttpServer)**: Bind procedures to CPU cores using the Executive for cache-friendly execution.
+* **[Start-up Ordering](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/infrastructure/StartBeforeHttpServer)**: Declare ordered start-up dependencies between ManagedObjectSource instances.
+* **[Activity](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/infrastructure/ActivityHttpServer)**: Modularise REST YAML configuration into reusable Activity units.
+* **[Testing](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/infrastructure/TestHttpServer)**: Unit, system, and integration test OfficeFloor REST applications.
 
-## Other JVM languages and effect systems
+## Static Content
 
-* **[Kotlin](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestKotlinHttpServer)** — endpoint logic in Kotlin.
-* **[Scala](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestScalaHttpServer)** — endpoint logic in Scala.
-* **[JavaScript](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestJavaScriptHttpServer)** — JavaScript via GraalVM.
-* **[Cats Effect](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestCatsHttpServer)** — using Cats Effect within a handler.
-* **[ZIO](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestZioHttpServer)** — using ZIO within a handler.
+* **[Static Content](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/StaticContentHttpServer)**: Serve SPA assets (HTML, CSS, JavaScript) from the `PUBLIC/` classpath directory alongside REST endpoints.
+
+## Polyglot
+
+* **[Scala](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/features/polyglot/ScalaHttpServer)**: Implement OfficeFloor procedure logic in Scala.
+* **[Kotlin](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/features/polyglot/KotlinHttpServer)**: Implement OfficeFloor procedure logic in Kotlin.
+* **[JavaScript](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/features/polyglot/JavaScriptHttpServer)**: Implement OfficeFloor procedure logic in JavaScript via GraalVM.
+* **[Cats Effect](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/features/polyglot/CatsHttpServer)**: Integrate Cats Effect functional IO into OfficeFloor REST composition.
+* **[ZIO](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/features/polyglot/ZioHttpServer)**: Integrate ZIO functional effects into OfficeFloor REST composition.
+
+## Deployment
+
+* **[Deploy](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/cloud/platforms/DeployHttpServer)**: Package and deploy an OfficeFloor application including Docker containerisation.
+* **[Embed in HttpServlet Container](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/legacy/HttpServletHttpServer)**: Embed WoOF inside an existing HttpServlet container such as Tomcat or Jetty.
