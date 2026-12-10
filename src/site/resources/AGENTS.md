@@ -156,6 +156,10 @@ Declare only what the step needs; they resolve by role:
   status. Setting the status on `ServerHttpConnection` does not work: `send` replaces it.
 - `@Parameter T` (`net.officefloor.plugin.section.clazz.Parameter`) — the previous
   step's return value, a `@Flow` argument, or a thrown escalation.
+- In a Java class section (`addSection(Class)` in tests or Java configuration, not a
+  YAML step), a method with an exception `@Parameter` handles that exception for the
+  class's other methods. Never pass an exception between methods as `@Parameter`: wrap
+  it, or the handler and the method that rethrows it loop until out of memory.
 
 ### Passing state between steps — `Out<T>` / `@Val`
 

@@ -54,6 +54,19 @@ import net.officefloor.plugin.section.clazz.loader.FunctionDecoration;
 
 /**
  * {@link Class} {@link SectionSource}.
+ * <p>
+ * Each method of the {@link Class} is a function of the section. A method whose
+ * {@link Parameter} is a {@link Throwable} is also the section's handler for
+ * that {@link Throwable} type, handling it when escalated from the other
+ * methods of the section (a method never handles its own escalation). Only one
+ * method handles each type: when several have the same type, the last one
+ * loaded is the handler.
+ * <p>
+ * Therefore, do not pass a {@link Throwable} between methods as the
+ * {@link Parameter} (for example, as the {@link Next} argument). The receiving
+ * method becomes a handler, and if a method it flows to escalates that
+ * {@link Throwable}, the flow loops back to the handler without end. Wrap the
+ * {@link Throwable} in another object instead.
  * 
  * @author Daniel Sagenschneider
  */
