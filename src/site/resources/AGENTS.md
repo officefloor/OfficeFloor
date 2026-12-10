@@ -1,0 +1,209 @@
+## OfficeFloor REST endpoints
+
+Applies when adding or changing REST endpoints. This project serves REST through
+OfficeFloor Function Injection on WoOF (Web on OfficeFloor): each endpoint is a
+pipeline of small function classes wired together in YAML. There are no controllers.
+
+- Requires `net.officefloor.web:woof` in the build, with the `net.officefloor:bom`
+  imported for versions. The application starts from `net.officefloor.OfficeFloorMain`.
+- Define each endpoint as a YAML file under `src/main/resources/officefloor/rest/`,
+  named `<path>.<METHOD>.yml` (e.g. `owners/{ownerId}.PUT.yml` → `PUT /owners/{ownerId}`).
+- One small function class per step; compose steps with `next:` and `outputs:`.
+- Do NOT add Spring MVC, JAX-RS or servlet controllers, or a `main` class.
+- Errors: a handler YAML in `officefloor/escalation/`, not try/catch in each step.
+- Spring Boot project? These rules do not apply: use the OfficeSpring rules at
+  https://spring.officefloor.net/AGENTS.md.
+
+### Worked example — `PUT /owners/{ownerId}`
+
+The whole shape of an endpoint. The sections after this one are the reference.
+
+`src/main/resources/officefloor/rest/owners/{ownerId}.PUT.yml`
+
+```yaml
+# First step runs first. Validate before Load so an invalid body is a 400,
+# not masked by a 404 for a missing owner.
+validate:
+  class: com.example.owner.ValidateOwner
+  next: load
+load:
+  class: com.example.owner.LoadOwner
+  next: apply
+apply:
+  class: com.example.owner.ApplyOwner
+  next: save
+save:
+  class: com.example.owner.SaveOwner
+  next: respond
+respond:
+  class: com.example.owner.RespondWithOwner
+```
+
+```java
+@HttpObject // parsed from the JSON request body, once per request
+public record OwnerRequest(String firstName, String lastName) {}
+
+// One public method each. State moves by Out<T> (set) → @Val (read), matched by type.
+public class ValidateOwner {
+  public void validate(OwnerRequest request) throws InvalidOwnerException {
+    if (request.lastName() == null || request.lastName().isBlank())
+      throw new InvalidOwnerException("lastName is required"); // handled below
+  }
+}
+public class LoadOwner {
+  public void load(@HttpPathParameter("ownerId") String ownerId, OwnerRepository repository,
+      Out<Owner> ownerOut) throws OwnerNotFoundException {
+    int id = Integer.parseInt(ownerId); // path, query and header values arrive as String
+    Owner owner = repository.findById(id);
+    if (owner == null) throw new OwnerNotFoundException(id);
+    ownerOut.set(owner);
+  }
+}
+public class ApplyOwner { // @Val yields the stored object, not a copy — mutate in place
+  public void apply(OwnerRequest request, @Val Owner owner) {
+    owner.setFirstName(request.firstName());
+    owner.setLastName(request.lastName());
+  }
+}
+public class SaveOwner {
+  public void save(@Val Owner owner, OwnerRepository repository) {
+    repository.save(owner);
+  }
+}
+public class RespondWithOwner {
+  public void respond(@Val Owner owner, ObjectResponse<OwnerResponse> response) {
+    response.send(OwnerResponse.from(owner)); // this step responds; 200 by default
+  }
+}
+```
+
+`src/main/resources/officefloor/objects/OwnerRepository.yml` (state injected by type)
+
+```yaml
+managed-object:
+  class: com.example.owner.OwnerRepository
+```
+
+```java
+public class OwnerRepository {
+  private @Dependency EntityManager entityManager; // net.officefloor.plugin.clazz.Dependency
+
+  public Owner findById(int id) { return entityManager.find(Owner.class, id); }
+  public void save(Owner owner) { entityManager.persist(owner); }
+}
+```
+
+`src/main/resources/officefloor/escalation/com.example.owner.OwnerNotFoundException.yml`
+
+```yaml
+handle:
+  class: com.example.owner.HandleOwnerNotFound
+```
+
+```java
+public class HandleOwnerNotFound {
+  public void handle(@Parameter OwnerNotFoundException ex,
+      @HttpResponse(status = 404) ObjectResponse<Problem> response) {
+    response.send(new Problem(ex.getMessage()));
+  }
+}
+```
+
+### Step wiring
+
+Each top-level YAML entry is a developer-chosen step name; the first is the entry
+point. `class:` names the function. **Give each function class exactly one public
+method** — several public methods fail at start-up unless every reference adds
+`method:`.
+
+- `next: <step>` — run that step afterwards. This step's return value arrives there
+  as `@Parameter T`.
+- `outputs: { <name>: <step> }` — conditional branches. Declare a
+  `@FunctionalInterface` parameter annotated `@Flow("<name>")`
+  (`net.officefloor.plugin.section.clazz.Flow`) and call it to take the branch; its
+  argument arrives in the target step as `@Parameter`. Not calling it short-circuits.
+
+### Function parameters
+
+Declare only what the step needs; they resolve by role:
+
+- `@HttpPathParameter("name")`, `@HttpQueryParameter("name")`,
+  `@HttpHeaderParameter("name")` (`net.officefloor.web`) — always `String`; parse it
+  yourself. Declaring `int` fails at start-up.
+- The request body — annotate the request DTO class with `@HttpObject` and declare it
+  as a parameter. It is parsed once per request and **any** step may declare it. Never
+  republish it with `Out<T>`: a variable of the same type fails at start-up
+  ("already added").
+- Managed objects — declared under `officefloor/objects/` (`managed-object:` with
+  `class:` for a plain class, or `source:` for a managed object source such as a
+  `DataSource` or JPA `EntityManager`); injected by type. A plain class gets its own
+  dependencies through `@Dependency` fields.
+- `ObjectResponse<T>` (`net.officefloor.web.ObjectResponse`) — send the response as
+  JSON with `response.send(dto)`. Annotate the parameter
+  `@HttpResponse(status = 201)` (`net.officefloor.web.HttpResponse`) for another
+  status. Setting the status on `ServerHttpConnection` does not work: `send` replaces it.
+- `@Parameter T` (`net.officefloor.plugin.section.clazz.Parameter`) — the previous
+  step's return value, a `@Flow` argument, or a thrown escalation.
+
+### Passing state between steps — `Out<T>` / `@Val`
+
+Steps do not call each other. Beyond the single `@Parameter` hand-off, publish state
+into a variable (`net.officefloor.plugin.variable`):
+
+- Producer declares `Out<T>` and calls `set(...)`; consumer declares `@Val T`.
+- Matching is **by type**.
+- `@Val` yields the same object the producer stored, **not a copy** — so an `Apply`
+  step mutates the entity in place and later steps see the change.
+
+### Naming
+
+Verb plus entity: `Load<E>` (fetch by path parameter, publishes `Out<E>`, throws when
+absent) · `Build<E>` (construct from body) · `Validate<E>` (check the body) ·
+`Apply<E>` (mutate) · `Save<E>` · `Delete<E>` · `RespondWith<E>` (200) ·
+`RespondWith<E>Created` (`@HttpResponse(status = 201)`) · `RespondWithNoContent`.
+
+Keep DTOs at the edges — request body in at the first step, response DTO out at the
+responder. Steps in between work with entities.
+
+### Validation and transactions
+
+- There is no `@Valid`: a `Validate<E>` step checks the body and throws a checked
+  exception, routed to a handler that responds 400. Put it first, so an invalid body
+  is a 400 rather than a 404 from a later `Load`.
+- The JPA `EntityManager` (`officejpa`) runs one transaction per request, committed
+  when the request completes — **including when an error response is sent**. So do
+  every check that can fail (validate, load, resolve references) before any step that
+  changes an entity, and do not rely on rollback.
+
+### Errors
+
+Functions throw; handlers respond. The exception must be **checked** (`extends
+Exception`) so it appears in the `throws` clause. Put the handler in
+`officefloor/escalation/<fully.qualified.ExceptionClass>.yml`, taking the exception as
+`@Parameter` and responding via `@HttpResponse(status = …) ObjectResponse<T>`. For a
+handler or step that only needs a status, throw
+`new HttpException(HttpStatus.FORBIDDEN, null, "message")`
+(`net.officefloor.server.http`; the third argument is the response body). Anything
+unhandled is sent as a 500 with `{"error":"<message>"}`.
+
+### Security
+
+Require HTTPS for a whole endpoint file, or for a path and everything below it with a
+`<path>.yml` file (no method in the name):
+
+```yaml
+composition:
+  secure: true
+```
+
+Authentication is configured under `officefloor/security/`; follow the security
+tutorials rather than writing filters.
+
+### Testing
+
+Test endpoints in memory with `MockWoofServerExtension` (`net.officefloor.web:woof_test`):
+`server.send(MockHttpServer.mockRequest("/owners/1"))` then
+`.assertJson(200, expected)`. Function classes are plain objects, so unit test them
+directly too.
+
+- Full reference: https://framework.officefloor.net/llms.txt

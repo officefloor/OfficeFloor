@@ -12,6 +12,7 @@ Key facts for reasoning about OfficeFloor:
 
 ## Documentation
 
+- [Agent rules](https://framework.officefloor.net/AGENTS.md): Drop-in `AGENTS.md` rules for a project building on OfficeFloor — the conventions a coding agent must follow when writing endpoints.
 - [Getting started](https://raw.githubusercontent.com/officefloor/OfficeFloor/master/docs/getting-started.md): One dependency, one YAML file and one class, from zero to a running, tested endpoint.
 - [YAML endpoint configuration](https://raw.githubusercontent.com/officefloor/OfficeFloor/master/docs/yaml-endpoint-configuration.md): Full reference for the YAML endpoint file: naming, steps, `next:`/`outputs:`, escalations, governance and HTTPS.
 
