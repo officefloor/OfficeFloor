@@ -22,6 +22,7 @@ package net.officefloor.jdbc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Proxy;
@@ -37,12 +38,18 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 import net.officefloor.compile.classes.OfficeFloorJavaCompiler;
+import net.officefloor.compile.spi.office.OfficeArchitect;
+import net.officefloor.compile.spi.office.OfficeGovernance;
 import net.officefloor.compile.spi.office.OfficeManagedObjectSource;
+import net.officefloor.compile.spi.office.OfficeSection;
 import net.officefloor.compile.test.managedobject.ManagedObjectLoaderUtil;
 import net.officefloor.compile.test.managedobject.ManagedObjectTypeBuilder;
 import net.officefloor.compile.test.officefloor.CompileOfficeFloor;
+import net.officefloor.frame.api.governance.Governance;
 import net.officefloor.frame.api.manage.OfficeFloor;
 import net.officefloor.frame.internal.structure.ManagedObjectScope;
+import net.officefloor.plugin.section.clazz.Next;
+import net.officefloor.plugin.section.clazz.Parameter;
 
 /**
  * Tests the {@link ConnectionManagedObjectSource}.
@@ -98,6 +105,7 @@ public class ConnectionManagedObjectSourceTest {
 		ManagedObjectTypeBuilder type = ManagedObjectLoaderUtil.createManagedObjectTypeBuilder();
 		type.setObjectClass(Connection.class);
 		type.addDependency(ConnectionManagedObjectSource.DependencyKeys.DATA_SOURCE, DataSource.class, null);
+		type.addExtensionInterface(Connection.class);
 
 		// Validate type
 		ManagedObjectLoaderUtil.validateManagedObjectType(type, ConnectionManagedObjectSource.class);
@@ -157,6 +165,113 @@ public class ConnectionManagedObjectSourceTest {
 		// Ensure the connection is closed
 		assertNotNull(MockSection.connection, "Should have connection");
 		assertTrue(MockSection.connection.isClosed(), "Connection used should be closed");
+	}
+
+	/**
+	 * Ensure {@link JdbcTransactionGovernanceSource} commits on leaving governance.
+	 */
+	@Test
+	public void transactionGovernanceCommit() throws Throwable {
+		this.doTransactionGovernanceTest(null);
+	}
+
+	/**
+	 * Ensure {@link JdbcTransactionGovernanceSource} rolls back on escalation.
+	 */
+	@Test
+	public void transactionGovernanceRollback() throws Throwable {
+		this.doTransactionGovernanceTest(new Exception("TEST"));
+	}
+
+	/**
+	 * Undertakes the transaction {@link Governance} test.
+	 * 
+	 * @param failure Possible failure to roll back the transaction.
+	 */
+	private void doTransactionGovernanceTest(Exception failure) throws Throwable {
+
+		// Open the OfficeFloor with transaction governance
+		CompileOfficeFloor compiler = new CompileOfficeFloor();
+		compiler.office((context) -> {
+			OfficeArchitect architect = context.getOfficeArchitect();
+
+			// Create the connection
+			architect.addOfficeManagedObjectSource("mo", ConnectionManagedObjectSource.class.getName())
+					.addOfficeManagedObject("mo", ManagedObjectScope.THREAD);
+
+			// Create the data source for the connection
+			OfficeManagedObjectSource mos = architect.addOfficeManagedObjectSource("DATA_SOURCE",
+					DataSourceManagedObjectSource.class.getName());
+			this.jdbc.loadProperties(mos);
+			mos.addOfficeManagedObject("DATA_SOURCE", ManagedObjectScope.THREAD);
+
+			// Govern the section
+			OfficeGovernance governance = architect.addOfficeGovernance("TRANSACTION",
+					JdbcTransactionGovernanceSource.class.getName());
+			governance.enableAutoWireExtensions();
+			OfficeSection section = context.addSection("GOVERN", TransactionGovernanceSection.class);
+			section.addGovernance(governance);
+		});
+		try (OfficeFloor officeFloor = compiler.compileAndOpenOfficeFloor()) {
+
+			// Invoke the governed functions
+			try {
+				CompileOfficeFloor.invokeProcess(officeFloor, "GOVERN.service", new TransactionGovernanceRequest(failure));
+				assertNull(failure, "Should fail");
+			} catch (Exception ex) {
+				assertNotNull(failure, "Should not fail: " + ex.getMessage());
+				assertEquals("TEST", ex.getMessage(), "Incorrect failure");
+			}
+		}
+
+		// Validate committed or rolled back
+		try (Statement statement = this.jdbc.getConnection().createStatement()) {
+			ResultSet resultSet = statement.executeQuery("SELECT COUNT(*) FROM TEST WHERE ID = 3");
+			assertTrue(resultSet.next(), "Should have count");
+			assertEquals(failure == null ? 1 : 0, resultSet.getInt(1),
+					failure == null ? "Should commit" : "Should roll back");
+		}
+	}
+
+	/**
+	 * Request for transaction {@link Governance} test.
+	 */
+	public static class TransactionGovernanceRequest {
+
+		/**
+		 * Possible failure.
+		 */
+		private final Exception failure;
+
+		/**
+		 * Instantiate.
+		 * 
+		 * @param failure Possible failure.
+		 */
+		private TransactionGovernanceRequest(Exception failure) {
+			this.failure = failure;
+		}
+	}
+
+	/**
+	 * Section for transaction {@link Governance} test.
+	 */
+	public static class TransactionGovernanceSection {
+
+		@Next("next")
+		public TransactionGovernanceRequest service(@Parameter TransactionGovernanceRequest request,
+				Connection connection) throws SQLException {
+			try (Statement statement = connection.createStatement()) {
+				statement.execute("INSERT INTO TEST ( ID, NAME ) VALUES ( 3, 'Governance' )");
+			}
+			return request;
+		}
+
+		public void next(@Parameter TransactionGovernanceRequest request) throws Exception {
+			if (request.failure != null) {
+				throw request.failure;
+			}
+		}
 	}
 
 	public static class MockSection {

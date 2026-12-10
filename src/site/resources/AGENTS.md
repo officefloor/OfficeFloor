@@ -188,9 +188,12 @@ responder. Steps in between work with entities.
   transaction commits when the flow leaves the governed steps, and rolls back when an
   exception escapes them (a handled 4xx or an unhandled 500 alike). Do not call
   `getTransaction()` on the injected `EntityManager`: OfficeFloor manages it.
-- Without `govern: [ transaction ]` the `EntityManager` still commits at the end of the
-  request, **even when an error response is sent** — so never leave a step that
-  changes entities ungoverned.
+- For a plain JDBC `Connection` (`officejdbc`), do the same with
+  `net.officefloor.jdbc.JdbcTransactionGovernanceSource`, and do not call `commit()`
+  or `rollback()` on the injected `Connection`.
+- Without `govern: [ transaction ]` the `EntityManager` or `Connection` still commits
+  at the end of the request, **even when an error response is sent** — so never leave
+  a step that changes data ungoverned.
 
 ### Errors
 

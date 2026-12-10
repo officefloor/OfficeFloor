@@ -304,7 +304,8 @@ service:
 ### Transactions
 
 Wrap JPA `EntityManager` use in a transaction with `JpaTransactionGovernanceSource` from
-`officejpa`:
+`officejpa`. For a plain JDBC `Connection`, use `JdbcTransactionGovernanceSource`
+(`net.officefloor.jdbc`) from `officejdbc` in the same way.
 
 ```yaml
 # File: officefloor/govern/transaction.yml
@@ -327,7 +328,8 @@ save:
 List the governance on **every** function it covers. The transaction spans those functions,
 commits when the flow leaves them normally, and rolls back when an exception escapes them, whether
 it is then handled by an escalation handler or sent as a 500. Without the governance, the
-`EntityManager` commits at the end of the request even when an error response is sent.
+`EntityManager` or `Connection` commits at the end of the request even when an error response is
+sent.
 
 ### Defining governance
 
