@@ -27,6 +27,7 @@
 			<action type="update" dev="sagenschneider">Additional servers, platforms, datastores and persistence providers moved to OfficeExtras repository</action>
 			<action type="fix" dev="sagenschneider">Read JWKS RSA values as unsigned integers</action>
 			<action type="fix" dev="sagenschneider">Answer 400 for JSON that cannot be parsed, without echoing the parse error</action>
+			<action type="add" dev="sagenschneider">JpaTransactionGovernanceSource to commit or roll back the JPA EntityManager transaction around governed functions</action>
 		</release>
 		<release version="4.0.2" date="2026-06-18" description="Spring delayed repsonse to match Spring Boot Architecture">
 			<action type="add" dev="sagenschneider">Spring delayed repsonse to match Spring Boot Architecture</action>

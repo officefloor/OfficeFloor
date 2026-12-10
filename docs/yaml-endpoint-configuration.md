@@ -301,6 +301,36 @@ service:
   govern: [ audit ]
 ```
 
+### Transactions
+
+Wrap JPA `EntityManager` use in a transaction with `JpaTransactionGovernanceSource` from
+`officejpa`:
+
+```yaml
+# File: officefloor/govern/transaction.yml
+governance:
+  source: net.officefloor.jpa.JpaTransactionGovernanceSource
+```
+
+```yaml
+# officefloor/rest/article/{id}.PUT.yml
+load:
+  class: com.example.LoadArticle
+  govern: [ transaction ]
+  next: save
+
+save:
+  class: com.example.SaveArticle
+  govern: [ transaction ]
+```
+
+List the governance on **every** function it covers. The transaction spans those functions,
+commits when the flow leaves them normally, and rolls back when an exception escapes them, whether
+it is then handled by an escalation handler or sent as a 500. Without the governance, the
+`EntityManager` commits at the end of the request even when an error response is sent.
+
+### Defining governance
+
 Each governance is defined by a YAML file under `officefloor/govern/`, the file name being the
 governance name used in `govern:`:
 

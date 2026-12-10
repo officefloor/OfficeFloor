@@ -10,6 +10,7 @@ pipeline of small function classes wired together in YAML. There are no controll
   named `<path>.<METHOD>.yml` (e.g. `owners/{ownerId}.PUT.yml` → `PUT /owners/{ownerId}`).
 - One small function class per step; compose steps with `next:` and `outputs:`.
 - Do NOT add Spring MVC, JAX-RS or servlet controllers, or a `main` class.
+- Transactions: `govern: [ transaction ]` on steps, with `officefloor/govern/transaction.yml`.
 - Errors: a handler YAML in `officefloor/escalation/`, not try/catch in each step.
 - Spring Boot project? These rules do not apply: use the OfficeSpring rules at
   https://spring.officefloor.net/AGENTS.md.
@@ -28,15 +29,26 @@ validate:
   next: load
 load:
   class: com.example.owner.LoadOwner
+  govern: [ transaction ]
   next: apply
 apply:
   class: com.example.owner.ApplyOwner
+  govern: [ transaction ]
   next: save
 save:
   class: com.example.owner.SaveOwner
+  govern: [ transaction ]
   next: respond
 respond:
   class: com.example.owner.RespondWithOwner
+  govern: [ transaction ]
+```
+
+`src/main/resources/officefloor/govern/transaction.yml`
+
+```yaml
+governance:
+  source: net.officefloor.jpa.JpaTransactionGovernanceSource
 ```
 
 ```java
@@ -170,10 +182,15 @@ responder. Steps in between work with entities.
 - There is no `@Valid`: a `Validate<E>` step checks the body and throws a checked
   exception, routed to a handler that responds 400. Put it first, so an invalid body
   is a 400 rather than a 404 from a later `Load`.
-- The JPA `EntityManager` (`officejpa`) runs one transaction per request, committed
-  when the request completes — **including when an error response is sent**. So do
-  every check that can fail (validate, load, resolve references) before any step that
-  changes an entity, and do not rely on rollback.
+- Transactions over the JPA `EntityManager` (`officejpa`) are governance: list
+  `govern: [ transaction ]` on **every** step that reads or writes entities, with
+  `officefloor/govern/transaction.yml` naming `JpaTransactionGovernanceSource`. The
+  transaction commits when the flow leaves the governed steps, and rolls back when an
+  exception escapes them (a handled 4xx or an unhandled 500 alike). Do not call
+  `getTransaction()` on the injected `EntityManager`: OfficeFloor manages it.
+- Without `govern: [ transaction ]` the `EntityManager` still commits at the end of the
+  request, **even when an error response is sent** — so never leave a step that
+  changes entities ungoverned.
 
 ### Errors
 
