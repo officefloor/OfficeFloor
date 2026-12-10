@@ -55,7 +55,7 @@ below). For a Spring Boot 4.x application:
 <dependency>
   <groupId>net.officefloor.springboot</groupId>
   <artifactId>officefloor-rest-spring-boot-4-starter</artifactId>
-  <version>4.0.2</version>
+  <version>4.1.0</version>
 </dependency>
 ```
 

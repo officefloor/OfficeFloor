@@ -1,0 +1,7 @@
+managed-object:
+  source: net.officefloor.jpa.hibernate.HibernateJpaManagedObjectSource
+  properties:
+    persistence.unit.name: zio
+    persistence.dependency: datasource
+  start-after:
+    - net.officefloor.flyway.FlywayMigration

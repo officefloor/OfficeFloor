@@ -45,7 +45,9 @@
 		<module>stage-sonatype</module>
 	</modules>
 	<properties>
-		<revision>4.0.2</revision>
+		<revision>4.1.0</revision>
+		<!-- Version of OfficeFloor (resolved on publishing, so OfficeSpring and OfficeExtras can version separately) -->
+		<officefloor.version>${revision}</officefloor.version>
 		<annotation-version>3.0.0</annotation-version>
 		<ant-version>1.10.17</ant-version>
 		<antrun-version>3.2.0</antrun-version>
@@ -229,11 +231,6 @@
 				<artifactId>officereactor</artifactId>
 				<version>${revision}</version>
 			</dependency>
-			<dependency>
-				<groupId>net.officefloor.vertx</groupId>
-				<artifactId>officevertx</artifactId>
-				<version>${revision}</version>
-			</dependency>
 			<!-- Polyglot -->
 			<dependency>
 				<groupId>net.officefloor.polyglot</groupId>
@@ -309,11 +306,6 @@
 			</dependency>
 			<dependency>
 				<groupId>net.officefloor.server</groupId>
-				<artifactId>officeserver_sam</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.server</groupId>
 				<artifactId>officeserver_test</artifactId>
 				<version>${revision}</version>
 			</dependency>
@@ -330,31 +322,6 @@
 			<dependency>
 				<groupId>net.officefloor.server</groupId>
 				<artifactId>officeserver_servlet_test</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.server</groupId>
-				<artifactId>officeserver_netty</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.server</groupId>
-				<artifactId>officeserver_undertow</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.server</groupId>
-				<artifactId>officeserver_vertx</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.server</groupId>
-				<artifactId>officeserver_googlefunction</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.server</groupId>
-				<artifactId>officeserver_googlefunction_test</artifactId>
 				<version>${revision}</version>
 			</dependency>
 			<!-- Web -->
@@ -439,26 +406,6 @@
 				<version>${revision}</version>
 			</dependency>
 			<!-- JEE -->
-			<dependency>
-				<groupId>net.officefloor.jee</groupId>
-				<artifactId>jee</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.jee</groupId>
-				<artifactId>officejaxrs</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.jee</groupId>
-				<artifactId>officeservlet</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.jee</groupId>
-				<artifactId>officeservlet_war</artifactId>
-				<version>${revision}</version>
-			</dependency>
 			<!-- Persistence -->
 			<dependency>
 				<groupId>net.officefloor.persistence</groupId>
@@ -498,27 +445,7 @@
 			</dependency>
 			<dependency>
 				<groupId>net.officefloor.persistence</groupId>
-				<artifactId>officejdbc_hikari</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.persistence</groupId>
-				<artifactId>officejdbc_postgresql</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.persistence</groupId>
-				<artifactId>officejdbc_postgresql_test</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.persistence</groupId>
 				<artifactId>officejpa</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.persistence</groupId>
-				<artifactId>officejpa_datanucleus</artifactId>
 				<version>${revision}</version>
 			</dependency>
 			<dependency>
@@ -526,152 +453,9 @@
 				<artifactId>officejpa_hibernate</artifactId>
 				<version>${revision}</version>
 			</dependency>
-			<dependency>
-				<groupId>net.officefloor.persistence</groupId>
-				<artifactId>officejpa_eclipselink</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.persistence</groupId>
-				<artifactId>officejpa_postgresql</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.persistence</groupId>
-				<artifactId>officenosql_dynamodb</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.persistence</groupId>
-				<artifactId>officenosql_dynamodb_connect</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.persistence</groupId>
-				<artifactId>officenosql_dynamodb_test</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.persistence</groupId>
-				<artifactId>officenosql_cosmosdb</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.persistence</groupId>
-				<artifactId>officenosql_cosmosdb_connect</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.persistence</groupId>
-				<artifactId>officenosql_cosmosdb_test</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.persistence</groupId>
-				<artifactId>officenosql_firestore</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.persistence</groupId>
-				<artifactId>officenosql_firestore_connect</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.persistence</groupId>
-				<artifactId>officenosql_firestore_test</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.persistence</groupId>
-				<artifactId>officenosql_objectify</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.persistence</groupId>
-				<artifactId>officer2dbc</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.persistence</groupId>
-				<artifactId>officevertx_sqlclient</artifactId>
-				<version>${revision}</version>
-			</dependency>
 			<!-- Cache -->
-			<dependency>
-				<groupId>net.officefloor.cache</groupId>
-				<artifactId>cache</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.cache</groupId>
-				<artifactId>officecache</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.cache</groupId>
-				<artifactId>officecache_constant</artifactId>
-				<version>${revision}</version>
-			</dependency>
 			<!-- Spring -->
-			<dependency>
-				<groupId>net.officefloor.spring</groupId>
-				<artifactId>spring</artifactId>
-				<version>${revision}</version>
-				<type>pom</type>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.spring</groupId>
-				<artifactId>officespring</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.spring</groupId>
-				<artifactId>officespring_data</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.spring</groupId>
-				<artifactId>officespring_jaxrs</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.spring</groupId>
-				<artifactId>officespring_webclient</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.spring</groupId>
-				<artifactId>officespring_webmvc</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.spring</groupId>
-				<artifactId>officespring_webflux</artifactId>
-				<version>${revision}</version>
-			</dependency>
 			<!-- Spring Boot -->
-			<dependency>
-				<groupId>net.officefloor.springboot</groupId>
-				<artifactId>springboot</artifactId>
-				<version>${revision}</version>
-				<type>pom</type>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.springboot</groupId>
-				<artifactId>officefloor-rest-spring-boot-starter</artifactId>
-				<version>${revision}</version>
-				<type>pom</type>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.springboot</groupId>
-				<artifactId>officefloor-rest-spring-boot-3-starter</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.springboot</groupId>
-				<artifactId>officefloor-rest-spring-boot-4-starter</artifactId>
-				<version>${revision}</version>
-			</dependency>
 			<!-- ================================================ -->
 			<!-- Additional Dependencies -->
 			<!-- ================================================ -->
@@ -1043,16 +827,6 @@
 					<version>${revision}</version>
 				</plugin>
 				<plugin>
-					<groupId>net.officefloor.maven</groupId>
-					<artifactId>officefloor-sam-maven-plugin</artifactId>
-					<version>${revision}</version>
-				</plugin>
-				<plugin>
-					<groupId>net.officefloor.maven</groupId>
-					<artifactId>officefloor-googlefunction-maven-plugin</artifactId>
-					<version>${revision}</version>
-				</plugin>
-				<plugin>
 					<groupId>org.springframework.boot</groupId>
 					<artifactId>spring-boot-maven-plugin</artifactId>
 					<version>${spring-version}</version>
@@ -1114,10 +888,9 @@
 				<version>${flatten-maven-version}</version>
 				<inherited>false</inherited>
 				<configuration>
-					<flattenMode>bom</flattenMode>
-					<pomElements>
-						<pluginManagement>keep</pluginManagement>
-					</pomElements>
+					<!-- Keep all (including profiles), only resolving ${revision}, as is the parent of
+						OfficeSpring and OfficeExtras -->
+					<flattenMode>resolveCiFriendliesOnly</flattenMode>
 				</configuration>
 				<executions>
 					<execution>

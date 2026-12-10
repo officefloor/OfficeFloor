@@ -14,13 +14,10 @@
 	<name>Tutorials</name>
 	<description>Tutorials for OfficeFloor</description>
 	<modules>
-		<module>springboot</module>
-		<module>spring_officefloor</module>
 		<module>native</module>
 		<module>features</module>
 		<module>cloud</module>
 		<module>legacy</module>
-		<module>reference</module>
 	</modules>
 	<properties>
 		<maven.deploy.skip>true</maven.deploy.skip>

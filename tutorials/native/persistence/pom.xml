@@ -14,7 +14,6 @@
 	<name>OfficeFloor Native Persistence Tutorials</name>
 	<modules>
 		<module>DatabaseHttpServer</module>
-		<module>TransactionHttpServer</module>
 		<module>FlywayHttpServer</module>
 	</modules>
 </project>

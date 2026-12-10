@@ -13,11 +13,6 @@
 	<packaging>pom</packaging>
 	<name>OfficeFloor Legacy Integration Tutorials</name>
 	<modules>
-		<module>ServletHttpServer</module>
 		<module>HttpServletHttpServer</module>
-		<module>WarHttpServer</module>
-		<module>WarApp</module>
-		<module>JaxRsHttpServer</module>
-		<module>JaxRsWarHttpServer</module>
 	</modules>
 </project>

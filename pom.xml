@@ -41,10 +41,6 @@
 		<module>server</module>
 		<module>web</module>
 		<module>persistence</module>
-		<module>cache</module>
-		<module>jee</module>
-		<module>spring</module>
-		<module>springboot</module>
 		<module>maven</module>
 		<module>tutorials</module>
 	</modules>
@@ -77,28 +73,13 @@
 			<dependency>
 				<groupId>net.officefloor.maven</groupId>
 				<artifactId>maven</artifactId>
-				<version>${revision}</version>
+				<version>${officefloor.version}</version>
 				<type>pom</type>
 			</dependency>
 			<dependency>
 				<groupId>net.officefloor.maven</groupId>
 				<artifactId>officefloor-maven-plugin</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.maven</groupId>
-				<artifactId>officefloor-sam-maven-plugin</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.maven</groupId>
-				<artifactId>officefloor-googlefunction-maven</artifactId>
-				<version>${revision}</version>
-			</dependency>
-			<dependency>
-				<groupId>net.officefloor.maven</groupId>
-				<artifactId>officefloor-googlefunction-maven-plugin</artifactId>
-				<version>${revision}</version>
+				<version>${officefloor.version}</version>
 			</dependency>
 			<!-- Additional build dependencies -->
 			<!-- (runtime dependencies to be in BOM) -->
@@ -184,17 +165,7 @@
 				<plugin>
 					<groupId>net.officefloor.maven</groupId>
 					<artifactId>officefloor-maven-plugin</artifactId>
-					<version>${revision}</version>
-				</plugin>
-				<plugin>
-					<groupId>net.officefloor.maven</groupId>
-					<artifactId>officefloor-sam-maven-plugin</artifactId>
-					<version>${revision}</version>
-				</plugin>
-				<plugin>
-					<groupId>net.officefloor.maven</groupId>
-					<artifactId>officefloor-googlefunction-maven-plugin</artifactId>
-					<version>${revision}</version>
+					<version>${officefloor.version}</version>
 				</plugin>
 				<!-- ================================================ -->
 				<!-- Additional Plugins -->
@@ -433,6 +404,20 @@
 			<plugin>
 				<groupId>org.codehaus.mojo</groupId>
 				<artifactId>flatten-maven-plugin</artifactId>
+				<executions>
+					<execution>
+						<!-- This pom is the parent of OfficeSpring and OfficeExtras, so keep its build
+							configuration and only resolve ${revision} (modules still flatten for OSSRH) -->
+						<id>flatten</id>
+						<inherited>false</inherited>
+						<configuration>
+							<flattenMode>resolveCiFriendliesOnly</flattenMode>
+							<pomElements>
+								<profiles>keep</profiles>
+							</pomElements>
+						</configuration>
+					</execution>
+				</executions>
 			</plugin>
 
 			<plugin>
@@ -699,14 +684,6 @@ ${sitemap.tutorials}
 							<!-- Ensure good quality JavaDoc -->
 							<failOnError>true</failOnError>
 							<failOnWarnings>true</failOnWarnings>
-							<!-- SB4 moved embedded server classes out of spring-boot; force SB3 jar on aggregate classpath so officespring_webmvc/webflux still compile -->
-							<additionalDependencies>
-								<additionalDependency>
-									<groupId>org.springframework.boot</groupId>
-									<artifactId>spring-boot</artifactId>
-									<version>${spring3-version}</version>
-								</additionalDependency>
-							</additionalDependencies>
 							<!-- Include Google Analytics -->
 							<additionalOptions>
 								<additionalOption>--allow-script-in-comments</additionalOption>

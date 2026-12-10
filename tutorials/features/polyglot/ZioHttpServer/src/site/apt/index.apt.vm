@@ -80,13 +80,15 @@ ZIO Tutorial
   
 
 
-*Repository injected from Spring
+*Repository from JPA
 
-  To complete the code of the application, a repository implementation is required.  Given the repository needs to be dependency injected, the implementation of the repository is via Spring:
+  To complete the code of the application, the service needs a repository.  The repository is a plain interface, so the ZIO logic can be tested without a database:
   
 %{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/ziohttpserver/MessageRepository.java|ignoreDownloadError=false}
   
-  See the {{{../../../native/native-persistence/TransactionHttpServer/index.html}Transaction Tutorial}} for further information on configuring Spring repositories.
+  The service function above implements the repository with the JPA EntityManager that OfficeFloor injects.  Flyway creates and populates the database on start up.
+  
+  See the {{{../../../native/native-persistence/FlywayHttpServer/index.html}Flyway Tutorial}} for further information on configuring JPA and Flyway.
 
 
 

@@ -1,3 +1,0 @@
-managed-object:
-  class: net.officefloor.tutorial.springrestgovernance.AuditRecord
-  scope: PROCESS

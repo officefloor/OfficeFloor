@@ -1,2 +1,0 @@
-managed-object:
-  class: net.officefloor.tutorial.warhttpserver.InjectServletDependency

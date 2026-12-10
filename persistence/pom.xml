@@ -19,26 +19,8 @@
 		<module>officejdbc</module>
 		<module>officejdbc_h2</module>
 		<module>officejdbc_h2_test</module>
-		<module>officejdbc_hikari</module>
-		<module>officejdbc_postgresql</module>
-		<module>officejdbc_postgresql_test</module>
 		<module>officejpa</module>
 		<module>officejpa_hibernate</module>
-		<!-- <module>officejpa_eclipselink</module> -->
-		<module>officejpa_datanucleus</module>
-		<module>officejpa_postgresql</module>
-		<module>officenosql_cosmosdb_connect</module>
-		<module>officenosql_cosmosdb_test</module>
-		<module>officenosql_cosmosdb</module>
-		<module>officenosql_dynamodb_connect</module>
-		<module>officenosql_dynamodb_test</module>
-		<module>officenosql_dynamodb</module>
-		<module>officenosql_firestore_connect</module>
-		<module>officenosql_firestore_test</module>
-		<module>officenosql_firestore</module>
-		<module>officenosql_objectify</module>
-		<module>officevertx_sqlclient</module>
-		<module>officer2dbc</module>
 	</modules>
 	<dependencies>
 		<dependency>

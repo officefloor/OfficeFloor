@@ -1,8 +1,0 @@
-retrieveData:
-  class: net.officefloor.tutorial.vertxsqlclienthttpserver.VertxSqlClientLogic
-  method: retrieveData
-  next: send
-
-send:
-  class: net.officefloor.tutorial.vertxsqlclienthttpserver.VertxSqlClientLogic
-  method: send

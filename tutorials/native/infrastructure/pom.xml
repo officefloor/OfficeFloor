@@ -16,7 +16,6 @@
 		<module>TeamHttpServer</module>
 		<module>ThreadAffinityHttpServer</module>
 		<module>StartBeforeHttpServer</module>
-		<module>ConstantCacheHttpServer</module>
 		<module>ActivityHttpServer</module>
 		<module>TestHttpServer</module>
 	</modules>

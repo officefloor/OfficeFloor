@@ -1,3 +1,0 @@
-managed-object:
-  class: net.officefloor.tutorial.springrestmanagedobject.RequestContext
-  scope: PROCESS

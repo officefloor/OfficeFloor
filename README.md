@@ -60,7 +60,7 @@ Add a single dependency to your existing Spring Boot `pom.xml`, choosing the sta
 <dependency>
   <groupId>net.officefloor.springboot</groupId>
   <artifactId>officefloor-rest-spring-boot-4-starter</artifactId>
-  <version>4.0.2</version>
+  <version>4.1.0</version>
 </dependency>
 
 <!-- Spring Boot 3.x: use officefloor-rest-spring-boot-3-starter instead -->

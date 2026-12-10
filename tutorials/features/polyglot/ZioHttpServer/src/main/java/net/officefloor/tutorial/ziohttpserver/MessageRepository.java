@@ -1,10 +1,10 @@
 package net.officefloor.tutorial.ziohttpserver;
 
-import org.springframework.data.repository.CrudRepository;
-import org.springframework.stereotype.Repository;
+import java.util.Optional;
 
 // START SNIPPET: tutorial
-@Repository
-public interface MessageRepository extends CrudRepository<Message, Integer> {
+public interface MessageRepository {
+
+	Optional<Message> findById(Integer id);
 }
 // END SNIPPET: tutorial
