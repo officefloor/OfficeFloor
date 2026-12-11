@@ -99,7 +99,7 @@
 		<tika-version>3.2.2</tika-version>
 		<wagon-ssh-version>3.5.3</wagon-ssh-version>
 		<zio-version>2.1.26</zio-version>
-		<flyway-version>12.4.0</flyway-version>
+		<flyway-version>13.13.0</flyway-version>
 		<httpcore5-version>5.4.2</httpcore5-version>
 	</properties>
 	<build>
