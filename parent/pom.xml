@@ -96,7 +96,7 @@
 		<spring3-version>3.5.11</spring3-version>
 		<swagger-version>2.2.46</swagger-version>
 		<swagger-ui-version>5.11.3</swagger-ui-version>
-		<tika-version>3.2.2</tika-version>
+		<tika-version>4.3.0</tika-version>
 		<wagon-ssh-version>3.5.3</wagon-ssh-version>
 		<zio-version>2.1.26</zio-version>
 		<flyway-version>12.4.0</flyway-version>
