@@ -4,8 +4,11 @@ updates:
   directories:
   - "/bom"
   - "/parent"
+  # Hourly, with a single pull request open at a time: each update is tested
+  # on its own against the current master, and auto-merged when CI passes
+  # (dependabot-auto-merge.yml) or closed when it fails (dependabot-close-failed.yml)
   schedule:
-    interval: daily
-    time: "04:00"
+    interval: cron
+    cronjob: "0 * * * *"
     timezone: Australia/Perth
-  open-pull-requests-limit: 10
+  open-pull-requests-limit: 1

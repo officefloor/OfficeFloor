@@ -1,0 +1,33 @@
+name: Dependabot close failed
+
+# Dependabot opens one pull request at a time, so a pull request that fails
+# Continuous Integration would hold back every later update. Close it, so that
+# Dependabot moves on to the next update. Dependabot does not offer the same
+# version again, but offers the next release of the dependency.
+
+on:
+  workflow_run:
+    workflows: [ Continuous Integration ]
+    types: [ completed ]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  close:
+    runs-on: ubuntu-latest
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/')
+    steps:
+    - name: Close the failed pull request
+      run: |
+        for PR in $(gh pr list --repo "$REPO" --head "$BRANCH" --state open --author app/dependabot --json number --jq '.[].number'); do
+          gh pr close "$PR" --repo "$REPO" --comment "Closed because Continuous Integration failed: $RUN_URL"
+        done
+      env:
+        REPO: ${{ github.repository }}
+        BRANCH: ${{ github.event.workflow_run.head_branch }}
+        RUN_URL: ${{ github.event.workflow_run.html_url }}
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
