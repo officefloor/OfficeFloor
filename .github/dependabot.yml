@@ -5,8 +5,9 @@ updates:
   - "/bom"
   - "/parent"
   # Hourly, with a single pull request open at a time: each update is tested
-  # on its own against the current master, and auto-merged when CI passes
-  # (dependabot-auto-merge.yml) or closed when it fails (dependabot-close-failed.yml)
+  # on its own against the current master and auto-merged when CI passes
+  # (dependabot-auto-merge.yml). One that fails stays open, holding back later
+  # updates until resolved, and is raised daily in an issue (dependabot-blocked.yml)
   schedule:
     interval: cron
     cronjob: "0 * * * *"

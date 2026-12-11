@@ -2,7 +2,7 @@ name: Dependabot auto-merge
 
 # Merges a Dependabot pull request once the status checks required by the
 # master branch protection pass (the Continuous Integration jobs). A pull
-# request that fails is closed by dependabot-close-failed.yml.
+# request that fails stays open for review: see dependabot-blocked.yml.
 
 on: pull_request
 

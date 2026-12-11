@@ -1,0 +1,54 @@
+name: Dependabot blocked
+
+# Dependabot opens one pull request at a time, so one that fails Continuous
+# Integration holds back every later update until it is resolved. While any
+# is failing, keep an issue open, assigned to the maintainer, and comment on
+# it daily as a reminder. The issue is closed once none is failing.
+
+on:
+  schedule:
+    - cron: "0 0 * * *" # 08:00 Australia/Perth
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  pull-requests: read
+
+env:
+  ASSIGNEE: sagenschneider
+  LABEL: dependabot-blocked
+  TITLE: Dependabot updates blocked by failing pull requests
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Raise failing Dependabot pull requests
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        FAILING=$(gh pr list --author app/dependabot --state open --limit 100 \
+          --json number,title,url,statusCheckRollup \
+          --jq '.[] | select(any(.statusCheckRollup[]; .conclusion == "FAILURE" or .conclusion == "TIMED_OUT" or .conclusion == "CANCELLED")) | "- #\(.number) \(.title)"')
+        ISSUE=$(gh issue list --state open --label "$LABEL" --limit 1 --json number --jq '.[0].number // empty')
+
+        if [ -z "$FAILING" ]; then
+          if [ -n "$ISSUE" ]; then
+            gh issue close "$ISSUE" --comment "No Dependabot pull request is failing, so updates are flowing again."
+          fi
+          exit 0
+        fi
+
+        BODY="These Dependabot pull requests fail Continuous Integration. Dependabot opens one pull request at a time, so no further dependency updates arrive until they are fixed (push a fix to the pull request branch) or closed.
+
+        $FAILING"
+        if [ -z "$ISSUE" ]; then
+          gh label create "$LABEL" --color D93F0B --description "Dependabot updates held back by a failing pull request" --force
+          gh issue create --title "$TITLE" --label "$LABEL" --assignee "$ASSIGNEE" --body "$BODY"
+        else
+          gh issue edit "$ISSUE" --body "$BODY"
+          gh issue comment "$ISSUE" --body "Reminder: Dependabot updates are still blocked.
+
+        $FAILING"
+        fi
