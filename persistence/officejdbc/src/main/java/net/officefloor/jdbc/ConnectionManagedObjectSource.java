@@ -102,6 +102,8 @@ public class ConnectionManagedObjectSource
 		context.setObjectClass(Connection.class);
 		context.setManagedObjectClass(ConnectionManagedObject.class);
 		context.addDependency(DependencyKeys.DATA_SOURCE, DataSource.class);
+		context.addManagedObjectExtension(Connection.class,
+				(managedObject) -> ((ConnectionManagedObject) managedObject).connection);
 
 		// Load close handling
 		context.getManagedObjectSourceContext().setDefaultManagedObjectPool(

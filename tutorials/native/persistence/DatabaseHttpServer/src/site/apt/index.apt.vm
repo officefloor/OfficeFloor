@@ -108,4 +108,4 @@ Dependency Injection of Managed Object Tutorial
 
 Next
 
-  The {{{../TransactionHttpServer/index.html}next tutorial}} covers governing transactions across multiple procedures within a REST flow.
+  The {{{https://spring.officefloor.net/tutorials/native/native-persistence/TransactionHttpServer/index.html}next tutorial}} covers governing transactions across multiple procedures within a REST flow.

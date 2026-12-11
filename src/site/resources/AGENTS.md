@@ -1,19 +1,19 @@
 ## OfficeFloor REST endpoints
 
 Applies when adding or changing REST endpoints. This project serves REST through
-OfficeFloor Function Injection, **not** Spring MVC controllers: each endpoint is a
-pipeline of small function classes wired together in YAML.
+OfficeFloor Function Injection on WoOF (Web on OfficeFloor): each endpoint is a
+pipeline of small function classes wired together in YAML. There are no controllers.
 
-- Requires the OfficeFloor Spring Boot starter in the build:
-  `officefloor-rest-spring-boot-4-starter` (Spring Boot 4.x) or
-  `officefloor-rest-spring-boot-3-starter` (Spring Boot 3.x). Without it these YAML
-  files are inert. (Rules below track these starter versions.)
+- Requires `net.officefloor.web:woof` in the build, with the `net.officefloor:bom`
+  imported for versions. The application starts from `net.officefloor.OfficeFloorMain`.
 - Define each endpoint as a YAML file under `src/main/resources/officefloor/rest/`,
   named `<path>.<METHOD>.yml` (e.g. `owners/{ownerId}.PUT.yml` → `PUT /owners/{ownerId}`).
 - One small function class per step; compose steps with `next:` and `outputs:`.
-- Do NOT generate `@RestController`, `@GetMapping` or `@PostMapping`.
-- Transactions: `govern: [ transaction ]` on steps, not `@Transactional`.
-- Errors: a handler YAML in `officefloor/escalation/`, not `@ControllerAdvice`.
+- Do NOT add Spring MVC, JAX-RS or servlet controllers, or a `main` class.
+- Transactions: `govern: [ transaction ]` on steps, with `officefloor/govern/transaction.yml`.
+- Errors: a handler YAML in `officefloor/escalation/`, not try/catch in each step.
+- Spring Boot project? These rules do not apply: use the OfficeSpring rules at
+  https://spring.officefloor.net/AGENTS.md.
 
 ### Worked example — `PUT /owners/{ownerId}`
 
@@ -29,6 +29,7 @@ validate:
   next: load
 load:
   class: com.example.owner.LoadOwner
+  govern: [ transaction ]
   next: apply
 apply:
   class: com.example.owner.ApplyOwner
@@ -40,25 +41,38 @@ save:
   next: respond
 respond:
   class: com.example.owner.RespondWithOwner
+  govern: [ transaction ]
+```
+
+`src/main/resources/officefloor/govern/transaction.yml`
+
+```yaml
+governance:
+  source: net.officefloor.jpa.JpaTransactionGovernanceSource
 ```
 
 ```java
+@HttpObject // parsed from the JSON request body, once per request
+public record OwnerRequest(String firstName, String lastName) {}
+
 // One public method each. State moves by Out<T> (set) → @Val (read), matched by type.
 public class ValidateOwner {
-  public void validate(@RequestBody @Valid OwnerRequest request, Out<OwnerRequest> body) {
-    body.set(request); // body read once here; republished for later steps
+  public void validate(OwnerRequest request) throws InvalidOwnerException {
+    if (request.lastName() == null || request.lastName().isBlank())
+      throw new InvalidOwnerException("lastName is required"); // handled below
   }
 }
 public class LoadOwner {
-  public void load(@PathVariable("ownerId") int ownerId, OwnerRepository repository,
+  public void load(@HttpPathParameter("ownerId") String ownerId, OwnerRepository repository,
       Out<Owner> ownerOut) throws OwnerNotFoundException {
-    Owner owner = repository.findById(ownerId);
-    if (owner == null) throw new OwnerNotFoundException(ownerId); // handled below
+    int id = Integer.parseInt(ownerId); // path, query and header values arrive as String
+    Owner owner = repository.findById(id);
+    if (owner == null) throw new OwnerNotFoundException(id);
     ownerOut.set(owner);
   }
 }
 public class ApplyOwner { // @Val yields the stored object, not a copy — mutate in place
-  public void apply(@Val OwnerRequest request, @Val Owner owner) {
+  public void apply(OwnerRequest request, @Val Owner owner) {
     owner.setFirstName(request.firstName());
     owner.setLastName(request.lastName());
   }
@@ -75,6 +89,22 @@ public class RespondWithOwner {
 }
 ```
 
+`src/main/resources/officefloor/objects/OwnerRepository.yml` (state injected by type)
+
+```yaml
+managed-object:
+  class: com.example.owner.OwnerRepository
+```
+
+```java
+public class OwnerRepository {
+  private @Dependency EntityManager entityManager; // net.officefloor.plugin.clazz.Dependency
+
+  public Owner findById(int id) { return entityManager.find(Owner.class, id); }
+  public void save(Owner owner) { entityManager.persist(owner); }
+}
+```
+
 `src/main/resources/officefloor/escalation/com.example.owner.OwnerNotFoundException.yml`
 
 ```yaml
@@ -85,8 +115,8 @@ handle:
 ```java
 public class HandleOwnerNotFound {
   public void handle(@Parameter OwnerNotFoundException ex,
-      ObjectResponse<ResponseEntity<String>> response) {
-    response.send(new ResponseEntity<>(ex.getMessage(), HttpStatus.NOT_FOUND));
+      @HttpResponse(status = 404) ObjectResponse<Problem> response) {
+    response.send(new Problem(ex.getMessage()));
   }
 }
 ```
@@ -101,20 +131,35 @@ method** — several public methods fail at start-up unless every reference adds
 - `next: <step>` — run that step afterwards. This step's return value arrives there
   as `@Parameter T`.
 - `outputs: { <name>: <step> }` — conditional branches. Declare a
-  `@FunctionalInterface` parameter annotated `@Flow("<name>")` and call it to take the
-  branch; not calling it short-circuits.
+  `@FunctionalInterface` parameter annotated `@Flow("<name>")`
+  (`net.officefloor.plugin.section.clazz.Flow`) and call it to take the branch; its
+  argument arrives in the target step as `@Parameter`. Not calling it short-circuits.
 
 ### Function parameters
 
 Declare only what the step needs; they resolve by role:
 
-- `@PathVariable`, `@RequestParam`, `@RequestBody` — Spring MVC annotations work.
-- Spring beans (repositories, mappers, services) — injected by type as normal.
-- `ObjectResponse<T>` (`net.officefloor.web.ObjectResponse`) — send the response with
-  `response.send(dto)`. This is how a step responds; wrap as
-  `ObjectResponse<ResponseEntity<T>>` to set status explicitly.
+- `@HttpPathParameter("name")`, `@HttpQueryParameter("name")`,
+  `@HttpHeaderParameter("name")` (`net.officefloor.web`) — always `String`; parse it
+  yourself. Declaring `int` fails at start-up.
+- The request body — annotate the request DTO class with `@HttpObject` and declare it
+  as a parameter. It is parsed once per request and **any** step may declare it. Never
+  republish it with `Out<T>`: a variable of the same type fails at start-up
+  ("already added").
+- Managed objects — declared under `officefloor/objects/` (`managed-object:` with
+  `class:` for a plain class, or `source:` for a managed object source such as a
+  `DataSource` or JPA `EntityManager`); injected by type. A plain class gets its own
+  dependencies through `@Dependency` fields.
+- `ObjectResponse<T>` (`net.officefloor.web.ObjectResponse`) — send the response as
+  JSON with `response.send(dto)`. Annotate the parameter
+  `@HttpResponse(status = 201)` (`net.officefloor.web.HttpResponse`) for another
+  status. Setting the status on `ServerHttpConnection` does not work: `send` replaces it.
 - `@Parameter T` (`net.officefloor.plugin.section.clazz.Parameter`) — the previous
   step's return value, a `@Flow` argument, or a thrown escalation.
+- In a Java class section (`addSection(Class)` in tests or Java configuration, not a
+  YAML step), a method with an exception `@Parameter` handles that exception for the
+  class's other methods. Never pass an exception between methods as `@Parameter`: wrap
+  it, or the handler and the method that rethrows it loop until out of memory.
 
 ### Passing state between steps — `Out<T>` / `@Val`
 
@@ -122,51 +167,67 @@ Steps do not call each other. Beyond the single `@Parameter` hand-off, publish s
 into a variable (`net.officefloor.plugin.variable`):
 
 - Producer declares `Out<T>` and calls `set(...)`; consumer declares `@Val T`.
-- Matching is **by type** — two variables of the same type in one pipeline need a
-  `@Qualifier` annotation to disambiguate.
+- Matching is **by type**.
 - `@Val` yields the same object the producer stored, **not a copy** — so an `Apply`
   step mutates the entity in place and later steps see the change.
 
 ### Naming
 
-Verb plus entity: `Load<E>` (fetch by path variable, publishes `Out<E>`, throws when
-absent) · `Build<E>` (construct from body) · `Validate<E>` (bind and validate the body,
-publish it) · `Apply<E>` (mutate) · `Save<E>` · `Delete<E>` · `RespondWith<E>` (200) ·
-`RespondWith<E>Created` (201) · `RespondWithNoContent` (204).
+Verb plus entity: `Load<E>` (fetch by path parameter, publishes `Out<E>`, throws when
+absent) · `Build<E>` (construct from body) · `Validate<E>` (check the body) ·
+`Apply<E>` (mutate) · `Save<E>` · `Delete<E>` · `RespondWith<E>` (200) ·
+`RespondWith<E>Created` (`@HttpResponse(status = 201)`) · `RespondWithNoContent`.
 
 Keep DTOs at the edges — request body in at the first step, response DTO out at the
 responder. Steps in between work with entities.
 
-### Request body and validation
+### Validation and transactions
 
-- The HTTP body can be read only once: **only one step per pipeline may bind
-  `@RequestBody`**. A second binding fails at runtime. When later steps need it, the
-  first step publishes it as a variable.
-- `@Valid` runs before that step's method body, so step order decides when validation
-  happens. Put the validating step first — otherwise a missing id returns 404 before an
-  invalid body can return 400.
-
-### Transactions
-
-`govern: [ transaction ]` for writes, `govern: [ readonly-transaction ]` for reads,
-listed on **every** step it covers. Both are provided by the starter. Governance spans
-the pipeline, so the request commits once at the end.
+- There is no `@Valid`: a `Validate<E>` step checks the body and throws a checked
+  exception, routed to a handler that responds 400. Put it first, so an invalid body
+  is a 400 rather than a 404 from a later `Load`.
+- Transactions over the JPA `EntityManager` (`officejpa`) are governance: list
+  `govern: [ transaction ]` on **every** step that reads or writes entities, with
+  `officefloor/govern/transaction.yml` naming `JpaTransactionGovernanceSource`. The
+  transaction commits when the flow leaves the governed steps, and rolls back when an
+  exception escapes them (a handled 4xx or an unhandled 500 alike). Do not call
+  `getTransaction()` on the injected `EntityManager`: OfficeFloor manages it.
+- For a plain JDBC `Connection` (`officejdbc`), do the same with
+  `net.officefloor.jdbc.JdbcTransactionGovernanceSource`, and do not call `commit()`
+  or `rollback()` on the injected `Connection`.
+- Without `govern: [ transaction ]` the `EntityManager` or `Connection` still commits
+  at the end of the request, **even when an error response is sent** — so never leave
+  a step that changes data ungoverned.
 
 ### Errors
 
 Functions throw; handlers respond. The exception must be **checked** (`extends
 Exception`) so it appears in the `throws` clause. Put the handler in
 `officefloor/escalation/<fully.qualified.ExceptionClass>.yml`, taking the exception as
-`@Parameter` and responding via `ObjectResponse`. Matching is most-specific-first;
-anything unmatched falls through to Spring `@RestControllerAdvice`.
+`@Parameter` and responding via `@HttpResponse(status = …) ObjectResponse<T>`. For a
+handler or step that only needs a status, throw
+`new HttpException(HttpStatus.FORBIDDEN, null, "message")`
+(`net.officefloor.server.http`; the third argument is the response body). Anything
+unhandled is sent as a 500 with `{"error":"<message>"}`.
 
 ### Security
 
-Guard a whole endpoint file with a Spring Security SpEL expression:
+Require HTTPS for a whole endpoint file, or for a path and everything below it with a
+`<path>.yml` file (no method in the name):
 
 ```yaml
 composition:
-  authorize: "hasRole('OWNER_ADMIN')"
+  secure: true
 ```
 
-- Full reference: https://officefloor.net/llms.txt
+Authentication is configured under `officefloor/security/`; follow the security
+tutorials rather than writing filters.
+
+### Testing
+
+Test endpoints in memory with `MockWoofServerExtension` (`net.officefloor.web:woof_test`):
+`server.send(MockHttpServer.mockRequest("/owners/1"))` then
+`.assertJson(200, expected)`. Function classes are plain objects, so unit test them
+directly too.
+
+- Full reference: https://framework.officefloor.net/llms.txt

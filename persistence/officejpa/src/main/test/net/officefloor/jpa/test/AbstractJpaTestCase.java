@@ -52,6 +52,12 @@ import net.officefloor.compile.classes.OfficeFloorJavaCompiler;
 import net.officefloor.compile.properties.Property;
 import net.officefloor.compile.properties.PropertyConfigurable;
 import net.officefloor.compile.spi.office.OfficeManagedObjectSource;
+import net.officefloor.plugin.section.clazz.Next;
+import net.officefloor.jpa.JpaTransactionGovernanceSource;
+import net.officefloor.frame.api.governance.Governance;
+import net.officefloor.compile.spi.office.OfficeSection;
+import net.officefloor.compile.spi.office.OfficeGovernance;
+import net.officefloor.compile.spi.office.OfficeArchitect;
 import net.officefloor.compile.state.autowire.AutoWireStateManager;
 import net.officefloor.compile.state.autowire.AutoWireStateManagerFactory;
 import net.officefloor.compile.test.managedobject.ManagedObjectLoaderUtil;
@@ -1134,6 +1140,132 @@ public abstract class AbstractJpaTestCase {
 		public void thread(EntityManager entityManager, @Parameter SelectParameter parameter, NewThread tag)
 				throws SQLException {
 			parameter.entity = entityManager.find(mockEntityClass, parameter.input.rowTwoId);
+		}
+	}
+
+	/**
+	 * Ensure {@link JpaTransactionGovernanceSource} commits on leaving governance.
+	 * 
+	 * @throws Throwable On test failure.
+	 */
+	@Test
+	public void transactionGovernanceCommit() throws Throwable {
+		this.doTransactionGovernanceTest(null);
+	}
+
+	/**
+	 * Ensure {@link JpaTransactionGovernanceSource} rolls back on escalation.
+	 * 
+	 * @throws Throwable On test failure.
+	 */
+	@Test
+	public void transactionGovernanceRollback() throws Throwable {
+		this.doTransactionGovernanceTest(new Exception("TEST"));
+	}
+
+	/**
+	 * Undertakes the transaction {@link Governance} test.
+	 * 
+	 * @param failure Possible failure to roll back the transaction.
+	 * @throws Throwable On test failure.
+	 */
+	private void doTransactionGovernanceTest(Exception failure) throws Throwable {
+
+		// Configure the application with transaction governance
+		OfficeFloor officeFloor = this.compileAndOpenOfficeFloor(false, (context) -> {
+			OfficeArchitect architect = context.getOfficeArchitect();
+			OfficeGovernance governance = architect.addOfficeGovernance("TRANSACTION",
+					JpaTransactionGovernanceSource.class.getName());
+			governance.enableAutoWireExtensions();
+			OfficeSection section = context.addSection("GOVERN", TransactionGovernanceSection.class);
+			section.addGovernance(governance);
+		});
+
+		// Invoke the governed functions
+		String name = (failure == null) ? "commit" : "rollback";
+		try {
+			CompileOfficeFloor.invokeProcess(officeFloor, "GOVERN.service",
+					new TransactionGovernanceRequest(name, failure));
+			assertNull(failure, "Should fail");
+		} catch (Exception ex) {
+			assertNotNull(failure, "Should not fail: " + ex.getMessage());
+			assertEquals("TEST", ex.getMessage(), "Incorrect failure");
+		}
+
+		// Validate committed or rolled back
+		try (PreparedStatement statement = this.connection
+				.prepareStatement("SELECT COUNT(*) FROM MOCKENTITY WHERE NAME = ?")) {
+			statement.setString(1, name);
+			ResultSet resultSet = statement.executeQuery();
+			assertTrue(resultSet.next(), "Should have count");
+			assertEquals(failure == null ? 1 : 0, resultSet.getInt(1),
+					failure == null ? "Should commit" : "Should roll back");
+		}
+	}
+
+	/**
+	 * Request for transaction {@link Governance} test.
+	 */
+	public static class TransactionGovernanceRequest {
+
+		/**
+		 * Name of entity to create.
+		 */
+		private final String name;
+
+		/**
+		 * Possible failure.
+		 */
+		private final Exception failure;
+
+		/**
+		 * Instantiate.
+		 * 
+		 * @param name    Name of entity to create.
+		 * @param failure Possible failure.
+		 */
+		private TransactionGovernanceRequest(String name, Exception failure) {
+			this.name = name;
+			this.failure = failure;
+		}
+	}
+
+	/**
+	 * Section for transaction {@link Governance} test.
+	 */
+	public static class TransactionGovernanceSection {
+
+		/**
+		 * Creates the entity.
+		 * 
+		 * @param request       {@link TransactionGovernanceRequest}.
+		 * @param entityManager {@link EntityManager}.
+		 * @return {@link TransactionGovernanceRequest}.
+		 * @throws Exception On failure.
+		 */
+		@Next("next")
+		public TransactionGovernanceRequest service(@Parameter TransactionGovernanceRequest request,
+				EntityManager entityManager) throws Exception {
+			IMockEntity entity = mockEntityClass.getDeclaredConstructor().newInstance();
+			entity.setName(request.name);
+			entity.setDescription("transaction governance");
+			entityManager.persist(entity);
+			return request;
+		}
+
+		/**
+		 * Possibly fails after writing the entity.
+		 * 
+		 * @param request       {@link TransactionGovernanceRequest}.
+		 * @param entityManager {@link EntityManager}.
+		 * @throws Exception Possible failure.
+		 */
+		public void next(@Parameter TransactionGovernanceRequest request, EntityManager entityManager)
+				throws Exception {
+			entityManager.flush(); // ensure written to database within transaction
+			if (request.failure != null) {
+				throw request.failure;
+			}
 		}
 	}
 

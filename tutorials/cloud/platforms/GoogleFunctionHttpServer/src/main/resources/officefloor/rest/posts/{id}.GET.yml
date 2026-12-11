@@ -1,3 +1,0 @@
-getPost:
-  class: net.officefloor.tutorial.googlefunctionhttpserver.GoogleFunctionLogic
-  method: getPost

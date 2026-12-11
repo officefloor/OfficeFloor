@@ -1,3 +1,0 @@
-retrievePost:
-  class: net.officefloor.tutorial.dynamodbhttpserver.DynamoDbLogic
-  method: retrievePost

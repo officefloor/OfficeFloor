@@ -3,15 +3,15 @@
 Thanks for your interest in OfficeFloor! Contributions of all kinds are welcome —
 bug reports, documentation fixes, new tutorials, and code.
 
-OfficeFloor is a Spring Boot add-on that adds explicit YAML orchestration to Spring Boot
-REST. If you are new to the project, the [README](README.md) and the
-[tutorial series](https://officefloor.net/tutorials/index.html) are the best starting points.
+OfficeFloor is a Java framework that adds explicit YAML orchestration to REST. Spring Boot
+support lives in [OfficeSpring](https://github.com/officefloor/OfficeSpring), and further modules
+in [OfficeExtras](https://github.com/officefloor/OfficeExtras). If you are new to the project, the [README](README.md) and the
+[tutorial series](https://framework.officefloor.net/tutorials/index.html) are the best starting points.
 
 ## Ways to contribute
 
 - **Report a bug** — open a [bug report](https://github.com/officefloor/OfficeFloor/issues/new/choose).
-  Please include the OfficeFloor version, your Spring Boot generation (3.x or 4.x) and which
-  starter you use, your JDK version, and — where relevant — the YAML endpoint file that
+  Please include the OfficeFloor version, your JDK version, and — where relevant — the YAML endpoint file that
   reproduces the problem.
 - **Suggest a feature** — open a [feature request](https://github.com/officefloor/OfficeFloor/issues/new/choose)
   describing the problem you want to solve, not only the solution you have in mind.
@@ -47,10 +47,10 @@ mvn -V -B -e -DskipStress clean install --file bom/pom.xml
 ```
 
 To build a single module while iterating, run Maven from that module's directory, e.g. the
-Spring Boot plugin:
+web modules:
 
 ```bash
-cd springboot
+cd web
 mvn clean install -DskipStress
 ```
 
@@ -68,11 +68,10 @@ for the exact matrix.
    are editing (indentation, naming, Javadoc). OfficeFloor source is tab-indented.
 4. **Add or update tests.** Bug fixes should come with a test that fails before the fix; new
    features should be covered by tests. Many features are demonstrated by a runnable tutorial
-   project under `tutorials/springboot/` — a new endpoint capability is often best shown by a
+   project under `tutorials/` — a new endpoint capability is often best shown by a
    new or extended tutorial.
 5. **Update documentation** when behaviour or public API changes — including the relevant files
-   under `docs/` and, for the Spring Boot plugin, the `context7.json` rules if the endpoint
-   model changes.
+   under `docs/` and the `context7.json` rules if the endpoint model changes.
 6. Run the build locally (command above) before opening the pull request.
 
 ## Submitting a pull request

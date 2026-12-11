@@ -1,148 +1,184 @@
-# Getting Started with the OfficeFloor Spring Boot Plugin
+# Getting Started with OfficeFloor
 
-This gets you from zero to a running REST endpoint. Add one dependency to your `pom.xml`,
-write one YAML file, and your endpoint is live. No controllers, no `@RequestMapping`, no Spring
-MVC configuration.
+This gets you from zero to a running REST endpoint on OfficeFloor: one dependency, one YAML file
+and one plain Java class. There is no `main` class to write and no controller annotations.
 
-Full tutorial source:
-[SpringRestGettingStartedHttpServer](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestGettingStartedHttpServer)
+Using Spring Boot? Start with [OfficeSpring](https://spring.officefloor.net) instead. It adds the
+same YAML endpoints to an existing Spring Boot application.
 
-## 1. Add the Maven dependency
+## 1. Add the Maven dependencies
 
-The starter is published to Maven Central, so no extra repository configuration is needed. Add
-the single dependency that matches your Spring Boot generation:
+OfficeFloor is published to Maven Central. Import the OfficeFloor BOM so that all OfficeFloor
+modules line up on one version, then add WoOF (Web on OfficeFloor):
 
 ```xml
-<!-- Spring Boot 4.x -->
-<dependency>
-  <groupId>net.officefloor.springboot</groupId>
-  <artifactId>officefloor-rest-spring-boot-4-starter</artifactId>
-  <version>4.0.2</version>
-</dependency>
+<dependencyManagement>
+  <dependencies>
+    <dependency>
+      <groupId>net.officefloor</groupId>
+      <artifactId>bom</artifactId>
+      <version>4.1.0</version>
+      <type>pom</type>
+      <scope>import</scope>
+    </dependency>
+  </dependencies>
+</dependencyManagement>
 
-<!-- Spring Boot 3.x -->
-<dependency>
-  <groupId>net.officefloor.springboot</groupId>
-  <artifactId>officefloor-rest-spring-boot-3-starter</artifactId>
-  <version>4.0.2</version>
-</dependency>
+<dependencies>
+  <dependency>
+    <groupId>net.officefloor.web</groupId>
+    <artifactId>woof</artifactId>
+  </dependency>
+
+  <!-- Testing -->
+  <dependency>
+    <groupId>net.officefloor.web</groupId>
+    <artifactId>woof_test</artifactId>
+    <scope>test</scope>
+  </dependency>
+  <dependency>
+    <groupId>org.junit.jupiter</groupId>
+    <artifactId>junit-jupiter</artifactId>
+    <scope>test</scope>
+  </dependency>
+</dependencies>
 ```
 
-## 2. Application class — standard Spring Boot
+## 2. Your first endpoint
 
-The entry point is an ordinary `@SpringBootApplication` class with no OfficeFloor-specific code:
-
-```java
-@SpringBootApplication
-public class SpringRestGettingStartedApplication {
-
-    public static void main(String[] args) {
-        SpringApplication.run(SpringRestGettingStartedApplication.class, args);
-    }
-}
-```
-
-## 3. Your first endpoint
-
-An endpoint is a YAML file placed under `src/main/resources/officefloor/rest/`. The file name
-encodes the HTTP method and the URL path:
+An endpoint is a YAML file under `src/main/resources/officefloor/rest/`. The file name encodes the
+URL path and the HTTP method as `{path}.{METHOD}.yml`. Directories nest the path, and `{curly}`
+names become path parameters:
 
 ```text
 officefloor/rest/
-└── greeting.GET.yml     →  GET  /greeting
+└── greeting/
+    └── {name}.GET.yml     →  GET  /greeting/{name}
 ```
 
 The YAML file names the Java class that handles the request:
 
 ```yaml
+# src/main/resources/officefloor/rest/greeting/{name}.GET.yml
 service:
-  class: net.officefloor.tutorial.springrestgettingstarted.GetGreetingLogic
+  class: com.example.GreetingLogic
 ```
 
-Here `service` is a developer-chosen step name — it is not a keyword. The handler is a plain
-Java class with no framework annotations on the class itself:
+`service` is the step's name. You choose it. The first step in the file is the one invoked when the
+request arrives.
+
+## 3. The handler class
+
+The handler is a plain Java class. Its single public method is used automatically. If the class
+has more than one public method, name the one to call with `method:` in the YAML.
 
 ```java
-public class GetGreetingLogic {
+package com.example;
 
-    public void service(GreetingService greetingService, ObjectResponse<GreetingResponse> response) {
-        response.send(new GreetingResponse(greetingService.greet("World")));
+import net.officefloor.web.HttpPathParameter;
+import net.officefloor.web.ObjectResponse;
+
+public class GreetingLogic {
+
+    public void service(@HttpPathParameter("name") String name, ObjectResponse<Greeting> response) {
+        response.send(new Greeting("Hello " + name));
     }
 }
 ```
 
-OfficeFloor registers every Spring bean in the application context as a managed object.
-`GreetingService` is a plain Spring `@Service`, injected automatically by type into any service
-method parameter whose type matches:
+```java
+package com.example;
+
+public record Greeting(String message) {
+}
+```
+
+Each parameter is injected:
+
+- `@HttpPathParameter("name")` takes the `{name}` segment of the URL.
+- `ObjectResponse<Greeting>` sends the object back as JSON.
+
+Other annotations in the `net.officefloor.web` package take query parameters, headers, cookies
+and the request body (`@HttpObject`).
+
+## 4. Test it
+
+`MockWoofServerExtension` starts the application in memory, so the endpoint is tested without
+opening a port:
 
 ```java
-@Service
-public class GreetingService {
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
-    public String greet(String name) {
-        return "Hello, " + name + "!";
+import net.officefloor.server.http.mock.MockHttpServer;
+import net.officefloor.woof.mock.MockWoofServerExtension;
+
+public class GreetingTest {
+
+    @RegisterExtension
+    public final MockWoofServerExtension server = new MockWoofServerExtension();
+
+    @Test
+    public void greeting() {
+        this.server.send(MockHttpServer.mockRequest("/greeting/Daniel"))
+                .assertJson(200, new Greeting("Hello Daniel"));
     }
 }
 ```
 
-`ObjectResponse<T>` serialises the object to JSON and writes it to the HTTP response — no
-`@ResponseBody` or `@RestController` is needed.
-
-## 4. Path parameters
-
-A path variable in the URL is expressed by a curly-brace file or directory name:
-
-```text
-officefloor/rest/
-└── greeting/
-    └── {name}.GET.yml   →  GET  /greeting/{name}
-```
-
-```yaml
-service:
-  class: net.officefloor.tutorial.springrestgettingstarted.GetNamedGreetingLogic
-```
-
-The handler receives the path variable as a `@PathVariable` parameter. **Always use the
-`name =` attribute form.** The shorthand `@PathVariable("name")` sets the `value` attribute;
-OfficeFloor resolves arguments from raw Java reflection where `@AliasFor` synthesis is not
-applied, so the shorthand silently produces an empty name and the binding fails.
-
-```java
-public class GetNamedGreetingLogic {
-
-    public void service(
-            @PathVariable(name = "name") String name,
-            GreetingService greetingService,
-            ObjectResponse<GreetingResponse> response) {
-        response.send(new GreetingResponse(greetingService.greet(name)));
-    }
-}
-```
+Because `GreetingLogic` is a plain object, you can also unit test it directly.
 
 ## 5. Run it
 
-Because the application is standard Spring Boot, it can be run directly:
+OfficeFloor applications start from `net.officefloor.OfficeFloorMain`. Package the application
+as an executable jar with the Maven Shade plugin:
+
+```xml
+<build>
+  <plugins>
+    <plugin>
+      <groupId>org.apache.maven.plugins</groupId>
+      <artifactId>maven-shade-plugin</artifactId>
+      <version>3.6.0</version>
+      <executions>
+        <execution>
+          <phase>package</phase>
+          <goals>
+            <goal>shade</goal>
+          </goals>
+          <configuration>
+            <transformers>
+              <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                <mainClass>net.officefloor.OfficeFloorMain</mainClass>
+              </transformer>
+              <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer" />
+            </transformers>
+          </configuration>
+        </execution>
+      </executions>
+    </plugin>
+  </plugins>
+</build>
+```
+
+Then build and run it:
 
 ```bash
-mvn spring-boot:run
+mvn package
+java -jar target/greeting-1.0.0.jar
 ```
 
 ```bash
-curl http://localhost:8080/greeting
-{"message":"Hello, World!"}
-
-curl http://localhost:8080/greeting/OfficeFloor
-{"message":"Hello, OfficeFloor!"}
+curl http://localhost:7878/greeting/Daniel
+# {"message":"Hello Daniel"}
 ```
 
-## 6. Testing
+The HTTP port defaults to 7878 and HTTPS to 7979. Change them with `-Dhttp.port=8080` and
+`-Dhttps.port=8443`.
 
-The application is a standard Spring Boot application, so tests use `MockMvc`, or
-`@SpringBootTest(webEnvironment = RANDOM_PORT)` with `TestRestTemplate` for real HTTP calls
-against an embedded server.
+## Next steps
 
-## Next
-
-* [YAML Endpoint Configuration](yaml-endpoint-configuration.md) — naming conventions, multi-step flows, branching, escalations and governance
-* [Spring Integration](spring-integration.md) — bean injection, Spring MVC annotations, `ResponseEntity`
+- [YAML endpoint configuration](yaml-endpoint-configuration.md): the full endpoint model, with
+  multi-step flows, branches, escalations and governance.
+- [Tutorials](tutorials.md): runnable examples covering dependency injection, persistence,
+  security, thread injection, testing and deployment.

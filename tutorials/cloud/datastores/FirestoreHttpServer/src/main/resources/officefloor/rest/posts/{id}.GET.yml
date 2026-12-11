@@ -1,3 +1,0 @@
-retrievePost:
-  class: net.officefloor.tutorial.firestorehttpserver.FirestoreLogic
-  method: retrievePost

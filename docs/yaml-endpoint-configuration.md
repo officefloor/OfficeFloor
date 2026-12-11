@@ -1,6 +1,6 @@
 # YAML Endpoint Configuration Reference
 
-This is the complete model for declaring Spring Boot REST endpoints as OfficeFloor YAML files.
+This is the complete model for declaring REST endpoints as OfficeFloor YAML files.
 Every endpoint's structure is explicit in one file. Its functions, their order, and their
 conditional branches are all declared there. To add a feature you add a step, one small class and
 one line, so your endpoints stay tidy as AI coding tools change them.
@@ -29,7 +29,7 @@ Rules:
 * Curly-brace segments such as `{name}` become URL path parameters.
 * The special filename `index.{METHOD}.yml` maps to the root path `/`.
 
-On start-up the starter scans the classpath for these YAML files and registers each one as a
+On start-up OfficeFloor scans the classpath for these YAML files and registers each one as a
 handler for its HTTP method and URL path. No additional Java or XML configuration is needed.
 
 ## Functions — entries are named, the first is the entry point
@@ -63,14 +63,14 @@ invoke:
 ```yaml
 # greeting/formal/{name}.GET.yml
 service:
-  class: net.officefloor.tutorial.springresthttpserver.GreetingStyleLogic
+  class: com.example.GreetingStyleLogic
   method: formal
 ```
 
 ```yaml
 # greeting/casual/{name}.GET.yml
 service:
-  class: net.officefloor.tutorial.springresthttpserver.GreetingStyleLogic
+  class: com.example.GreetingStyleLogic
   method: casual
 ```
 
@@ -127,16 +127,16 @@ handler triggers that output — enabling conditional flow:
 
 ```yaml
 validate:
-  class: net.officefloor.tutorial.springrestfunction.ValidateOrderLogic
+  class: com.example.ValidateOrderLogic
   outputs:
     valid: price
 
 price:
-  class: net.officefloor.tutorial.springrestfunction.CalculatePricingLogic
+  class: com.example.CalculatePricingLogic
   next: save
 
 save:
-  class: net.officefloor.tutorial.springrestfunction.SaveOrderLogic
+  class: com.example.SaveOrderLogic
 ```
 
 Here `validate` continues to `price` only via its `valid` output. `price` then always continues
@@ -162,7 +162,7 @@ public class ValidateOrderLogic {
     }
 
     public void service(
-            @RequestBody OrderRequest request,
+            OrderRequest request,                          // @HttpObject class, parsed from the request body
             @Flow("valid") ValidOrderFlow validFlow,       // maps to `outputs: { valid: price }`
             ObjectResponse<OrderResponse> response) {
         if (request.getProductId() == null || request.getProductId().isBlank()
@@ -231,8 +231,7 @@ public class MethodExceptionHandler {
 }
 ```
 
-No Spring-specific annotations are needed. The handler can return a `ResponseEntity` (via
-`ObjectResponse<ResponseEntity<T>>`) to set the HTTP status and a `ProblemDetail` body.
+The handler sets a different HTTP status by throwing an `HttpException` with that status.
 
 ### Three levels of routing (highest precedence first)
 
@@ -243,12 +242,12 @@ level is chosen entirely in YAML.
 
 ```yaml
 service:
-  class: net.officefloor.tutorial.springrestexceptionhttpserver.MethodService
+  class: com.example.MethodService
   escalations:
-    net.officefloor.tutorial.springrestexceptionhttpserver.MockException: handler
+    com.example.MockException: handler
 
 handler:
-  class: net.officefloor.tutorial.springrestexceptionhttpserver.MethodExceptionHandler
+  class: com.example.MethodExceptionHandler
 ```
 
 **2. Composition escalation** — declared in a `composition:` block at the top of the file,
@@ -257,19 +256,19 @@ applies to every function in that file:
 ```yaml
 composition:
   escalations:
-    net.officefloor.tutorial.springrestexceptionhttpserver.MockException: handler
+    com.example.MockException: handler
 
 service:
-  class: net.officefloor.tutorial.springrestexceptionhttpserver.CompositionService
+  class: com.example.CompositionService
 
 handler:
-  class: net.officefloor.tutorial.springrestexceptionhttpserver.CompositionExceptionHandler
+  class: com.example.CompositionExceptionHandler
 ```
 
 **3. Global escalation** — application-wide, one file per exception type under
 `officefloor/escalation/`, the file name being the fully qualified exception class name. Endpoint
-YAMLs need no escalation config; the global handler wires automatically. This is the preferred
-OfficeFloor-native replacement for Spring's `@RestControllerAdvice`:
+YAMLs need no escalation config; the global handler wires automatically. Use it for
+application-wide error responses:
 
 ```yaml
 # File: officefloor/escalation/com.example.EscalationNotFoundException.yml
@@ -279,21 +278,16 @@ handle:
 ```
 
 When one handler class serves several exception types, use `method:` in each escalation file to
-pick the method. Global escalation also catches exceptions thrown by governance (e.g. a
-`TransactionSystemException` at transaction commit), since governance failures route through the
-same mechanism.
+pick the method. Global escalation also catches exceptions thrown by governance (for example, a failure committing a
+transaction), since governance failures route through the same mechanism.
 
 **Precedence:** method escalation → composition escalation → global escalation. An endpoint can
 always override a global handler by declaring its own.
 
-### Fall-through to Spring `@RestControllerAdvice`
+### Unhandled exceptions
 
-If no method, composition, or global escalation matches, the exception propagates out of the
-OfficeFloor composition and is handled by Spring's standard
-`@RestControllerAdvice` / `@ExceptionHandler` infrastructure. This lets OfficeFloor endpoints
-participate in an existing Spring application's exception handling with no extra config. Prefer
-global escalation for new applications; use the Spring fall-through when integrating with
-existing `@ControllerAdvice` handlers.
+If no method, composition, or global escalation matches, WoOF sends the failure to the client. An
+`HttpException` is sent with its status; any other exception is sent as a 500 error.
 
 ## `govern:` — cross-cutting concerns
 
@@ -301,103 +295,90 @@ Wrap a function's execution with governance — such as a database transaction o
 `govern:` list. Governance is named once and applied per function:
 
 ```yaml
-# apply a transaction around the function
-service:
-  class: net.officefloor.tutorial.springrestdatajpa.CreateArticleService
-  govern: [ transaction ]
-```
-
-```yaml
 # apply audit governance around the function
 service:
-  class: net.officefloor.tutorial.springrestgovernance.GovernedService
+  class: com.example.GovernedService
   govern: [ audit ]
 ```
 
-### `transaction` and `readonly-transaction` — provided by the starter
+### Transactions
 
-Two governances exist without any configuration. The starter registers them against Spring's
-transaction manager, so there is no file to write under `officefloor/govern/`:
-
-* `transaction` — a read-write transaction. Use for writes.
-* `readonly-transaction` — a read-only transaction. Use for reads.
+Wrap JPA `EntityManager` use in a transaction with `JpaTransactionGovernanceSource` from
+`officejpa`. For a plain JDBC `Connection`, use `JdbcTransactionGovernanceSource`
+(`net.officefloor.jdbc`) from `officejdbc` in the same way.
 
 ```yaml
-# officefloor/rest/article/{id}.GET.yml
-load:
-  class: com.example.LoadArticle
-  govern: [ readonly-transaction ]
-  next: respond
-
-respond:
-  class: com.example.RespondWithArticle
-  govern: [ readonly-transaction ]
+# File: officefloor/govern/transaction.yml
+governance:
+  source: net.officefloor.jpa.JpaTransactionGovernanceSource
 ```
 
-List the governance on **every** function it covers. Because governance spans the functions of the
-request rather than nesting inside a call, the whole pipeline runs in one transaction and commits at
-the end of the request — this is what replaces `@Transactional` on a service method. A failure at
-commit escalates like any other exception, so a global escalation handler can catch a
-`TransactionSystemException`.
+```yaml
+# officefloor/rest/article/{id}.PUT.yml
+load:
+  class: com.example.LoadArticle
+  govern: [ transaction ]
+  next: save
 
-The two names are defaults; override them with the `officefloor.transaction.governance.name` and
-`officefloor.transaction.readonly.governance.name` properties.
+save:
+  class: com.example.SaveArticle
+  govern: [ transaction ]
+```
 
-### Custom governance
+List the governance on **every** function it covers. The transaction spans those functions,
+commits when the flow leaves them normally, and rolls back when an exception escapes them, whether
+it is then handled by an escalation handler or sent as a 500. Without the governance, the
+`EntityManager` or `Connection` commits at the end of the request even when an error response is
+sent.
 
-Anything else is defined by a YAML file under `officefloor/govern/`, the file name being the
+### Defining governance
+
+Each governance is defined by a YAML file under `officefloor/govern/`, the file name being the
 governance name used in `govern:`:
 
 ```yaml
 # File: officefloor/govern/audit.yml
 governance:
-  class: net.officefloor.tutorial.springrestgovernance.AuditGovernance
+  class: com.example.AuditGovernance
 ```
 
-## `authorize:` — securing endpoints
+## `secure:` — HTTPS only
 
-Guard an endpoint with a Spring Security SpEL expression, evaluated before the first function runs.
-Place it in a `composition:` block, which applies it to the whole file:
+Require HTTPS for an endpoint by setting `secure` in its `composition:` block:
 
 ```yaml
-# officefloor/rest/security/yaml.GET.yml
+# officefloor/rest/account.GET.yml
 composition:
-  authorize: "hasRole('ADMIN')"
+  secure: true
 
 service:
-  class: net.officefloor.tutorial.springrestsecurity.YamlAuthorizeService
+  class: com.example.AccountService
 ```
-
-This is the OfficeFloor-native alternative to `@PreAuthorize` on a controller method. The expression
-is parsed at start-up, so a syntax error fails the build rather than the request.
-
-### Path-level defaults
 
 A YAML file named without a `.METHOD` part is a **path config** file rather than an endpoint. Its
-top-level `authorize:` is inherited by every endpoint at and below that path:
+top-level `secure:` is inherited by every endpoint at and below that path, so one file secures a
+whole subtree:
 
 ```yaml
-# File: officefloor/rest/security/admin.yml  → guards everything under /security/admin
-authorize: "hasRole('ADMIN')"
+# File: officefloor/rest/account.yml  → HTTPS for everything under /account
+secure: true
 ```
 
-Resolution takes the endpoint's own `composition.authorize` first, then walks up the parent path
-chain — the most specific (deepest) expression wins. So a single file secures a whole subtree, and an
-individual endpoint can override it. An empty expression opens a path back up:
-
-```yaml
-# File: officefloor/rest/security/admin/open.GET.yml  → public, despite the parent path config
-composition:
-  authorize: ""
-```
+The endpoint's own setting is used first, then the nearest path config up the path. Authentication
+and authorisation are configured under `officefloor/security/`; see the security tutorials.
 
 ## Other configuration folders
 
 Alongside `officefloor/rest/`, endpoints can draw on:
 
+* `officefloor/objects/` — managed objects (state) injected into functions, such as a `DataSource` or `EntityManager`
+* `officefloor/suppliers/` — suppliers providing a library of managed objects from one declaration
+* `officefloor/teams/` — teams (thread pools) assigned to functions by their dependencies
 * `officefloor/escalation/` — global exception handlers, named by exception class
 * `officefloor/govern/` — governance definitions referenced by `govern:`
-* `officefloor/managedobjects/` — custom managed object state sources
+* `officefloor/security/` — HTTP authentication
+
+Each folder can be moved with a system property, such as `officefloor.rest.directory`.
 
 ## Putting it together
 
@@ -417,14 +398,7 @@ audit:
   class: AuditGreetingLogic
 ```
 
-Each function class declares only its own Spring bean dependencies, injected by Spring exactly
-as they would be in any other bean. No function knows about the others. The YAML file is the
-complete specification of the endpoint.
+Each function class declares only its own dependencies, and OfficeFloor injects them. No function
+knows about the others. The YAML file is the complete specification of the endpoint.
 
-See [Spring Integration](spring-integration.md) for how the handler methods obtain Spring beans
-and use Spring MVC parameter annotations.
-
-See the [REST CRUD Orchestration](https://officefloor.net/tutorials/springboot/SpringRestCrudHttpServer/index.html)
-tutorial for these keys applied to a full resource, and the
-[Orchestration Patterns and Naming](https://officefloor.net/tutorials/springboot/SpringRestOrchestrationReference/index.html)
-reference for the function naming conventions and the request to response data flow.
+See the [tutorials](tutorials.md) for these keys in runnable applications.

@@ -19,11 +19,11 @@
 <!doctype html>
 <html>
 <head>
-<title>OfficeFloor - AI-Augmented Spring Boot REST via Function Injection (Explicit Function Orchestration)</title>
+<title>OfficeFloor - Function Injection (Explicit Function Orchestration) for Java REST</title>
 <meta name="author" content="Daniel Sagenschneider" />
 <meta http-equiv="Content-Language" content="en" />
 <link rel="shortcut icon" href="./favicon.ico" />
-<link rel="canonical" href="https://officefloor.net/" />
+<link rel="canonical" href="https://framework.officefloor.net/" />
 
 <meta charset="utf-8">
 <meta name="viewport"
@@ -38,26 +38,26 @@
 
 <!-- Social Media sharing -->
 <meta name="description"
-	content="OfficeFloor brings Function Injection (Explicit Function Orchestration) to Spring Boot REST. Let an AI add feature after feature without eroding your code into a tangle. Each endpoint is one YAML file and each step one small function, so adding a feature just adds a step. Add OfficeFloor progressively to your existing Spring app." />
+	content="OfficeFloor brings Function Injection (Explicit Function Orchestration) to Java REST. Let an AI add feature after feature without eroding your code into a tangle. Each endpoint is one YAML file and each step one small function, so adding a feature just adds a step." />
 
 <!-- Twitter Card data -->
 <meta name="twitter:card" content="summary">
 <meta name="twitter:site" content="@sagenschneider">
-<meta name="twitter:title" content="OfficeFloor - AI-Augmented Spring Boot REST via Function Injection (Explicit Function Orchestration)">
+<meta name="twitter:title" content="OfficeFloor - Function Injection (Explicit Function Orchestration) for Java REST">
 <meta name="twitter:description"
-	content="OfficeFloor brings Function Injection (Explicit Function Orchestration) to Spring Boot REST. Let an AI add feature after feature without eroding your code into a tangle. Each endpoint is one YAML file and each step one small function, so adding a feature just adds a step. Add OfficeFloor progressively to your existing Spring app.">
+	content="OfficeFloor brings Function Injection (Explicit Function Orchestration) to Java REST. Let an AI add feature after feature without eroding your code into a tangle. Each endpoint is one YAML file and each step one small function, so adding a feature just adds a step.">
 <meta name="twitter:creator" content="@sagenschneider">
 <meta name="twitter:image"
-	content="https://officefloor.net/images/OfficeFloorBannerImage.png">
+	content="https://framework.officefloor.net/images/OfficeFloorBannerImage.png">
 
 <!-- Open Graph data -->
-<meta property="og:title" content="OfficeFloor - AI-Augmented Spring Boot REST via Function Injection (Explicit Function Orchestration)" />
+<meta property="og:title" content="OfficeFloor - Function Injection (Explicit Function Orchestration) for Java REST" />
 <meta property="og:type" content="website" />
-<meta property="og:url" content="https://officefloor.net/" />
+<meta property="og:url" content="https://framework.officefloor.net/" />
 <meta property="og:image"
-	content="https://officefloor.net/images/OfficeFloorBannerImage.png" />
+	content="https://framework.officefloor.net/images/OfficeFloorBannerImage.png" />
 <meta property="og:description"
-	content="OfficeFloor brings Function Injection (Explicit Function Orchestration) to Spring Boot REST. Let an AI add feature after feature without eroding your code into a tangle. Each endpoint is one YAML file and each step one small function, so adding a feature just adds a step. Add OfficeFloor progressively to your existing Spring app." />
+	content="OfficeFloor brings Function Injection (Explicit Function Orchestration) to Java REST. Let an AI add feature after feature without eroding your code into a tangle. Each endpoint is one YAML file and each step one small function, so adding a feature just adds a step." />
 <meta property="og:site_name" content="OfficeFloor" />
 
 <!-- Structured data -->
@@ -66,8 +66,8 @@
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "OfficeFloor",
-  "url": "https://officefloor.net/",
-  "description": "OfficeFloor brings Function Injection (Explicit Function Orchestration) to Spring Boot REST. Let an AI add feature after feature without eroding your code into a tangle. An endpoint's steps, branches and error flows are declared in one YAML file whose directory path maps to the URL, and adding a feature just adds a step. Add OfficeFloor progressively to an existing Spring Boot application.",
+  "url": "https://framework.officefloor.net/",
+  "description": "OfficeFloor brings Function Injection (Explicit Function Orchestration) to Java REST. Let an AI add feature after feature without eroding your code into a tangle. An endpoint's steps, branches and error flows are declared in one YAML file whose directory path maps to the URL, and adding a feature just adds a step.",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "Cross-platform (JVM)",
   "programmingLanguage": "Java",
@@ -82,7 +82,7 @@
     "@type": "Person",
     "name": "Daniel Sagenschneider"
   },
-  "image": "https://officefloor.net/images/OfficeFloorBannerImage.png",
+  "image": "https://framework.officefloor.net/images/OfficeFloorBannerImage.png",
   "sameAs": [
     "https://github.com/officefloor/OfficeFloor"
   ]
@@ -106,6 +106,7 @@
 				<span id="version">v@VERSION</span> &nbsp; <a class="link-button"
 					href="./about.html">About</a>&nbsp;&nbsp;&nbsp;<a
 					class="link-button" href="./tutorials/index.html">Tutorials</a>&nbsp;&nbsp;&nbsp;<a
+					class="link-button" href="https://spring.officefloor.net/">Spring Boot</a>&nbsp;&nbsp;&nbsp;<a
 					class="link-button" href="http://blog.officefloor.net">Blog</a>
 			</div>
 			<div class="col-hidden col-sm-1"></div>
@@ -116,14 +117,13 @@
 		<div class="row text-center">
 			<div class="col-12">
 				<h1>OfficeFloor</h1>
-				<h2 class="banner-subtitle">Let AI add feature after feature, and your code stays tidy. Function Injection for Spring Boot REST.</h2>
+				<h2 class="banner-subtitle">Let AI add feature after feature, and your code stays tidy. Function Injection for Java REST.</h2>
 				<div class="ioc">
 					<p>
-						OfficeFloor brings Function Injection (Explicit Function Orchestration) to <a href="https://spring.io/projects/spring-boot"
-							target="_blank">Spring Boot</a>.
+						OfficeFloor brings Function Injection (Explicit Function Orchestration) to Java REST.
 						Let an AI keep adding features to a normal codebase and it slowly erodes into a tangle. OfficeFloor stops that.
 						Each endpoint is one YAML file. Each step is one small function.
-						OfficeFloor wires the functions together. Spring injects the dependencies into each.
+						OfficeFloor wires the functions together and injects the dependencies into each.
 						To add a feature you add a step. The AI gets one obvious place to put new code, and the rest stays put.
 					</p>
 					<p>
@@ -148,26 +148,35 @@
 	<section class="container">
 		<div class="row align-items-center">
 			<div class="col-12 col-md-6 info-text">
-				<h3>One starter, progressive adoption</h3>
-				<p>Add a single dependency to your existing Spring Boot
-					<code>pom.xml</code> and start declaring REST endpoints as YAML
-					files alongside your existing controllers.</p>
-				<p>Spring's dependency injection, security, persistence, and
-					actuator configuration remain completely intact at every stage.
-					OfficeFloor enriches Spring, it does not replace it.</p>
+				<h3>One dependency, one YAML file</h3>
+				<p>Import the OfficeFloor BOM and add WoOF (Web on OfficeFloor).
+					Then declare each REST endpoint as a YAML file and write the small
+					plain Java classes it names.</p>
+				<p>OfficeFloor injects request data, managed objects such as a
+					<code>DataSource</code> or <code>EntityManager</code>, and the
+					response into each function. Applications start from a single
+					command and test in memory.</p>
 				<p>
 					<a href="./tutorials/index.html">Get started with the tutorials &rarr;</a>
 				</p>
+				<p>Using Spring Boot? <a href="https://spring.officefloor.net/">OfficeSpring</a>
+					adds the same YAML endpoints to your existing Spring Boot application.</p>
 			</div>
 			<div class="col-12 col-md-6">
-				<pre class="code-block"><span class="code-comment">&lt;!-- Add to existing pom.xml (Spring Boot 4.x) --&gt;</span>
+				<pre class="code-block"><span class="code-comment">&lt;!-- Import the BOM --&gt;</span>
 &lt;dependency&gt;
-  &lt;groupId&gt;net.officefloor.springboot&lt;/groupId&gt;
-  &lt;artifactId&gt;officefloor-rest-spring-boot-4-starter&lt;/artifactId&gt;
+  &lt;groupId&gt;net.officefloor&lt;/groupId&gt;
+  &lt;artifactId&gt;bom&lt;/artifactId&gt;
   &lt;version&gt;@VERSION&lt;/version&gt;
+  &lt;type&gt;pom&lt;/type&gt;
+  &lt;scope&gt;import&lt;/scope&gt;
 &lt;/dependency&gt;
 
-<span class="code-comment">&lt;!-- Spring Boot 3.x: officefloor-rest-spring-boot-3-starter --&gt;</span></pre>
+<span class="code-comment">&lt;!-- Add WoOF --&gt;</span>
+&lt;dependency&gt;
+  &lt;groupId&gt;net.officefloor.web&lt;/groupId&gt;
+  &lt;artifactId&gt;woof&lt;/artifactId&gt;
+&lt;/dependency&gt;</pre>
 			</div>
 		</div>
 	</section>
@@ -191,14 +200,13 @@
 					<div class="agent-rules-prereq">
 						<h6>First, the dependency</h6>
 						<p class="agent-rules-intro">
-							The rules below assume the OfficeFloor Spring Boot starter is in
-							your build. Match your Spring Boot generation.
+							The rules below assume WoOF is in your build, with the
+							OfficeFloor BOM imported.
 						</p>
-						<pre class="code-block"><span class="code-comment">&lt;!-- Spring Boot 4.x; for 3.x use ...-3-starter --&gt;</span>
+						<pre class="code-block"><span class="code-comment">&lt;!-- Import net.officefloor:bom @VERSION, then --&gt;</span>
 &lt;dependency&gt;
-  &lt;groupId&gt;net.officefloor.springboot&lt;/groupId&gt;
-  &lt;artifactId&gt;officefloor-rest-spring-boot-4-starter&lt;/artifactId&gt;
-  &lt;version&gt;@VERSION&lt;/version&gt;
+  &lt;groupId&gt;net.officefloor.web&lt;/groupId&gt;
+  &lt;artifactId&gt;woof&lt;/artifactId&gt;
 &lt;/dependency&gt;</pre>
 					</div>
 					<h6 class="agent-rules-subhead">Then the rules</h6>
@@ -254,15 +262,15 @@ audit:
   class: AuditGreetingLogic</pre>
 			</div>
 			<div class="col-12 col-md-6 info-text">
-				<h3>Explicit Function Injection your AI cannot erode, alongside <code>@RestController</code></h3>
-				<p>In a Spring <code>@RestController</code>, the flow between
+				<h3>Explicit Function Injection your AI cannot erode</h3>
+				<p>In a typical controller, the flow between
 					validation, business logic, and auditing is implicit. It lives in the
 					call stack and framework conventions. Ask an AI to add feature after
 					feature and that one method grows and tangles. The YAML keeps each
 					concern in its own small function. OfficeFloor wires them together in
 					the order the file declares.</p>
-				<p>Each function declares only its own Spring bean
-					dependencies, injected by Spring exactly as in any other bean.
+				<p>Each function declares only its own dependencies, and
+					OfficeFloor injects them.
 					No function knows about the others, and no annotation
 					describes the wiring. The YAML file is the complete specification.</p>
 				<p>Conditional branching, sequential composition, and error flows
@@ -280,7 +288,7 @@ audit:
 		<div class="row align-items-center">
 			<div class="col-12 col-md-6 info-text">
 				<h3>Why Function Injection stops AI eroding your code</h3>
-				<p>In a Spring controller, the flow between an endpoint's steps
+				<p>In a typical controller, the flow between an endpoint's steps
 					is implicit. It is spread across the call stack and framework
 					conventions. Which function runs next, which branch handles a
 					validation failure, which step writes the response: none of it has a
@@ -338,7 +346,12 @@ audit:
 				<div class="col-xs-hidden col-md-1"></div>
 				<div class="col-xs-12 col-md-2 footer-link-col">
 					<a href="./getting-help.html">Help</a>
-					<p>Get help in using Officefloor</p>
+					<p>Get help in using OfficeFloor</p>
+				</div>
+				<div class="col-xs-hidden col-md-1"></div>
+				<div class="col-xs-12 col-md-2 footer-link-col">
+					<a href="https://spring.officefloor.net/">Spring Boot</a>
+					<p>Add OfficeFloor to your Spring Boot application with OfficeSpring</p>
 				</div>
 				<div class="col-xs-hidden col-md-2"></div>
 			</div>

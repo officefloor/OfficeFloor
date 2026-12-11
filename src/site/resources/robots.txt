@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://officefloor.net/sitemap.xml
+Sitemap: https://framework.officefloor.net/sitemap.xml

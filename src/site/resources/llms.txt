@@ -1,46 +1,37 @@
 # OfficeFloor
 
-> OfficeFloor is a Spring Boot add-on that adds explicit function orchestration to Spring Boot REST. Each endpoint is a single YAML file declaring its function steps, their order, and how their outputs connect. Adding a feature means adding a step, one small class and one line, so an endpoint stays tidy as AI tools change it rather than eroding into a tangle. Spring's dependency injection, security, persistence, and actuator config remain intact. OfficeFloor enriches Spring, it does not replace it.
+> OfficeFloor is a Java framework that adds explicit function orchestration to REST. Each endpoint is a single YAML file declaring its function steps, their order, and how their outputs connect. Adding a feature means adding a step, one small class and one line, so an endpoint stays tidy as AI tools change it rather than eroding into a tangle. For Spring Boot applications, use OfficeSpring (https://spring.officefloor.net) instead.
 
 Key facts for reasoning about OfficeFloor:
 
-- A REST endpoint is a YAML file under `src/main/resources/officefloor/rest/`. The file name encodes method and path as `{path}.{METHOD}.yml` (e.g. `greeting.GET.yml` → `GET /greeting`); directory nesting becomes path segments; `{curly}` segments become path variables.
+- A REST endpoint is a YAML file under `src/main/resources/officefloor/rest/`. The file name encodes method and path as `{path}.{METHOD}.yml` (e.g. `greeting.GET.yml` → `GET /greeting`); directory nesting becomes path segments; `{curly}` segments become path parameters.
 - Each top-level entry in the file is a developer-named step declaring a handler via `class:`. The first entry is the entry point. Steps chain via `next:` (unconditional) or an `outputs:` map (conditional branches). Exceptions route via `escalations:`.
-- Handler classes are plain Java — no `@RestController`/`@RequestMapping`. Dependencies inject by type from Spring beans; responses use `ObjectResponse<T>`.
-- Cross-cutting concerns are declared per step in the YAML rather than by annotation. `govern: [ transaction ]` (or `readonly-transaction`) replaces `@Transactional` — both are provided by the starter and span the whole pipeline, committing once at the end of the request. `authorize:` holds a Spring Security SpEL expression, on a step's `composition:` block or on a path config file that secures a whole subtree.
-- Add ONE dependency, matching your Spring Boot generation: `officefloor-rest-spring-boot-4-starter` (Spring Boot 4.x) or `officefloor-rest-spring-boot-3-starter` (Spring Boot 3.x). Never the bare `officefloor-rest-spring-boot-starter` (a shared-source parent, not consumable). Do not mix versions.
+- Handler classes are plain Java. Request data injects via `net.officefloor.web` annotations (`@HttpPathParameter`, `@HttpQueryParameter`, `@HttpObject` for the body); responses use `ObjectResponse<T>`.
+- Managed objects (state such as a `DataSource` or `EntityManager`) are declared under `officefloor/objects/`, teams (thread pools) under `officefloor/teams/`, global escalation handlers under `officefloor/escalation/`, governance under `officefloor/govern/`. JPA transactions are governance: `govern: [ transaction ]` on each step, with `officefloor/govern/transaction.yml` naming `net.officefloor.jpa.JpaTransactionGovernanceSource`, or `net.officefloor.jdbc.JdbcTransactionGovernanceSource` for a JDBC `Connection` (commits on leaving the governed steps, rolls back when an exception escapes them).
+- Add the `net.officefloor:bom` import and the `net.officefloor.web:woof` dependency. Run with main class `net.officefloor.OfficeFloorMain` (HTTP port 7878 by default, `-Dhttp.port` to change). Test with `MockWoofServerExtension` from `woof_test`.
 
 ## Documentation
 
-- [Agent rules](https://officefloor.net/AGENTS.md): Drop-in `AGENTS.md` rules for a project adopting OfficeFloor — the conventions a coding agent must follow when writing endpoints.
-- [Getting started](https://raw.githubusercontent.com/officefloor/OfficeFloor/master/docs/getting-started.md): One dependency and one YAML file, from zero to a running endpoint.
-- [Spring Boot plugin overview](https://raw.githubusercontent.com/officefloor/OfficeFloor/master/docs/spring-boot-plugin.md): What the plugin adds to Spring, progressive adoption, and the version-specific starters.
-- [@RestController vs OfficeFloor YAML](https://raw.githubusercontent.com/officefloor/OfficeFloor/master/docs/comparison.md): The same endpoint written both ways; how the directory layout indexes URL to code, and how the YAML makes an endpoint's flow explicit.
-- [YAML endpoint configuration](https://raw.githubusercontent.com/officefloor/OfficeFloor/master/docs/yaml-endpoint-configuration.md): Full reference for the YAML endpoint file: naming, steps, `next:`/`outputs:`, escalations, governance (including the starter-provided `transaction` and `readonly-transaction`), and `authorize:` security.
-- [Spring integration](https://raw.githubusercontent.com/officefloor/OfficeFloor/master/docs/spring-integration.md): How handler classes use Spring beans, MVC annotations, security, persistence, and actuator.
+- [Agent rules](https://framework.officefloor.net/AGENTS.md): Drop-in `AGENTS.md` rules for a project building on OfficeFloor — the conventions a coding agent must follow when writing endpoints.
+- [Getting started](https://raw.githubusercontent.com/officefloor/OfficeFloor/master/docs/getting-started.md): One dependency, one YAML file and one class, from zero to a running, tested endpoint.
+- [YAML endpoint configuration](https://raw.githubusercontent.com/officefloor/OfficeFloor/master/docs/yaml-endpoint-configuration.md): Full reference for the YAML endpoint file: naming, steps, `next:`/`outputs:`, escalations, governance and HTTPS.
 
 ## Tutorials
 
-- [Tutorial series (website)](https://officefloor.net/tutorials/index.html): Full narrated series; each tutorial is a complete runnable Spring Boot project.
+- [Tutorial series (website)](https://framework.officefloor.net/tutorials/index.html): Full narrated series; each tutorial is a complete runnable application.
 - [Tutorial index (markdown)](https://raw.githubusercontent.com/officefloor/OfficeFloor/master/docs/tutorials.md): Categorised list linking each tutorial's runnable source.
-- [Getting Started tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestGettingStartedHttpServer): Minimal end-to-end example.
-- [Spring REST conversion reference](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestConversionReference): Mechanical substitutions to convert a `@RestController` into YAML composition.
-- [REST CRUD orchestration tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestCrudHttpServer): A full CRUD resource built from Load/Build producers, Apply/Save actions and RespondWith responders.
-- [Filtering and pagination tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestFilterHttpServer): Collection endpoints with an optional query-parameter filter combined with pagination.
-- [Related entities tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestRelationshipHttpServer): Shared loads and ownership-scoped loads across two related entities.
-- [Resolving references tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestResolveHttpServer): A Resolve function enriching an entity with managed references, shared across create and update.
-- [Problem Detail errors tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestProblemDetailHttpServer): RFC 7807 structured error responses via office-level escalation handlers.
-- [Testing functions tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestTestingHttpServer): Unit testing individual functions (MockVar, MockObjectResponse) plus one integration test for the wiring.
-- [Orchestration patterns and naming](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/springboot/SpringRestOrchestrationReference): The function naming conventions and the request to response data flow, plus the one-shot body and validation ordering rules.
+- [REST tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/RestHttpServer): REST endpoints backed by JPA.
+- [Testing tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/infrastructure/TestHttpServer): Unit, system and integration testing.
 
 ## Reference
 
 - [GitHub repository](https://github.com/officefloor/OfficeFloor): Source, issues, and all tutorial projects.
-- [Maven Central](https://search.maven.org/search?q=g:net.officefloor.springboot): Published starter artifacts.
-- [Website](https://officefloor.net): Project home.
+- [Maven Central](https://search.maven.org/search?q=g:net.officefloor): Published artifacts.
+- [OfficeSpring](https://spring.officefloor.net/llms.txt): OfficeFloor for Spring Boot.
+- [OfficeExtras](https://github.com/officefloor/OfficeExtras): Further modules (other HTTP servers, serverless platforms, NoSQL datastores).
 
 ## Optional
 
 - [Inversion of Coupling Control (paper)](http://doi.acm.org/10.1145/2739011.2739013): The paradigm behind OfficeFloor. Continuation, Thread, and Dependency Injection as separate concerns.
 - [Introductory blog post](https://sagenschneider.blogspot.com/2019/02/inversion-of-coupling-control.html): Accessible introduction to Inversion of Coupling Control.
-- [Full documentation as one file](https://officefloor.net/llms-full.txt): README plus all core docs concatenated for ingestion.
+- [Full documentation as one file](https://framework.officefloor.net/llms-full.txt): README plus all core docs concatenated for ingestion.

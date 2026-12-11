@@ -33,16 +33,12 @@
             <artifactId>h2</artifactId>
         </dependency>
         <dependency>
-            <groupId>org.flywaydb</groupId>
-            <artifactId>flyway-core</artifactId>
+            <groupId>net.officefloor.persistence</groupId>
+            <artifactId>officejpa_hibernate</artifactId>
         </dependency>
         <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-flyway</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>net.officefloor.spring</groupId>
-            <artifactId>officespring_data</artifactId>
+            <groupId>net.officefloor.persistence</groupId>
+            <artifactId>officeflyway_migrate</artifactId>
         </dependency>
         <dependency>
             <groupId>net.officefloor.scala</groupId>

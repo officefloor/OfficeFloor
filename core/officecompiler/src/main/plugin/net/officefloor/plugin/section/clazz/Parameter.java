@@ -32,6 +32,11 @@ import net.officefloor.frame.api.function.ManagedFunction;
 /**
  * Annotates a {@link Method} parameter to indicate it is a {@link ManagedFunction}
  * parameter.
+ * <p>
+ * Within a {@link ClassSectionSource}, a method with a {@link Throwable}
+ * {@link Parameter} is the section's handler for that {@link Throwable} type.
+ * Wrap a {@link Throwable} in another object to pass it between methods (see
+ * {@link ClassSectionSource}).
  * 
  * @author Daniel Sagenschneider
  */

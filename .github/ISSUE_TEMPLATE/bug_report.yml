@@ -36,19 +36,7 @@ body:
     id: officefloor-version
     attributes:
       label: OfficeFloor version
-      placeholder: e.g. 4.0.2
-    validations:
-      required: true
-  - type: dropdown
-    id: spring-boot-generation
-    attributes:
-      label: Spring Boot generation / starter
-      description: Which version-specific starter are you using?
-      options:
-        - Spring Boot 4.x (officefloor-rest-spring-boot-4-starter)
-        - Spring Boot 3.x (officefloor-rest-spring-boot-3-starter)
-        - Not using the Spring Boot plugin
-        - Other / not sure
+      placeholder: e.g. 4.1.0
     validations:
       required: true
   - type: input

@@ -23,8 +23,8 @@
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/DECORATION/2.0.0 https://maven.apache.org/xsd/decoration-2.0.0.xsd">
 	<bannerLeft>
-		<src>https://officefloor.net/images/OfficeFloorBannerImage.png</src>
-		<href>https://officefloor.net/</href>
+		<src>https://framework.officefloor.net/images/OfficeFloorBannerImage.png</src>
+		<href>https://framework.officefloor.net/</href>
 	</bannerLeft>
 	<publishDate position="right" />
 	<version position="right" />
@@ -78,6 +78,10 @@
 			<item name="About" href="./about.html" />
 			<item name="Tutorials" href="./tutorials/index.html" />
 			<item name="Getting Help" href="./getting-help.html" />
+		</menu>
+		<menu name="Related">
+			<item name="OfficeSpring (Spring Boot)" href="https://spring.officefloor.net/" />
+			<item name="OfficeExtras" href="https://github.com/officefloor/OfficeExtras" />
 		</menu>
 	</body>
 </project>

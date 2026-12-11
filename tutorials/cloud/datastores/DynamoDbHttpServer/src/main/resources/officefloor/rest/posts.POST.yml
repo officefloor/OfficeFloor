@@ -1,3 +1,0 @@
-savePost:
-  class: net.officefloor.tutorial.dynamodbhttpserver.DynamoDbLogic
-  method: savePost

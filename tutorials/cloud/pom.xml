@@ -14,6 +14,5 @@
 	<name>OfficeFloor Cloud Tutorials</name>
 	<modules>
 		<module>platforms</module>
-		<module>datastores</module>
 	</modules>
 </project>

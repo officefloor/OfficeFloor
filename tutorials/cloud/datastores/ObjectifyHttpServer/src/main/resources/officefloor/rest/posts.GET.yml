@@ -1,3 +1,0 @@
-retrieveAllPosts:
-  class: net.officefloor.tutorial.objectifyhttpserver.ObjectifyLogic
-  method: retrieveAllPosts
