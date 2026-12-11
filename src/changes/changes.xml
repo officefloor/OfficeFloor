@@ -29,6 +29,8 @@
 			<action type="fix" dev="sagenschneider">Answer 400 for JSON that cannot be parsed, without echoing the parse error</action>
 			<action type="add" dev="sagenschneider">JpaTransactionGovernanceSource to commit or roll back the JPA EntityManager transaction around governed functions</action>
 			<action type="add" dev="sagenschneider">JdbcTransactionGovernanceSource to commit or roll back the JDBC Connection transaction around governed functions</action>
+			<action type="update" dev="sagenschneider">BOM manages only OfficeFloor's own dependency versions (no longer imports Spring Boot or cloud BOMs), with build configuration in the new officefloor-parent</action>
+			<action type="update" dev="sagenschneider">Hibernate declared as org.hibernate.orm:hibernate-core 7.4.1.Final, the version previously resolved</action>
 		</release>
 		<release version="4.0.2" date="2026-06-18" description="Spring delayed repsonse to match Spring Boot Architecture">
 			<action type="add" dev="sagenschneider">Spring delayed repsonse to match Spring Boot Architecture</action>

@@ -22,7 +22,7 @@
 	<files>
 		<!-- Ensure using latest version -->
 		<file>
-			<location>${basedir}/../../bom/pom.xml</location>
+			<location>${basedir}/../../parent/pom.xml</location>
 			<contains><![CDATA[<pluginManagement>[^;]*<artifactId>${project.artifactId}</artifactId>[^;]*</pluginManagement>]]></contains>
 		</file>
 		<file>

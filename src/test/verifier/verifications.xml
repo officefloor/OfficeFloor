@@ -32,9 +32,9 @@
 			<contains><![CDATA[version="${project.version}"]]></contains>
 		</file>
 
-		<!-- Ensure BOM latest -->
+		<!-- Ensure parent (holding the revision) latest -->
 		<file>
-			<location>bom/pom.xml</location>
+			<location>parent/pom.xml</location>
 			<contains><![CDATA[<revision>${project.version}</revision>]]></contains>
 		</file>
 
