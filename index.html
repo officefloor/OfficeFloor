@@ -1,0 +1,492 @@
+<!--
+  #%L
+  OfficeFloor
+  %%
+  Copyright (C) 2005 - 2020 Daniel Sagenschneider
+  %%
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+       http://www.apache.org/licenses/LICENSE-2.0
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+  #L%
+  -->
+
+<!doctype html>
+<html>
+<head>
+<title>OfficeFloor - Function Injection (Explicit Function Orchestration) for Java REST</title>
+<meta name="author" content="Daniel Sagenschneider" />
+<meta http-equiv="Content-Language" content="en" />
+<link rel="shortcut icon" href="./favicon.ico" />
+<link rel="canonical" href="https://framework.officefloor.net/" />
+
+<meta charset="utf-8">
+<meta name="viewport"
+	content="width=device-width, initial-scale=1, shrink-to-fit=no">
+
+<link rel="stylesheet"
+	href="https://stackpath.bootstrapcdn.com/bootstrap/4.1.1/css/bootstrap.min.css"
+	integrity="sha384-WskhaSGFgHYWDcbwN70/dfYBj47jz9qbsMId/iRN3ewGhXQFZCSftd1LZCfmhktB"
+	crossorigin="anonymous">
+
+<link rel="stylesheet" href="./css/Landing.css" type="text/css" />
+
+<!-- Social Media sharing -->
+<meta name="description"
+	content="OfficeFloor brings Function Injection (Explicit Function Orchestration) to Java REST. Let an AI add feature after feature without eroding your code into a tangle. Each endpoint is one YAML file and each step one small function, so adding a feature just adds a step." />
+
+<!-- Twitter Card data -->
+<meta name="twitter:card" content="summary">
+<meta name="twitter:site" content="@sagenschneider">
+<meta name="twitter:title" content="OfficeFloor - Function Injection (Explicit Function Orchestration) for Java REST">
+<meta name="twitter:description"
+	content="OfficeFloor brings Function Injection (Explicit Function Orchestration) to Java REST. Let an AI add feature after feature without eroding your code into a tangle. Each endpoint is one YAML file and each step one small function, so adding a feature just adds a step.">
+<meta name="twitter:creator" content="@sagenschneider">
+<meta name="twitter:image"
+	content="https://framework.officefloor.net/images/OfficeFloorBannerImage.png">
+
+<!-- Open Graph data -->
+<meta property="og:title" content="OfficeFloor - Function Injection (Explicit Function Orchestration) for Java REST" />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://framework.officefloor.net/" />
+<meta property="og:image"
+	content="https://framework.officefloor.net/images/OfficeFloorBannerImage.png" />
+<meta property="og:description"
+	content="OfficeFloor brings Function Injection (Explicit Function Orchestration) to Java REST. Let an AI add feature after feature without eroding your code into a tangle. Each endpoint is one YAML file and each step one small function, so adding a feature just adds a step." />
+<meta property="og:site_name" content="OfficeFloor" />
+
+<!-- Structured data -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "OfficeFloor",
+  "url": "https://framework.officefloor.net/",
+  "description": "OfficeFloor brings Function Injection (Explicit Function Orchestration) to Java REST. Let an AI add feature after feature without eroding your code into a tangle. An endpoint's steps, branches and error flows are declared in one YAML file whose directory path maps to the URL, and adding a feature just adds a step.",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Cross-platform (JVM)",
+  "programmingLanguage": "Java",
+  "license": "https://www.apache.org/licenses/LICENSE-2.0",
+  "isAccessibleForFree": true,
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  },
+  "author": {
+    "@type": "Person",
+    "name": "Daniel Sagenschneider"
+  },
+  "image": "https://framework.officefloor.net/images/OfficeFloorBannerImage.png",
+  "sameAs": [
+    "https://github.com/officefloor/OfficeFloor"
+  ]
+}
+</script>
+
+</head>
+<body>
+
+	<!-- GitHub corner, thanks http://tholman.com/github-corners/ -->
+<a href="http://github.com/officefloor/OfficeFloor" class="github-corner" aria-label="View source on GitHub"><svg width="80" height="80" viewBox="0 0 250 250" style="fill:#64CEAA; color:#fff; position: absolute; top: 0; border: 0; right: 0;" aria-hidden="true"><path d="M0,0 L115,115 L130,115 L142,142 L250,250 L250,0 Z"></path><path d="M128.3,109.0 C113.8,99.7 119.0,89.6 119.0,89.6 C122.0,82.7 120.5,78.6 120.5,78.6 C119.2,72.0 123.4,76.3 123.4,76.3 C127.3,80.9 125.5,87.3 125.5,87.3 C122.9,97.6 130.6,101.9 134.4,103.2" fill="currentColor" style="transform-origin: 130px 106px;" class="octo-arm"></path><path d="M115.0,115.0 C114.9,115.1 118.7,116.5 119.8,115.4 L133.7,101.6 C136.9,99.2 139.9,98.4 142.2,98.6 C133.8,88.0 127.5,74.4 143.8,58.0 C148.5,53.4 154.0,51.2 159.7,51.0 C160.3,49.4 163.2,43.6 171.4,40.1 C171.4,40.1 176.1,42.5 178.8,56.2 C183.1,58.6 187.2,61.8 190.9,65.4 C194.5,69.0 197.7,73.2 200.1,77.6 C213.8,80.2 216.3,84.9 216.3,84.9 C212.7,93.1 206.9,96.0 205.4,96.6 C205.1,102.4 203.0,107.8 198.3,112.5 C181.9,128.9 168.3,122.5 157.7,114.1 C157.9,116.9 156.7,120.9 152.7,124.9 L141.0,136.5 C139.8,137.7 141.6,141.9 141.8,141.8 Z" fill="currentColor" class="octo-body"></path></svg></a><style>.github-corner:hover .octo-arm{animation:octocat-wave 560ms ease-in-out}@keyframes octocat-wave{0%,100%{transform:rotate(0)}20%,60%{transform:rotate(-25deg)}40%,80%{transform:rotate(10deg)}}@media (max-width:500px){.github-corner:hover .octo-arm{animation:none}.github-corner .octo-arm{animation:octocat-wave 560ms ease-in-out}}</style>
+
+	<header class="container-fluid">
+		<div class="row align-items-center">
+			<div class="col-hidden col-sm-1"></div>
+			<div class="col-12 col-sm-5">
+				<img class="officefloor-banner-image"
+					src="/images/OfficeFloorBannerImage.png"
+					alt="OfficeFloor" />
+			</div>
+			<div class="col-12 col-sm-5 text-right">
+				<span id="version">v4.1.0</span> &nbsp; <a class="link-button"
+					href="./about.html">About</a>&nbsp;&nbsp;&nbsp;<a
+					class="link-button" href="./tutorials/index.html">Tutorials</a>&nbsp;&nbsp;&nbsp;<a
+					class="link-button" href="https://spring.officefloor.net/">Spring Boot</a>&nbsp;&nbsp;&nbsp;<a
+					class="link-button" href="http://blog.officefloor.net">Blog</a>
+			</div>
+			<div class="col-hidden col-sm-1"></div>
+		</div>
+	</header>
+
+	<section class="container-fluid banner">
+		<div class="row text-center">
+			<div class="col-12">
+				<h1>OfficeFloor</h1>
+				<h2 class="banner-subtitle">Let AI add feature after feature, and your code stays tidy. Function Injection for Java REST.</h2>
+				<div class="ioc">
+					<p>
+						OfficeFloor brings Function Injection (Explicit Function Orchestration) to Java REST.
+						Let an AI keep adding features to a normal codebase and it slowly erodes into a tangle. OfficeFloor stops that.
+						Each endpoint is one YAML file. Each step is one small function.
+						OfficeFloor wires the functions together and injects the dependencies into each.
+						To add a feature you add a step. The AI gets one obvious place to put new code, and the rest stays put.
+					</p>
+					<p>
+						<a class="start-now" href="./tutorials/index.html">View Tutorials &rarr;</a>
+					</p>
+				</div>
+			</div>
+		</div>
+	</section>
+
+	<section class="container agent-rules-cta">
+		<div class="row">
+			<div class="col-12 text-center">
+				<!-- Without JavaScript this stays a plain link to the file -->
+				<a class="start-now agent-rules-trigger" href="/AGENTS.md"
+					data-toggle="modal" data-target="#agent-rules-modal">Add
+					OfficeFloor rules to your project</a>
+			</div>
+		</div>
+	</section>
+
+	<section class="container">
+		<div class="row align-items-center">
+			<div class="col-12 col-md-6 info-text">
+				<h3>One dependency, one YAML file</h3>
+				<p>Import the OfficeFloor BOM and add WoOF (Web on OfficeFloor).
+					Then declare each REST endpoint as a YAML file and write the small
+					plain Java classes it names.</p>
+				<p>OfficeFloor injects request data, managed objects such as a
+					<code>DataSource</code> or <code>EntityManager</code>, and the
+					response into each function. Applications start from a single
+					command and test in memory.</p>
+				<p>
+					<a href="./tutorials/index.html">Get started with the tutorials &rarr;</a>
+				</p>
+				<p>Using Spring Boot? <a href="https://spring.officefloor.net/">OfficeSpring</a>
+					adds the same YAML endpoints to your existing Spring Boot application.</p>
+			</div>
+			<div class="col-12 col-md-6">
+				<pre class="code-block"><span class="code-comment">&lt;!-- Import the BOM --&gt;</span>
+&lt;dependency&gt;
+  &lt;groupId&gt;net.officefloor&lt;/groupId&gt;
+  &lt;artifactId&gt;bom&lt;/artifactId&gt;
+  &lt;version&gt;4.1.0&lt;/version&gt;
+  &lt;type&gt;pom&lt;/type&gt;
+  &lt;scope&gt;import&lt;/scope&gt;
+&lt;/dependency&gt;
+
+<span class="code-comment">&lt;!-- Add WoOF --&gt;</span>
+&lt;dependency&gt;
+  &lt;groupId&gt;net.officefloor.web&lt;/groupId&gt;
+  &lt;artifactId&gt;woof&lt;/artifactId&gt;
+&lt;/dependency&gt;</pre>
+			</div>
+		</div>
+	</section>
+
+	<div class="modal fade agent-rules-modal" id="agent-rules-modal"
+		tabindex="-1" role="dialog" aria-modal="true"
+		aria-labelledby="agent-rules-heading" aria-hidden="true">
+		<!-- Not modal-dialog-centered: with content taller than the viewport,
+			Bootstrap 4 centring puts the top of the dialog out of reach -->
+		<div class="modal-dialog modal-lg" role="document">
+			<div class="modal-content">
+				<div class="modal-header">
+					<h5 class="modal-title" id="agent-rules-heading">Add to your
+						agent rules</h5>
+					<button type="button" class="close" data-dismiss="modal"
+						aria-label="Close">
+						<span aria-hidden="true">&times;</span>
+					</button>
+				</div>
+				<div class="modal-body">
+					<div class="agent-rules-prereq">
+						<h6>First, the dependency</h6>
+						<p class="agent-rules-intro">
+							The rules below assume WoOF is in your build, with the
+							OfficeFloor BOM imported.
+						</p>
+						<pre class="code-block"><span class="code-comment">&lt;!-- Import net.officefloor:bom 4.1.0, then --&gt;</span>
+&lt;dependency&gt;
+  &lt;groupId&gt;net.officefloor.web&lt;/groupId&gt;
+  &lt;artifactId&gt;woof&lt;/artifactId&gt;
+&lt;/dependency&gt;</pre>
+					</div>
+					<h6 class="agent-rules-subhead">Then the rules</h6>
+					<p class="agent-rules-intro">
+						Copy this into your project's <code>AGENTS.md</code>. Served from
+						<a href="/AGENTS.md">/AGENTS.md</a>.
+					</p>
+					<pre class="code-block agent-rules-source" id="agent-rules-source"
+						tabindex="0">Loading /AGENTS.md&hellip;</pre>
+					<p class="agent-rules-fallback" id="agent-rules-fallback" hidden>
+						The rules could not be loaded. <a href="/AGENTS.md">Open the
+							raw file at /AGENTS.md</a> and copy it from there.
+					</p>
+					<p class="agent-rules-actions">
+						<button type="button" class="agent-rules-copy"
+							id="agent-rules-copy" disabled>Copy</button>
+						<span class="agent-rules-status" id="agent-rules-status"
+							role="status" aria-live="polite"></span>
+					</p>
+					<div class="agent-rules-other">
+						<h6>Other tools</h6>
+						<ul>
+							<li>Claude Code &mdash; <code>CLAUDE.md</code> containing: <code>@AGENTS.md</code></li>
+							<li>Cursor / Windsurf / Copilot &mdash; add a line: <code>See
+									AGENTS.md</code></li>
+						</ul>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<section class="container">
+		<div class="row align-items-center">
+			<div class="col-12 col-md-6">
+				<pre class="code-block"><span class="code-comment"># File name = HTTP method + URL path</span>
+src/main/resources/officefloor/rest/
+  greeting.GET.yml       &rarr;  GET  /greeting
+  greeting.POST.yml      &rarr;  POST /greeting
+  greeting/{name}.GET.yml &rarr; GET  /greeting/{name}
+
+<span class="code-comment"># greeting.POST.yml: three composed functions</span>
+validate:
+  class: ValidateGreetingLogic
+  outputs:
+    valid: build
+
+build:
+  class: PostGreetingLogic
+  next: audit
+
+audit:
+  class: AuditGreetingLogic</pre>
+			</div>
+			<div class="col-12 col-md-6 info-text">
+				<h3>Explicit Function Injection your AI cannot erode</h3>
+				<p>In a typical controller, the flow between
+					validation, business logic, and auditing is implicit. It lives in the
+					call stack and framework conventions. Ask an AI to add feature after
+					feature and that one method grows and tangles. The YAML keeps each
+					concern in its own small function. OfficeFloor wires them together in
+					the order the file declares.</p>
+				<p>Each function declares only its own dependencies, and
+					OfficeFloor injects them.
+					No function knows about the others, and no annotation
+					describes the wiring. The YAML file is the complete specification.</p>
+				<p>Conditional branching, sequential composition, and error flows
+					are all declared in the same file. To add a feature you add a step:
+					one small class and one line. So the endpoint stays tidy however many
+					times an AI changes it.</p>
+				<p>
+					<a href="./tutorials/index.html">See the full tutorial series &rarr;</a>
+				</p>
+			</div>
+		</div>
+	</section>
+
+	<section class="container">
+		<div class="row align-items-center">
+			<div class="col-12 col-md-6 info-text">
+				<h3>Why Function Injection stops AI eroding your code</h3>
+				<p>In a typical controller, the flow between an endpoint's steps
+					is implicit. It is spread across the call stack and framework
+					conventions. Which function runs next, which branch handles a
+					validation failure, which step writes the response: none of it has a
+					fixed home. So every time an AI adds a feature it decides again where
+					the code goes. Bit by bit the controller erodes into a tangle.</p>
+				<p>OfficeFloor's YAML files are the specification. Every
+					endpoint's steps, their order, and their conditional branches
+					are explicit in one file. To add a feature an AI adds a step: one small
+					class and one line. So your code stays tidy however many times it
+					changes.</p>
+				<p>Just as Dependency Injection made dependencies first-class in
+					the architecture by making them explicit, named, and wired in
+					configuration rather than constructed inline, Function Injection
+					makes function flow first-class. The wiring between functions is
+					declared in configuration, not buried in the call stack.</p>
+				<p>Function Injection gives AI an explicit, contextual index into the
+					codebase instead of implicit framework conventions.</p>
+				<p>And because the structure lives in the code itself, OfficeFloor needs no AI
+					tooling. There is no Model Context Protocol (MCP) server or add-on to
+					reconstruct how endpoints are wired. Documentation is enough. Where a
+					framework's flow is implicit, such tooling is bolted on to recover what the
+					code does not state. Function Injection removes the need.</p>
+				<p>
+					<a
+						href="https://sagenschneider.blogspot.com/2019/02/inversion-of-coupling-control.html"
+						target="_blank">Read more about the underlying approach &rarr;</a>
+				</p>
+			</div>
+			<div class="col-12 col-md-6 text-left">
+				<img class="inversion-of-control-image"
+					src="./images/InversionOfControl.png" />
+			</div>
+		</div>
+	</section>
+
+	<section class="container agent-rules-cta">
+		<div class="row">
+			<div class="col-12 text-center">
+				<a class="start-now agent-rules-trigger" href="/AGENTS.md"
+					data-toggle="modal" data-target="#agent-rules-modal">Add
+					OfficeFloor rules to your project</a>
+			</div>
+		</div>
+	</section>
+
+	<footer>
+		<div class="container">
+			<div class="row">
+				<div class="col-xs-hidden col-md-2"></div>
+				<div class="col-xs-12 col-md-2 footer-link-col">
+					<a href="./tutorials/index.html">Tutorials</a>
+					<p>Check out the tutorials covering various features of
+						OfficeFloor</p>
+				</div>
+				<div class="col-xs-hidden col-md-1"></div>
+				<div class="col-xs-12 col-md-2 footer-link-col">
+					<a href="./getting-help.html">Help</a>
+					<p>Get help in using OfficeFloor</p>
+				</div>
+				<div class="col-xs-hidden col-md-1"></div>
+				<div class="col-xs-12 col-md-2 footer-link-col">
+					<a href="https://spring.officefloor.net/">Spring Boot</a>
+					<p>Add OfficeFloor to your Spring Boot application with OfficeSpring</p>
+				</div>
+				<div class="col-xs-hidden col-md-2"></div>
+			</div>
+		</div>
+
+		<div id="copyright">
+			<p>Copyright &#169; 2005-2026. All Rights Reserved.</p>
+		</div>
+		<div id="copyright-clear"></div>
+	</footer>
+
+
+	<!-- Google tag (gtag.js) -->
+	<script async src="https://www.googletagmanager.com/gtag/js?id=G-RRNCKP6QJB"></script>
+	<script>
+	  window.dataLayer = window.dataLayer || [];
+	  function gtag(){dataLayer.push(arguments);}
+	  gtag('js', new Date());
+
+	  gtag('config', 'G-RRNCKP6QJB');
+	</script>
+	<script src="https://code.jquery.com/jquery-3.3.1.slim.min.js"
+		integrity="sha384-q8i/X+965DzO0rT7abK41JStQIAqVgRVzpbzo5smXKp4YfRvH+8abtTE1Pi6jizo"
+		crossorigin="anonymous"></script>
+	<script
+		src="https://cdnjs.cloudflare.com/ajax/libs/popper.js/1.14.3/umd/popper.min.js"
+		integrity="sha384-ZMP7rVo3mIykV+2+9J3UJ46jBk0WLaUAdn689aCwoqbBJiSnjAK/l8WvCWPIPm49"
+		crossorigin="anonymous"></script>
+	<script
+		src="https://stackpath.bootstrapcdn.com/bootstrap/4.1.1/js/bootstrap.min.js"
+		integrity="sha384-smHYKdLADwkXOn1EmN1qk/HfnUcbVRZyYmZ4qpPea6sjB/pTJ0euyQp0Mk8ck+5T"
+		crossorigin="anonymous"></script>
+
+	<!-- Agent rules modal. The content is fetched from /AGENTS.md so that the
+		published file remains the single source of truth. Bootstrap provides the
+		dialog, backdrop, Esc handling and focus containment; the trigger remains
+		a plain link to /AGENTS.md if this script does not run. -->
+	<script>
+	(function() {
+		var $ = window.jQuery;
+		var triggers = document.querySelectorAll('.agent-rules-trigger');
+		var modal = document.getElementById('agent-rules-modal');
+		if (!$ || !$.fn.modal || !triggers.length || !modal
+				|| typeof window.fetch !== 'function') {
+			return; // leave the triggers as plain links to /AGENTS.md
+		}
+		var source = document.getElementById('agent-rules-source');
+		var fallback = document.getElementById('agent-rules-fallback');
+		var copyButton = document.getElementById('agent-rules-copy');
+		var status = document.getElementById('agent-rules-status');
+		var body = modal.querySelector('.modal-body');
+		var rules = null;
+		var loading = false;
+		var opener = null; // trigger that opened the modal, for focus return
+
+		Array.prototype.forEach.call(triggers, function(trigger) {
+			trigger.setAttribute('aria-haspopup', 'dialog');
+		});
+
+		function load() {
+			if (rules !== null || loading) {
+				return; // fetched once, then cached
+			}
+			loading = true;
+			window.fetch('/AGENTS.md', { cache: 'no-cache' }).then(function(response) {
+				if (!response.ok) {
+					throw new Error('HTTP ' + response.status);
+				}
+				return response.text();
+			}).then(function(text) {
+				loading = false;
+				rules = text;
+				source.textContent = text; // as text, never as HTML
+				fallback.hidden = true;
+				copyButton.disabled = false;
+			})['catch'](function() {
+				loading = false;
+				rules = null;
+				source.textContent = 'Could not load /AGENTS.md.';
+				fallback.hidden = false;
+				copyButton.disabled = true;
+			});
+		}
+
+		function copyLegacy() {
+			// Non secure contexts (plain http) have no navigator.clipboard.
+			// The textarea sits inside the modal so Bootstrap does not pull
+			// focus back out of the dialog while it is selected.
+			var area = document.createElement('textarea');
+			area.value = rules;
+			area.setAttribute('readonly', '');
+			area.className = 'agent-rules-offscreen';
+			body.appendChild(area);
+			area.select();
+			area.setSelectionRange(0, area.value.length);
+			var copied = false;
+			try {
+				copied = document.execCommand('copy');
+			} catch (e) {
+				copied = false;
+			}
+			body.removeChild(area);
+			copyButton.focus();
+			status.textContent = copied ? 'Copied' : 'Press Ctrl+C to copy';
+		}
+
+		copyButton.addEventListener('click', function() {
+			if (rules === null) {
+				return;
+			}
+			if (window.isSecureContext && navigator.clipboard
+					&& navigator.clipboard.writeText) {
+				navigator.clipboard.writeText(rules).then(function() {
+					status.textContent = 'Copied';
+				}, copyLegacy);
+			} else {
+				copyLegacy();
+			}
+		});
+
+		$(modal).on('show.bs.modal', function(event) {
+			opener = event.relatedTarget || opener || triggers[0];
+			status.textContent = '';
+			load();
+		});
+
+		// Bootstrap 4 does not restore focus to the trigger on close
+		$(modal).on('hidden.bs.modal', function() {
+			if (opener) {
+				opener.focus();
+			}
+		});
+	})();
+	</script>
+
+</body>
+</html>

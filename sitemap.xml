@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://framework.officefloor.net/</loc></url>
+  <url><loc>https://framework.officefloor.net/about.html</loc></url>
+  <url><loc>https://framework.officefloor.net/getting-help.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/cloud/cloud-platforms/DeployHttpServer/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/features/features-polyglot/CatsHttpServer/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/features/features-polyglot/JavaScriptHttpServer/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/features/features-polyglot/KotlinHttpServer/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/features/features-polyglot/ScalaHttpServer/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/features/features-polyglot/ZioHttpServer/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/legacy/HttpServletHttpServer/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/native/native-core/DiPojoHttpServer/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/native/native-core/EnvironmentHttpServer/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/native/native-core/ExceptionHttpServer/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/native/native-core/LoggerHttpServer/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/native/native-core/RestHttpServer/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/native/native-core/StaticContentHttpServer/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/native/native-core/SwaggerHttpServer/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/native/native-core/VariableHttpServer/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/native/native-infrastructure/ActivityHttpServer/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/native/native-infrastructure/StartBeforeHttpServer/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/native/native-infrastructure/TeamHttpServer/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/native/native-infrastructure/TestHttpServer/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/native/native-infrastructure/ThreadAffinityHttpServer/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/native/native-persistence/DatabaseHttpServer/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/native/native-persistence/FlywayHttpServer/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/native/native-security/AuthenticationHttpServer/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/native/native-security/JwtAuthorityHttpServer/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/native/native-security/JwtHttpServer/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/native/native-security/JwtResourceHttpServer/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/native/native-security/SecureLinkHttpServer/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/native/native-security/SecurePageHttpServer/index.html</loc></url>
+  <url><loc>https://framework.officefloor.net/tutorials/native/native-security/SessionHttpServer/index.html</loc></url>
+</urlset>

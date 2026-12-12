@@ -1,0 +1,797 @@
+# OfficeFloor: Full Documentation
+
+> Explicit, AI-friendly YAML orchestration for Java REST. This file concatenates the README and all core documentation for ingestion by AI tools. Source: https://github.com/officefloor/OfficeFloor
+---
+
+<!-- ===== SOURCE: README.md ===== -->
+ [![Website](https://img.shields.io/website-up-down-green-red/https/framework.officefloor.net.svg?label=https://framework.officefloor.net)](https://framework.officefloor.net)
+
+ ![Continuous Integration](https://github.com/officefloor/OfficeFloor/workflows/Continuous%20Integration/badge.svg)
+ [![codecov](https://codecov.io/gh/officefloor/OfficeFloor/branch/master/graph/badge.svg)](https://codecov.io/gh/officefloor/OfficeFloor)
+
+ [![Maven Central](https://img.shields.io/maven-central/v/net.officefloor/officefloor.svg)](https://search.maven.org/search?q=a:officefloor)
+ ![GitHub](https://img.shields.io/github/license/officefloor/OfficeFloor)
+
+# OfficeFloor
+
+**Let AI add feature after feature, and your code stays tidy. Explicit Function Injection for Java REST.**
+
+OfficeFloor is a Java framework built on Inversion of Coupling Control. Here is the problem it
+solves. Let an AI keep adding features to a normal codebase and it slowly erodes into a tangle.
+OfficeFloor stops that. Each endpoint is one YAML file that lists its steps in order. Each step is
+one small Java class. Adding a feature means adding a step. The AI gets one obvious place to put
+new code, and the rest stays put.
+
+More information and tutorials at [https://framework.officefloor.net](https://framework.officefloor.net)
+
+
+## Explicit Function Injection your AI cannot erode
+
+The file name encodes the HTTP method and URL path. The file body declares each function step, its
+class, and how outputs connect to the next step:
+
+```yaml
+# File: src/main/resources/officefloor/rest/greeting.POST.yml
+# Mapped to: POST /greeting
+
+validate:
+  class: ValidateGreetingLogic
+  outputs:
+    valid: build
+
+build:
+  class: PostGreetingLogic
+  next: audit
+
+audit:
+  class: AuditGreetingLogic
+```
+
+Each function class does one job. It declares only the objects it needs, and OfficeFloor injects
+them. No function knows about the others. The YAML file lists every step, the order they run in,
+and where each one branches. That is the whole endpoint, in one file.
+
+This is what keeps your application tidy as it grows. To add a feature you add a step. That means
+one small new class and one new line in the file. Everything already there stays exactly as it
+was. There is only one place each piece of logic can go, so an AI cannot scatter it around.
+
+Because the whole structure sits in the files, OfficeFloor needs no extra AI tooling. There is no
+Model Context Protocol (MCP) server or plugin to work out how your endpoints connect. The YAML
+already says so.
+
+
+## Getting started
+
+Import the OfficeFloor BOM and add WoOF (Web on OfficeFloor):
+
+```xml
+<dependencyManagement>
+  <dependencies>
+    <dependency>
+      <groupId>net.officefloor</groupId>
+      <artifactId>bom</artifactId>
+      <version>4.1.0</version>
+      <type>pom</type>
+      <scope>import</scope>
+    </dependency>
+  </dependencies>
+</dependencyManagement>
+
+<dependencies>
+  <dependency>
+    <groupId>net.officefloor.web</groupId>
+    <artifactId>woof</artifactId>
+  </dependency>
+</dependencies>
+```
+
+Then add a YAML file under `src/main/resources/officefloor/rest/` and the class it names. The
+[getting started guide](docs/getting-started.md) goes from zero to a running, tested endpoint.
+
+
+## Inversion of Coupling Control
+
+The paradigm behind OfficeFloor separates three concerns that most frameworks conflate:
+
+* **Continuation Injection**: injecting functions to orchestrate application behaviour. This is
+  what the YAML files express.
+* **Dependency Injection**: injecting objects for state into functions, such as a `DataSource` or
+  `EntityManager`.
+* **Thread Injection**: injecting the thread (pool) to execute a particular function. Java 21 and 25
+  virtual threads now cover the common case, so this is mostly a tuning option.
+
+Read more in the paper [OfficeFloor: using office patterns to improve software design](http://doi.acm.org/10.1145/2739011.2739013)
+or the [introductory blog post](https://sagenschneider.blogspot.com/2019/02/inversion-of-coupling-control.html).
+
+
+## What is in this repository
+
+* **Core**: the OfficeFloor compiler and runtime, managed functions, objects, teams and governance.
+* **Web**: WoOF, REST YAML endpoints, JSON, security (including JWT), OpenAPI, templates and
+  Thymeleaf.
+* **Server**: the default OfficeFloor HTTP server, the servlet bridge and test utilities.
+* **Persistence**: JDBC, H2, JPA with Hibernate, and Flyway migrations.
+* **Activity and procedures**: modular composition of flows, and procedures in other JVM
+  languages: Kotlin, Scala (with Cats Effect and ZIO) and JavaScript.
+* **Maven plugin** and **Docker test** support.
+
+
+## Related repositories
+
+* **[OfficeSpring](https://github.com/officefloor/OfficeSpring)** ([website](https://spring.officefloor.net)):
+  the OfficeFloor REST Spring Boot starters, Spring beans within OfficeFloor, and JEE (servlet,
+  WAR, JAX-RS) integration. Start here if you use Spring Boot.
+* **[OfficeExtras](https://github.com/officefloor/OfficeExtras)**: further modules that change
+  rarely, such as other HTTP servers (Netty, Undertow, Vert.x), AWS SAM and Google Cloud Functions,
+  NoSQL datastores, other JPA providers, R2DBC and caching.
+
+
+## Documentation
+
+- [Getting started](docs/getting-started.md): one dependency, one YAML file and one class, from
+  zero to a running, tested endpoint.
+- [YAML endpoint configuration](docs/yaml-endpoint-configuration.md): full reference for the
+  endpoint file (naming, steps, `next:`/`outputs:`, escalations, governance, HTTPS).
+- [Tutorials](docs/tutorials.md): categorised, runnable examples. The full narrated series is at
+  [framework.officefloor.net/tutorials](https://framework.officefloor.net/tutorials/index.html).
+---
+
+<!-- ===== SOURCE: docs/getting-started.md ===== -->
+# Getting Started with OfficeFloor
+
+This gets you from zero to a running REST endpoint on OfficeFloor: one dependency, one YAML file
+and one plain Java class. There is no `main` class to write and no controller annotations.
+
+Using Spring Boot? Start with [OfficeSpring](https://spring.officefloor.net) instead. It adds the
+same YAML endpoints to an existing Spring Boot application.
+
+## 1. Add the Maven dependencies
+
+OfficeFloor is published to Maven Central. Import the OfficeFloor BOM so that all OfficeFloor
+modules line up on one version, then add WoOF (Web on OfficeFloor):
+
+```xml
+<dependencyManagement>
+  <dependencies>
+    <dependency>
+      <groupId>net.officefloor</groupId>
+      <artifactId>bom</artifactId>
+      <version>4.1.0</version>
+      <type>pom</type>
+      <scope>import</scope>
+    </dependency>
+  </dependencies>
+</dependencyManagement>
+
+<dependencies>
+  <dependency>
+    <groupId>net.officefloor.web</groupId>
+    <artifactId>woof</artifactId>
+  </dependency>
+
+  <!-- Testing -->
+  <dependency>
+    <groupId>net.officefloor.web</groupId>
+    <artifactId>woof_test</artifactId>
+    <scope>test</scope>
+  </dependency>
+  <dependency>
+    <groupId>org.junit.jupiter</groupId>
+    <artifactId>junit-jupiter</artifactId>
+    <scope>test</scope>
+  </dependency>
+</dependencies>
+```
+
+## 2. Your first endpoint
+
+An endpoint is a YAML file under `src/main/resources/officefloor/rest/`. The file name encodes the
+URL path and the HTTP method as `{path}.{METHOD}.yml`. Directories nest the path, and `{curly}`
+names become path parameters:
+
+```text
+officefloor/rest/
+└── greeting/
+    └── {name}.GET.yml     →  GET  /greeting/{name}
+```
+
+The YAML file names the Java class that handles the request:
+
+```yaml
+# src/main/resources/officefloor/rest/greeting/{name}.GET.yml
+service:
+  class: com.example.GreetingLogic
+```
+
+`service` is the step's name. You choose it. The first step in the file is the one invoked when the
+request arrives.
+
+## 3. The handler class
+
+The handler is a plain Java class. Its single public method is used automatically. If the class
+has more than one public method, name the one to call with `method:` in the YAML.
+
+```java
+package com.example;
+
+import net.officefloor.web.HttpPathParameter;
+import net.officefloor.web.ObjectResponse;
+
+public class GreetingLogic {
+
+    public void service(@HttpPathParameter("name") String name, ObjectResponse<Greeting> response) {
+        response.send(new Greeting("Hello " + name));
+    }
+}
+```
+
+```java
+package com.example;
+
+public record Greeting(String message) {
+}
+```
+
+Each parameter is injected:
+
+- `@HttpPathParameter("name")` takes the `{name}` segment of the URL.
+- `ObjectResponse<Greeting>` sends the object back as JSON.
+
+Other annotations in the `net.officefloor.web` package take query parameters, headers, cookies
+and the request body (`@HttpObject`).
+
+## 4. Test it
+
+`MockWoofServerExtension` starts the application in memory, so the endpoint is tested without
+opening a port:
+
+```java
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+
+import net.officefloor.server.http.mock.MockHttpServer;
+import net.officefloor.woof.mock.MockWoofServerExtension;
+
+public class GreetingTest {
+
+    @RegisterExtension
+    public final MockWoofServerExtension server = new MockWoofServerExtension();
+
+    @Test
+    public void greeting() {
+        this.server.send(MockHttpServer.mockRequest("/greeting/Daniel"))
+                .assertJson(200, new Greeting("Hello Daniel"));
+    }
+}
+```
+
+Because `GreetingLogic` is a plain object, you can also unit test it directly.
+
+## 5. Run it
+
+OfficeFloor applications start from `net.officefloor.OfficeFloorMain`. Package the application
+as an executable jar with the Maven Shade plugin:
+
+```xml
+<build>
+  <plugins>
+    <plugin>
+      <groupId>org.apache.maven.plugins</groupId>
+      <artifactId>maven-shade-plugin</artifactId>
+      <version>3.6.0</version>
+      <executions>
+        <execution>
+          <phase>package</phase>
+          <goals>
+            <goal>shade</goal>
+          </goals>
+          <configuration>
+            <transformers>
+              <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                <mainClass>net.officefloor.OfficeFloorMain</mainClass>
+              </transformer>
+              <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer" />
+            </transformers>
+          </configuration>
+        </execution>
+      </executions>
+    </plugin>
+  </plugins>
+</build>
+```
+
+Then build and run it:
+
+```bash
+mvn package
+java -jar target/greeting-1.0.0.jar
+```
+
+```bash
+curl http://localhost:7878/greeting/Daniel
+# {"message":"Hello Daniel"}
+```
+
+The HTTP port defaults to 7878 and HTTPS to 7979. Change them with `-Dhttp.port=8080` and
+`-Dhttps.port=8443`.
+
+## Next steps
+
+- [YAML endpoint configuration](yaml-endpoint-configuration.md): the full endpoint model, with
+  multi-step flows, branches, escalations and governance.
+- [Tutorials](tutorials.md): runnable examples covering dependency injection, persistence,
+  security, thread injection, testing and deployment.
+---
+
+<!-- ===== SOURCE: docs/yaml-endpoint-configuration.md ===== -->
+# YAML Endpoint Configuration Reference
+
+This is the complete model for declaring REST endpoints as OfficeFloor YAML files.
+Every endpoint's structure is explicit in one file. Its functions, their order, and their
+conditional branches are all declared there. To add a feature you add a step, one small class and
+one line, so your endpoints stay tidy as AI coding tools change them.
+
+## File location and naming — path and method from the file name
+
+Endpoints are YAML files placed under `src/main/resources/officefloor/rest/`. The file name
+encodes both the HTTP method and the URL path. The naming convention is `{path}.{METHOD}.yml`:
+
+```text
+officefloor/rest/
+├── greeting.GET.yml             →  GET  /greeting
+└── greeting/
+    ├── {name}.GET.yml           →  GET  /greeting/{name}
+    ├── entity/
+    │   └── {name}.GET.yml       →  GET  /greeting/entity/{name}
+    ├── formal/
+    │   └── {name}.GET.yml       →  GET  /greeting/formal/{name}
+    └── {style}/
+        └── {name}.GET.yml       →  GET  /greeting/{style}/{name}
+```
+
+Rules:
+
+* Directory structure below `officefloor/rest/` becomes the URL path — deeper URLs are produced by nesting files in sub-directories.
+* Curly-brace segments such as `{name}` become URL path parameters.
+* The special filename `index.{METHOD}.yml` maps to the root path `/`.
+
+On start-up OfficeFloor scans the classpath for these YAML files and registers each one as a
+handler for its HTTP method and URL path. No additional Java or XML configuration is needed.
+
+## Functions — entries are named, the first is the entry point
+
+Inside each YAML file, top-level entries are named functions. The label on each entry is a
+developer-chosen name used to wire functions together — **it is not a keyword.** A function identifies
+the Java class that implements it:
+
+```yaml
+myLabel:
+  class: com.example.MyLogic
+```
+
+The **first entry** in the file is always called when the HTTP request arrives.
+
+When a class has only one public method, that method is used automatically.
+
+## `method:` — required for multi-method classes
+
+When a class has more than one public method, OfficeFloor cannot determine which to call and the
+application fails to start with:
+
+```text
+Require configuring method for service (GreetingStyleLogic) as it contains
+multiple public methods (casual, formal)
+```
+
+Every YAML entry that references such a class must include `method:` to name which method to
+invoke:
+
+```yaml
+# greeting/formal/{name}.GET.yml
+service:
+  class: com.example.GreetingStyleLogic
+  method: formal
+```
+
+```yaml
+# greeting/casual/{name}.GET.yml
+service:
+  class: com.example.GreetingStyleLogic
+  method: casual
+```
+
+Both entries reference the same class but each picks a different method.
+
+## `next:` — an unconditional next function
+
+Use `next:` to chain to the next function unconditionally after the current function completes:
+
+```yaml
+service:
+  class: net.officefloor.tutorial.catshttpserver.ServiceLogic
+  method: service
+  next: send
+
+send:
+  class: net.officefloor.tutorial.catshttpserver.ServiceLogic
+  method: send
+```
+
+### How data flows to a `next:` function in code
+
+The value a handler method **returns** becomes the input to the `next:` function. The receiving
+method declares a parameter annotated with `@Parameter` (from
+`net.officefloor.plugin.section.clazz.Parameter`) to receive it. Returning a value plus `next:`
+is the lightweight way to pass data downstream when there is no branching:
+
+```java
+// The function with `next: save` returns a PricedOrder ...
+public class CalculatePricingLogic {
+    public PricedOrder price(@Parameter OrderRequest order, PricingService pricingService) {
+        double total = pricingService.calculateTotal(order.getProductId(), order.getQuantity());
+        return new PricedOrder(order.getProductId(), order.getQuantity(), total);
+    }
+}
+
+// ... and the `save` function receives it as an @Parameter
+public class SaveOrderLogic {
+    public void save(@Parameter PricedOrder order, OrderService orderService,
+                     ObjectResponse<OrderResponse> response) {
+        String orderId = orderService.createOrder(order.getProductId(), order.getQuantity(), order.getTotal());
+        response.send(new OrderResponse(orderId, order.getProductId(), order.getQuantity(), order.getTotal()));
+    }
+}
+```
+
+Only the type matters for the wiring: the return type of one function is matched to the `@Parameter`
+type of the next.
+
+## `outputs:` — conditional branches
+
+A function may declare named outputs. Each output maps a branch name to the function to run when the
+handler triggers that output — enabling conditional flow:
+
+```yaml
+validate:
+  class: com.example.ValidateOrderLogic
+  outputs:
+    valid: price
+
+price:
+  class: com.example.CalculatePricingLogic
+  next: save
+
+save:
+  class: com.example.SaveOrderLogic
+```
+
+Here `validate` continues to `price` only via its `valid` output. `price` then always continues
+to `save`. The whole flow, validate then price then save, is declared here without opening any
+Java file.
+
+### How an output is defined and triggered in code — `@Flow`
+
+The output name in the YAML (`valid`) is not magic — it is matched to a **flow** declared in the
+handler. A flow is a custom `@FunctionalInterface` parameter annotated with `@Flow` (from
+`net.officefloor.plugin.section.clazz.Flow`), where the annotation value is the output name. The
+handler *triggers* the branch by calling the interface's method; the argument passed becomes the
+`@Parameter` of the receiving function:
+
+```java
+public class ValidateOrderLogic {
+
+    // Custom functional interface = the "valid" branch. Its argument type (OrderRequest)
+    // becomes the @Parameter of the target function (price).
+    @FunctionalInterface
+    public interface ValidOrderFlow {
+        void flow(OrderRequest order);
+    }
+
+    public void service(
+            OrderRequest request,                          // @HttpObject class, parsed from the request body
+            @Flow("valid") ValidOrderFlow validFlow,       // maps to `outputs: { valid: price }`
+            ObjectResponse<OrderResponse> response) {
+        if (request.getProductId() == null || request.getProductId().isBlank()
+                || request.getQuantity() <= 0) {
+            // Invalid: respond directly and short-circuit — `price`/`save` never run.
+            response.send(new OrderResponse(null, request.getProductId(), request.getQuantity(), 0.0));
+        } else {
+            // Valid: route to whatever function `valid` is mapped to in the YAML (here, price).
+            validFlow.flow(request);
+        }
+    }
+}
+```
+
+Key points:
+
+* `@Flow("valid")` binds the parameter to the YAML output named `valid`; the class name of the functional interface (`ValidOrderFlow`) is arbitrary.
+* Calling `validFlow.flow(request)` transfers execution to the mapped function. The argument (`request`) arrives there as an `@Parameter`.
+* A function can declare several `@Flow` parameters for several outputs, and simply not call the ones whose branches should not run — that is how conditional and short-circuit routing is expressed.
+* This keeps each class ignorant of the others: `ValidateOrderLogic` never names `CalculatePricingLogic`. The YAML `outputs:` map is the single place the wiring lives.
+
+## `escalations:` — exception handling
+
+Exceptions (called *escalations* in OfficeFloor) are handled with the **same function-injection
+model** as `outputs:` and `next:`: a handler is a plain Java class whose method receives the
+routed value as an `@Parameter` and writes the response with `ObjectResponse`. The one
+difference is *how the branch is triggered* — a function does not call a `@Flow` method, it simply
+**throws the exception**, and OfficeFloor routes it to the matching handler.
+
+### The exception must be checked (`extends Exception`)
+
+For OfficeFloor to discover and route an escalation, the exception must be a **checked**
+exception so that it appears in the method's `throws` clause. That `throws` clause is how the
+YAML wiring is validated at start-up:
+
+```java
+public class MockException extends Exception {
+    public MockException(String message) {
+        super(message);
+    }
+}
+```
+
+The service function just declares and throws it — it names no handler:
+
+```java
+public class MethodService {
+    public void service() throws MockException {
+        throw new MockException("thrown");
+    }
+}
+```
+
+### The handler receives the exception as `@Parameter`
+
+The thrown exception is passed to the handler exactly like any other function input — via
+`@Parameter` (from `net.officefloor.plugin.section.clazz.Parameter`). This is the same
+annotation used to receive a `next:` return value or a `@Flow` argument; for an escalation the
+value is the thrown exception object:
+
+```java
+public class MethodExceptionHandler {
+    public void handle(@Parameter MockException ex, ObjectResponse<String> response) {
+        response.send("Method handled: " + ex.getMessage());
+    }
+}
+```
+
+The handler sets a different HTTP status by throwing an `HttpException` with that status.
+
+### Three levels of routing (highest precedence first)
+
+The Java classes are written identically regardless of which level catches the exception — the
+level is chosen entirely in YAML.
+
+**1. Method escalation** — declared under the function that throws, applies to that function only:
+
+```yaml
+service:
+  class: com.example.MethodService
+  escalations:
+    com.example.MockException: handler
+
+handler:
+  class: com.example.MethodExceptionHandler
+```
+
+**2. Composition escalation** — declared in a `composition:` block at the top of the file,
+applies to every function in that file:
+
+```yaml
+composition:
+  escalations:
+    com.example.MockException: handler
+
+service:
+  class: com.example.CompositionService
+
+handler:
+  class: com.example.CompositionExceptionHandler
+```
+
+**3. Global escalation** — application-wide, one file per exception type under
+`officefloor/escalation/`, the file name being the fully qualified exception class name. Endpoint
+YAMLs need no escalation config; the global handler wires automatically. Use it for
+application-wide error responses:
+
+```yaml
+# File: officefloor/escalation/com.example.EscalationNotFoundException.yml
+handle:
+  class: com.example.GlobalExceptionHandler
+  method: handleNotFound
+```
+
+When one handler class serves several exception types, use `method:` in each escalation file to
+pick the method. Global escalation also catches exceptions thrown by governance (for example, a failure committing a
+transaction), since governance failures route through the same mechanism.
+
+**Precedence:** method escalation → composition escalation → global escalation. An endpoint can
+always override a global handler by declaring its own.
+
+### Unhandled exceptions
+
+If no method, composition, or global escalation matches, WoOF sends the failure to the client. An
+`HttpException` is sent with its status; any other exception is sent as a 500 error.
+
+## `govern:` — cross-cutting concerns
+
+Wrap a function's execution with governance — such as a database transaction or auditing — using a
+`govern:` list. Governance is named once and applied per function:
+
+```yaml
+# apply audit governance around the function
+service:
+  class: com.example.GovernedService
+  govern: [ audit ]
+```
+
+### Transactions
+
+Wrap JPA `EntityManager` use in a transaction with `JpaTransactionGovernanceSource` from
+`officejpa`. For a plain JDBC `Connection`, use `JdbcTransactionGovernanceSource`
+(`net.officefloor.jdbc`) from `officejdbc` in the same way.
+
+```yaml
+# File: officefloor/govern/transaction.yml
+governance:
+  source: net.officefloor.jpa.JpaTransactionGovernanceSource
+```
+
+```yaml
+# officefloor/rest/article/{id}.PUT.yml
+load:
+  class: com.example.LoadArticle
+  govern: [ transaction ]
+  next: save
+
+save:
+  class: com.example.SaveArticle
+  govern: [ transaction ]
+```
+
+List the governance on **every** function it covers. The transaction spans those functions,
+commits when the flow leaves them normally, and rolls back when an exception escapes them, whether
+it is then handled by an escalation handler or sent as a 500. Without the governance, the
+`EntityManager` or `Connection` commits at the end of the request even when an error response is
+sent.
+
+### Defining governance
+
+Each governance is defined by a YAML file under `officefloor/govern/`, the file name being the
+governance name used in `govern:`:
+
+```yaml
+# File: officefloor/govern/audit.yml
+governance:
+  class: com.example.AuditGovernance
+```
+
+## `secure:` — HTTPS only
+
+Require HTTPS for an endpoint by setting `secure` in its `composition:` block:
+
+```yaml
+# officefloor/rest/account.GET.yml
+composition:
+  secure: true
+
+service:
+  class: com.example.AccountService
+```
+
+A YAML file named without a `.METHOD` part is a **path config** file rather than an endpoint. Its
+top-level `secure:` is inherited by every endpoint at and below that path, so one file secures a
+whole subtree:
+
+```yaml
+# File: officefloor/rest/account.yml  → HTTPS for everything under /account
+secure: true
+```
+
+The endpoint's own setting is used first, then the nearest path config up the path. Authentication
+and authorisation are configured under `officefloor/security/`; see the security tutorials.
+
+## Other configuration folders
+
+Alongside `officefloor/rest/`, endpoints can draw on:
+
+* `officefloor/objects/` — managed objects (state) injected into functions, such as a `DataSource` or `EntityManager`
+* `officefloor/suppliers/` — suppliers providing a library of managed objects from one declaration
+* `officefloor/teams/` — teams (thread pools) assigned to functions by their dependencies
+* `officefloor/escalation/` — global exception handlers, named by exception class
+* `officefloor/govern/` — governance definitions referenced by `govern:`
+* `officefloor/security/` — HTTP authentication
+
+Each folder can be moved with a system property, such as `officefloor.rest.directory`.
+
+## Putting it together
+
+```yaml
+# src/main/resources/officefloor/rest/greeting.POST.yml  →  POST /greeting
+
+validate:
+  class: ValidateGreetingLogic
+  outputs:
+    valid: build
+
+build:
+  class: PostGreetingLogic
+  next: audit
+
+audit:
+  class: AuditGreetingLogic
+```
+
+Each function class declares only its own dependencies, and OfficeFloor injects them. No function
+knows about the others. The YAML file is the complete specification of the endpoint.
+
+See the [tutorials](tutorials.md) for these keys in runnable applications.
+---
+
+<!-- ===== SOURCE: docs/tutorials.md ===== -->
+# OfficeFloor Tutorials
+
+Each tutorial is a complete, runnable OfficeFloor application, built and tested as part of the
+OfficeFloor continuous build.
+
+The full series with narrated explanations is on the website:
+[https://framework.officefloor.net/tutorials/index.html](https://framework.officefloor.net/tutorials/index.html).
+Each entry below links to its runnable source on GitHub.
+
+Using Spring Boot? See the [OfficeSpring tutorials](https://spring.officefloor.net/tutorials/index.html).
+
+## Start here
+
+* **[Getting Started](getting-started.md)**: one dependency, one YAML file and one class, from zero to a running endpoint.
+
+## Core REST and Dependency Injection
+
+* **[REST](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/RestHttpServer)**: Declare REST endpoints as YAML configuration; dependency inject request data and services.
+* **[Dependency Injection](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/DiPojoHttpServer)**: Dependency inject plain old Java objects (POJOs) into REST procedures.
+* **[Environment](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/EnvironmentHttpServer)**: Configure application behaviour across environments using properties and profiles.
+* **[Logging](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/LoggerHttpServer)**: Inject loggers that identify their location within the application.
+* **[Variables](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/VariableHttpServer)**: Pass values downstream with variables, without the caller sending them directly.
+* **[OpenAPI / Swagger](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/SwaggerHttpServer)**: Generate OpenAPI documentation from OfficeFloor REST YAML endpoint declarations.
+* **[Exception Handling](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/ExceptionHttpServer)**: Handle and map exceptions within OfficeFloor REST flows.
+
+## Persistence
+
+* **[Database](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/persistence/DatabaseHttpServer)**: Dependency inject a customised managed object backed by a database connection pool.
+* **[Flyway](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/persistence/FlywayHttpServer)**: Run Flyway schema migrations on application start up.
+
+## Security
+
+* **[Authentication](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/security/AuthenticationHttpServer)**: Configure HTTP authentication across REST endpoints.
+* **[JWT](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/security/JwtHttpServer)**: Single-server application with combined JWT security and authority.
+* **[JWT Authority](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/security/JwtAuthorityHttpServer)**: Dedicated JWT authority server issuing and renewing tokens.
+* **[JWT Resource](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/security/JwtResourceHttpServer)**: JWT-secured resource server validating tokens issued by a separate authority.
+* **[Session](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/security/SessionHttpServer)**: Store and retrieve state between requests using the HTTP session.
+* **[Secure Page](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/security/SecurePageHttpServer)**: Require HTTPS for an entire page and its links.
+* **[Secure Link](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/security/SecureLinkHttpServer)**: Require HTTPS for an individual link within a page.
+
+## Infrastructure and Concurrency
+
+* **[Thread Injection](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/infrastructure/TeamHttpServer)**: Assign specific thread teams to procedures to performance-tune the application.
+* **[Thread Affinity](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/infrastructure/ThreadAffinityHttpServer)**: Bind procedures to CPU cores using the Executive for cache-friendly execution.
+* **[Start-up Ordering](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/infrastructure/StartBeforeHttpServer)**: Declare ordered start-up dependencies between ManagedObjectSource instances.
+* **[Activity](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/infrastructure/ActivityHttpServer)**: Modularise REST YAML configuration into reusable Activity units.
+* **[Testing](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/infrastructure/TestHttpServer)**: Unit, system, and integration test OfficeFloor REST applications.
+
+## Static Content
+
+* **[Static Content](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/StaticContentHttpServer)**: Serve SPA assets (HTML, CSS, JavaScript) from the `PUBLIC/` classpath directory alongside REST endpoints.
+
+## Polyglot
+
+* **[Scala](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/features/polyglot/ScalaHttpServer)**: Implement OfficeFloor procedure logic in Scala.
+* **[Kotlin](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/features/polyglot/KotlinHttpServer)**: Implement OfficeFloor procedure logic in Kotlin.
+* **[JavaScript](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/features/polyglot/JavaScriptHttpServer)**: Implement OfficeFloor procedure logic in JavaScript via GraalVM.
+* **[Cats Effect](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/features/polyglot/CatsHttpServer)**: Integrate Cats Effect functional IO into OfficeFloor REST composition.
+* **[ZIO](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/features/polyglot/ZioHttpServer)**: Integrate ZIO functional effects into OfficeFloor REST composition.
+
+## Deployment
+
+* **[Deploy](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/cloud/platforms/DeployHttpServer)**: Package and deploy an OfficeFloor application including Docker containerisation.
+* **[Embed in HttpServlet Container](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/legacy/HttpServletHttpServer)**: Embed WoOF inside an existing HttpServlet container such as Tomcat or Jetty.

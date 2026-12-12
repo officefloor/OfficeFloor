@@ -1,0 +1,37 @@
+# OfficeFloor
+
+> OfficeFloor is a Java framework that adds explicit function orchestration to REST. Each endpoint is a single YAML file declaring its function steps, their order, and how their outputs connect. Adding a feature means adding a step, one small class and one line, so an endpoint stays tidy as AI tools change it rather than eroding into a tangle. For Spring Boot applications, use OfficeSpring (https://spring.officefloor.net) instead.
+
+Key facts for reasoning about OfficeFloor:
+
+- A REST endpoint is a YAML file under `src/main/resources/officefloor/rest/`. The file name encodes method and path as `{path}.{METHOD}.yml` (e.g. `greeting.GET.yml` → `GET /greeting`); directory nesting becomes path segments; `{curly}` segments become path parameters.
+- Each top-level entry in the file is a developer-named step declaring a handler via `class:`. The first entry is the entry point. Steps chain via `next:` (unconditional) or an `outputs:` map (conditional branches). Exceptions route via `escalations:`.
+- Handler classes are plain Java. Request data injects via `net.officefloor.web` annotations (`@HttpPathParameter`, `@HttpQueryParameter`, `@HttpObject` for the body); responses use `ObjectResponse<T>`.
+- Managed objects (state such as a `DataSource` or `EntityManager`) are declared under `officefloor/objects/`, teams (thread pools) under `officefloor/teams/`, global escalation handlers under `officefloor/escalation/`, governance under `officefloor/govern/`. JPA transactions are governance: `govern: [ transaction ]` on each step, with `officefloor/govern/transaction.yml` naming `net.officefloor.jpa.JpaTransactionGovernanceSource`, or `net.officefloor.jdbc.JdbcTransactionGovernanceSource` for a JDBC `Connection` (commits on leaving the governed steps, rolls back when an exception escapes them).
+- Add the `net.officefloor:bom` import and the `net.officefloor.web:woof` dependency. Run with main class `net.officefloor.OfficeFloorMain` (HTTP port 7878 by default, `-Dhttp.port` to change). Test with `MockWoofServerExtension` from `woof_test`.
+
+## Documentation
+
+- [Agent rules](https://framework.officefloor.net/AGENTS.md): Drop-in `AGENTS.md` rules for a project building on OfficeFloor — the conventions a coding agent must follow when writing endpoints.
+- [Getting started](https://raw.githubusercontent.com/officefloor/OfficeFloor/master/docs/getting-started.md): One dependency, one YAML file and one class, from zero to a running, tested endpoint.
+- [YAML endpoint configuration](https://raw.githubusercontent.com/officefloor/OfficeFloor/master/docs/yaml-endpoint-configuration.md): Full reference for the YAML endpoint file: naming, steps, `next:`/`outputs:`, escalations, governance and HTTPS.
+
+## Tutorials
+
+- [Tutorial series (website)](https://framework.officefloor.net/tutorials/index.html): Full narrated series; each tutorial is a complete runnable application.
+- [Tutorial index (markdown)](https://raw.githubusercontent.com/officefloor/OfficeFloor/master/docs/tutorials.md): Categorised list linking each tutorial's runnable source.
+- [REST tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/RestHttpServer): REST endpoints backed by JPA.
+- [Testing tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/infrastructure/TestHttpServer): Unit, system and integration testing.
+
+## Reference
+
+- [GitHub repository](https://github.com/officefloor/OfficeFloor): Source, issues, and all tutorial projects.
+- [Maven Central](https://search.maven.org/search?q=g:net.officefloor): Published artifacts.
+- [OfficeSpring](https://spring.officefloor.net/llms.txt): OfficeFloor for Spring Boot.
+- [OfficeExtras](https://github.com/officefloor/OfficeExtras): Further modules (other HTTP servers, serverless platforms, NoSQL datastores).
+
+## Optional
+
+- [Inversion of Coupling Control (paper)](http://doi.acm.org/10.1145/2739011.2739013): The paradigm behind OfficeFloor. Continuation, Thread, and Dependency Injection as separate concerns.
+- [Introductory blog post](https://sagenschneider.blogspot.com/2019/02/inversion-of-coupling-control.html): Accessible introduction to Inversion of Coupling Control.
+- [Full documentation as one file](https://framework.officefloor.net/llms-full.txt): README plus all core docs concatenated for ingestion.
