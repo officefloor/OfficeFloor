@@ -19,21 +19,21 @@ jobs:
     steps:
 
     - name: Checkout
-      uses: actions/checkout@v4
+      uses: actions/checkout@v5
 
     - name: Set up Maven
-      uses: stCarolas/setup-maven@v4.5
+      uses: stCarolas/setup-maven@v5.1
       with:
         maven-version: ${{ env.BUILD_MAVEN_VERSION }}
 
     - name: Set up JDK 17
-      uses: actions/setup-java@v4
+      uses: actions/setup-java@v5
       with:
         distribution: temurin
         java-version: 17
 
     - name: Restore Maven packages
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v5
       with:
         path: ~/.m2/repository
         key: ${{ runner.os }}-maven-supported-${{ secrets.CACHE_VERSION }}
@@ -51,7 +51,7 @@ jobs:
         mvn -V -B -e clean install --file bom/pom.xml
 
     - name: Cache Maven packages
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v5
       if: always()
       with:
         path: |
