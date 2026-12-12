@@ -378,7 +378,7 @@
 				</pluginManagement>
 				<plugins>
 					<plugin>
-						<!-- Include source jars for release (before signing) -->
+						<!-- Include source jars for release (before signing). Not test source jars, to keep releases under Sonatype's monthly file count limit -->
 						<groupId>org.apache.maven.plugins</groupId>
 						<artifactId>maven-source-plugin</artifactId>
 						<executions>
@@ -387,7 +387,6 @@
 								<phase>package</phase>
 								<goals>
 									<goal>jar-no-fork</goal>
-									<goal>test-jar-no-fork</goal>
 								</goals>
 								<configuration>
 									<includePom>true</includePom>
