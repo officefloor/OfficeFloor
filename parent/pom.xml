@@ -440,6 +440,8 @@
 							<deploymentName>net.officefloor ${revision}</deploymentName>
 							<autoPublish>true</autoPublish>
 							<waitUntil>published</waitUntil>
+							<!-- Only MD5 and SHA1, the checksums Maven Central requires. Fewer files keeps releases under Sonatype's monthly file count limit -->
+							<checksums>required</checksums>
 						</configuration>
 					</plugin>
 				</plugins>
