@@ -13,3 +13,14 @@ updates:
     cronjob: "0 * * * *"
     timezone: Australia/Perth
   open-pull-requests-limit: 1
+- package-ecosystem: github-actions
+  directory: "/"
+  schedule:
+    interval: weekly
+    day: monday
+    time: "06:00"
+    timezone: Australia/Perth
+  groups:
+    github-actions:
+      patterns:
+      - "*"
