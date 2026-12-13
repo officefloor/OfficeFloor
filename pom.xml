@@ -46,7 +46,7 @@
 	</modules>
 	<properties>
 		<ant-optional-version>1.5.3-1</ant-optional-version>
-		<asm-version>9.6</asm-version>
+		<asm-version>9.11.1</asm-version>
 		<compiler-version>3.12.1</compiler-version>
 		<current.year>2026</current.year>
 		<google.analytics.id>G-RRNCKP6QJB</google.analytics.id>
