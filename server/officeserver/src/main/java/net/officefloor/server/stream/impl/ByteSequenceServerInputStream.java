@@ -69,8 +69,8 @@ public class ByteSequenceServerInputStream extends ServerInputStream {
 		if (this.position >= this.byteSequence.length()) {
 			return -1; // end of stream
 		} else {
-			// Return next byte
-			return this.byteSequence.byteAt(this.position++);
+			// Return next byte, from 0 to 255, so a byte of 255 is not the end
+			return this.byteSequence.byteAt(this.position++) & 0xff;
 		}
 	}
 
