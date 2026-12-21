@@ -230,6 +230,11 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 		private IOException failure = null;
 
 		/**
+		 * Indicates if the connection has been terminated.
+		 */
+		private boolean isTerminated = false;
+
+		/**
 		 * Instantiate.
 		 * 
 		 * @param engine                  {@link SSLEngine}.
@@ -327,8 +332,19 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 		}
 
 		@Override
+		public void terminate() {
+			this.runSafe(() -> {
+				// No further processing (buffers kept for requests being serviced)
+				this.isTerminated = true;
+			});
+		}
+
+		@Override
 		public void release() {
 			this.runSafe(() -> {
+
+				// No further processing
+				this.isTerminated = true;
 
 				// Release buffers
 				if (this.currentUnwrapToAppBuffer != null) {
@@ -410,6 +426,23 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 							// Process request on socket thread
 							servicer.requestHandler.execute(() -> {
 								servicer.runSafe(() -> {
+
+									// Determine if connection terminated
+									if (servicer.isTerminated) {
+
+										// No connection, so discard the response
+										StreamBuffer<ByteBuffer> discard = headResponseBuffer;
+										while (discard != null) {
+											StreamBuffer<ByteBuffer> release = discard;
+											discard = discard.next;
+											release.release();
+										}
+
+										// Notify response written, so the request buffers are
+										// released once all requests have written their response
+										sslRequest.responseWriter.write(null, null);
+										return;
+									}
 
 									// Register the response for request
 									sslRequest.responseHeaderWriter = responseHeaderWriter;
@@ -530,6 +563,11 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 
 				// Do not process if failure
 				if (this.failure != null) {
+					return null;
+				}
+
+				// Do not process if connection terminated
+				if (this.isTerminated) {
 					return null;
 				}
 

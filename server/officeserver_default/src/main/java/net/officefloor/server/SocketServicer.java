@@ -53,7 +53,21 @@ public interface SocketServicer<R> {
 	void service(StreamBuffer<ByteBuffer> readBuffer, long bytesRead, boolean isNewBuffer) throws IOException;
 
 	/**
-	 * Releases this {@link SocketServicer} from use.
+	 * <p>
+	 * Notifies that the connection is terminated, while requests are still being
+	 * serviced.
+	 * <p>
+	 * No further data is to be read nor written. However, the requests being
+	 * serviced may continue to read their data. Therefore, the {@link StreamBuffer}
+	 * instances containing request data must be kept. {@link #release()} is invoked
+	 * once the requests have written their response.
+	 */
+	default void terminate() {
+	}
+
+	/**
+	 * Releases this {@link SocketServicer} from use. No request is being serviced,
+	 * so all {@link StreamBuffer} instances are to be released.
 	 */
 	default void release() {
 	}

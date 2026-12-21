@@ -37,6 +37,7 @@ import java.nio.channels.Selector;
 import java.nio.channels.ServerSocketChannel;
 import java.nio.channels.SocketChannel;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
@@ -274,7 +275,12 @@ public class SocketManager {
 
 				// Release the stream buffers (if safe, otherwise GC)
 				if (socketListener.isSocketListenerThread()) {
-					if (attachment instanceof AbstractReadHandler) {
+					if (attachment instanceof AcceptedSocketServicer) {
+						// Connection (keeps buffers of requests still being serviced)
+						AcceptedSocketServicer<?> acceptedSocket = (AcceptedSocketServicer<?>) attachment;
+						acceptedSocket.terminate(isShuttingDown);
+
+					} else if (attachment instanceof AbstractReadHandler) {
 						AbstractReadHandler handler = (AbstractReadHandler) attachment;
 						handler.releaseStreamBuffers();
 					}
@@ -444,6 +450,13 @@ public class SocketManager {
 		 * {@link BulkFlushWritesHandler}.
 		 */
 		private final BulkFlushWritesHandler bulkFlushWritesHandler;
+
+		/**
+		 * Terminated connections that are keeping their request {@link StreamBuffer}
+		 * instances, as they have requests still being serviced. Only accessed by the
+		 * {@link SocketListener} {@link Thread}.
+		 */
+		private final Set<AcceptedSocketServicer<?>> terminatedServicingConnections = new HashSet<>();
 
 		/**
 		 * {@link SafeCloseConnectionHandler}.
@@ -816,6 +829,12 @@ public class SocketManager {
 				threadSocketLister.set(null);
 
 				try {
+					// Release buffers kept for requests of terminated connections
+					for (AcceptedSocketServicer<?> connection : new ArrayList<>(
+							this.terminatedServicingConnections)) {
+						connection.terminate(true);
+					}
+
 					// Release the handler buffers
 					this.acceptSocketHandler.releaseStreamBuffers();
 					this.socketRunnableHandler.releaseStreamBuffers();
@@ -1186,6 +1205,13 @@ public class SocketManager {
 		private int writeOps = 0;
 
 		/**
+		 * Indicates if the connection has been terminated. No further data is read nor
+		 * written.
+		 */
+		private boolean isTerminated = false;
+
+
+		/**
 		 * Instantiate.
 		 * 
 		 * @param acceptedSocket {@link AcceptedSocket}.
@@ -1244,6 +1270,27 @@ public class SocketManager {
 		 */
 		private final void unsafeWriteResponse(SocketRequest<R> socketRequest,
 				ResponseHeaderWriter responseHeaderWriter, StreamBuffer<ByteBuffer> headResponseBuffer) {
+
+			// Request is no longer using its request buffers
+			socketRequest.isResponseWritten = true;
+
+			// Determine if connection terminated
+			if (this.isTerminated) {
+
+				// No connection, so discard the response
+				while (headResponseBuffer != null) {
+					StreamBuffer<ByteBuffer> release = headResponseBuffer;
+					headResponseBuffer = headResponseBuffer.next;
+					release.release();
+				}
+
+				// Request buffers were kept for the requests still being serviced.
+				// Therefore, release them once all the requests have responded.
+				if (!this.isRequestBeingServiced()) {
+					this.releaseRequestStreamBuffers();
+				}
+				return;
+			}
 
 			// Provide the response for the request
 			socketRequest.responseHeaderWriter = responseHeaderWriter;
@@ -1585,8 +1632,105 @@ public class SocketManager {
 
 		@Override
 		public final void releaseStreamBuffers() {
+			// Release all buffers
+			this.terminate(true);
+		}
+
+		/**
+		 * <p>
+		 * Terminates the connection.
+		 * <p>
+		 * Cancelling a request does not stop its function that is already running. The
+		 * function may continue to read the request. Therefore, while a request is
+		 * still being serviced the request {@link StreamBuffer} instances are not
+		 * released. Releasing them would have them re-used by another connection,
+		 * with the request then reading the other connection's data. They are released
+		 * once the requests being serviced have written their response.
+		 * 
+		 * @param isShuttingDown Indicates if shutting down. On shut down, there is no
+		 *                       further use of the {@link StreamBufferPool}, so all
+		 *                       {@link StreamBuffer} instances are released.
+		 */
+		private final void terminate(boolean isShuttingDown) {
 
 			// Only invoked by Socket Listener thread
+
+			// No further reading or writing
+			this.isTerminated = true;
+
+			// Release the compact buffers
+			while (this.compactedResponseHead != null) {
+				StreamBuffer<ByteBuffer> release = this.compactedResponseHead;
+				this.compactedResponseHead = this.compactedResponseHead.next;
+				release.release();
+			}
+
+			// Release the write buffers
+			while (this.writeResponseHead != null) {
+				StreamBuffer<ByteBuffer> release = this.writeResponseHead;
+				this.writeResponseHead = this.writeResponseHead.next;
+				release.release();
+			}
+
+			// Cancel the requests (releasing their responses)
+			SocketRequest<R> socketRequest = this.head;
+			while (socketRequest != null) {
+
+				// No connection (so end processing)
+				if (socketRequest.processManager != null) {
+					socketRequest.processManager.cancel();
+					socketRequest.processManager = null;
+				}
+
+				// Release the response
+				socketRequest.responseHeaderWriter = null;
+				while (socketRequest.headResponseBuffer != null) {
+					StreamBuffer<ByteBuffer> release = socketRequest.headResponseBuffer;
+					socketRequest.headResponseBuffer = socketRequest.headResponseBuffer.next;
+					release.release();
+				}
+
+				socketRequest = socketRequest.next;
+			}
+
+			// Determine if can release the request buffers
+			if (isShuttingDown || (!this.isRequestBeingServiced())) {
+				// No request using the request buffers
+				this.releaseRequestStreamBuffers();
+
+			} else if (this.socketListener.terminatedServicingConnections.add(this)) {
+				// Keep request buffers for requests being serviced
+				this.socketServicer.terminate();
+			}
+		}
+		/**
+		 * Determines if a request is still being serviced.
+		 * 
+		 * @return <code>true</code> if a request is yet to write its response.
+		 */
+		private final boolean isRequestBeingServiced() {
+			SocketRequest<R> socketRequest = this.head;
+			while (socketRequest != null) {
+				if (!socketRequest.isResponseWritten) {
+					return true; // yet to write response
+				}
+				socketRequest = socketRequest.next;
+			}
+			return false; // all requests have written response
+		}
+
+		/**
+		 * Releases the request {@link StreamBuffer} instances. Must only be invoked
+		 * once no request is being serviced (or shutting down).
+		 */
+		private final void releaseRequestStreamBuffers() {
+
+			// Only invoked by Socket Listener thread
+
+			// No longer keeping request buffers.
+			// Note: may be invoked again, as terminating within a read has the read
+			// obtain a further buffer before finding the connection is closed.
+			this.socketListener.terminatedServicingConnections.remove(this);
 
 			// Release socket read buffer
 			if (this.previousRequestBuffer != null) {
@@ -1608,41 +1752,16 @@ public class SocketManager {
 				release.release();
 			}
 
-			// Release the compact buffers
-			while (this.compactedResponseHead != null) {
-				StreamBuffer<ByteBuffer> release = this.compactedResponseHead;
-				this.compactedResponseHead = this.compactedResponseHead.next;
-				release.release();
-			}
-
-			// Release buffers for requests
+			// Release request buffers for requests
 			while (this.head != null) {
-
-				// Releasing stream buffers (so end processing)
-				if (this.head.processManager != null) {
-					this.head.processManager.cancel();
-				}
-
-				// Release the stream buffers
 				while (this.head.headRequestBuffer != null) {
 					StreamBuffer<ByteBuffer> release = this.head.headRequestBuffer;
 					this.head.headRequestBuffer = this.head.headRequestBuffer.next;
 					release.release();
 				}
-				while (this.head.headResponseBuffer != null) {
-					StreamBuffer<ByteBuffer> release = this.head.headResponseBuffer;
-					this.head.headResponseBuffer = this.head.headResponseBuffer.next;
-					release.release();
-				}
 				this.head = this.head.next;
 			}
-
-			// Release the write buffers
-			while (this.writeResponseHead != null) {
-				StreamBuffer<ByteBuffer> release = this.writeResponseHead;
-				this.writeResponseHead = this.writeResponseHead.next;
-				release.release();
-			}
+			this.tail = null;
 
 			// Allow socket servicer to release buffers
 			this.socketServicer.release();
@@ -1938,6 +2057,12 @@ public class SocketManager {
 		 * instances.
 		 */
 		private StreamBuffer<ByteBuffer> headResponseBuffer = null;
+
+		/**
+		 * Indicates if the response has been written. Until written, the request is
+		 * being serviced and may read the request {@link StreamBuffer} instances.
+		 */
+		private boolean isResponseWritten = false;
 
 		/**
 		 * Next {@link SocketRequest}.
