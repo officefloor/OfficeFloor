@@ -231,13 +231,16 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
   - Modules: officeserver 195 / 0 failures / 18 skipped; officeserver_test 18 / 0; officeserver_default 598 / 0 / 26 skipped; web/officeweb 474 / 0. Other modules not run.
 - **Behaviour changes (approved by Daniel 2026-12-21):** (1) non-ASCII in a header value, status message or cookie is now an exception; before, a header value was sent with `?` in place of each such character and a cookie with the low byte of each character. (2) `;` in a cookie value is an exception. (3) Space, comma, quote and backslash in cookie values are still allowed although RFC 6265 excludes them; browsers accept them and they cannot inject.
 
-### 2.3 Malformed `Cookie` header throws on every cookie access — `in-progress`
+### 2.3 Malformed `Cookie` header throws on every cookie access — `done 29a0b7bb69`
 - **Where:** `SV/http/impl/MaterialisingHttpRequestCookies.java:203-215`. **Level:** Checked + Reproduced.
 - **Problem:** `Cookie: a="` throws `StringIndexOutOfBoundsException` (lone `"` matches as open and close; guard at :209 compares to `nameStart` not `valueStart`). `head` never cached so every call throws → 500 for every request from that browser.
 - **Fix direction:** strip quotes only when `valueEnd - valueStart >= 2`; guard `valueEnd < valueStart`.
 - **Related, same file :150-151:** `cookieCount++` runs when `createCookie` rejects (`Cookie: =x; a=b` → `length()==2`, `cookieAt(1)` throws). Cookies are prepended so iteration is reversed and `getCookie` returns the last duplicate; `getCookie` uses `equalsIgnoreCase` (names are case-sensitive); response-side `ProcessAwareHttpResponseCookies.getCookie:330` mismatches `safeSetCookie` which uses `equals`.
+- **Part 1 done `a33c2efa10`:** quotes stripped only when the value has both an opening and a closing quote (length at least 2), so `a="` is the value `"`; the bogus `valueEnd <= nameStart` guard removed; a cookie is only counted when created, so `length()` matches. Tests in `MaterialisingHttpRequestCookiesTest`: `testOnlyOpeningQuote`, `testMalformedCookieAmongstCookies` (both `StringIndexOutOfBounds` pre-fix), `testNotCountCookieWithoutName` (count 2 not 1 pre-fix), plus `testUnclosedQuote`, `testOnlyClosingQuote`, `testQuotedEmptyValue` (pass pre-fix, pin behaviour). Module officeserver: 201 tests, 0 failures, 18 skipped.
+- **Part 2 — decision (Daniel, 2026-12-21): change all three.** The three were: (a) cookies iterate in reverse of the header and `getCookie` returns the *last* duplicate; browsers send the most specific path first and other frameworks return the first; (b) `getCookie` ignores case on request and response sides although cookie names are case-sensitive, and response `safeSetCookie` uses `equals`; (c) a cookie with an empty value (`a=`) is dropped unless quoted (`a=""`).
+- **Part 2 done:** cookies kept in header order (appended), so `getCookie` returns the first of a name, as the `HttpRequestCookies` javadoc already said; `getCookie` compares names exactly on request and response sides; a cookie with an empty value (`a=`, `a=   `, trailing `a=`) is provided with value `""`. Tests: `MaterialisingHttpRequestCookiesTest` `testFirstCookieOfSameName`, `testCookieNameCaseSensitive`, `testEmptyValue`, `testSpacesOnlyValue`, existing `testMultipleCookies` and `testMalformedCookieAmongstCookies` expectations changed to header order; `ProcessAwareHttpResponseCookiesTest.cookieNameCaseSensitive`. All seven fail on the part 1 code. Modules: officeserver 206, officeserver_test 18, officeserver_default 598, web/officeweb 474, all 0 failures. Callers of `getCookie` in the repo (session id, redirect cookie, JWT tutorials) use fixed names; not run: their modules beyond officeweb.
 
-### 2.4 Stack traces sent to clients by default — `todo`
+### 2.4 Stack traces sent to clients by default — `in-progress`
 - **Where:** `SV/http/HttpServer.java:263-264`. **Level:** Checked.
 - **Fix direction:** default `http.include.stacktrace` to false. Behaviour change — tutorials/tests relying on it need the property set.
 
@@ -482,3 +485,6 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-21 — 2.1 approved and committed f2f18bc19f. 2.7 opened (single-segment path parameters). 2.2 next.
 - 2026-12-21 — 2.2 fixed in working tree, awaiting QA.
 - 2026-12-21 — 2.2 approved and committed 132e0bb08b. 2.3 started.
+- 2026-12-21 — 2.3 crash and count fixed in working tree, awaiting QA; order/case/empty-value questions open.
+- 2026-12-21 — 2.3 part 1 committed a33c2efa10; part 2 (order, case, empty values) in working tree, awaiting QA.
+- 2026-12-21 — 2.3 part 2 approved and committed 29a0b7bb69; 2.3 done. 2.4 started.
