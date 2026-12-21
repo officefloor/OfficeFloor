@@ -497,6 +497,82 @@ public abstract class AbstractHttpRequestParserTestCase {
 	}
 
 	/**
+	 * <p>
+	 * Ensures Transfer-Encoding is rejected, as it is not supported.
+	 * <p>
+	 * Ignoring it would have the request appear to have no entity. The entity
+	 * (chunks) would then be parsed as the next request.
+	 */
+	@Test
+	public void transferEncodingNotSupported() {
+		this.doInvalidMethodTest(
+				"POST /path HTTP/1.1\nTransfer-Encoding: chunked\n\n4\nTEST\n0\n\nGET /smuggled HTTP/1.1\n\n",
+				HttpStatus.NOT_IMPLEMENTED, "Transfer-Encoding is not supported");
+	}
+
+	/**
+	 * Ensures Transfer-Encoding is rejected regardless of case, value or having a
+	 * Content-Length.
+	 */
+	@Test
+	public void transferEncodingNotSupportedWithContentLength() {
+		this.doInvalidMethodTest("POST /path HTTP/1.1\nContent-Length: 4\ntransfer-ENCODING: identity\n\nTEST",
+				HttpStatus.NOT_IMPLEMENTED, "Transfer-Encoding is not supported");
+	}
+
+	/**
+	 * Ensures conflicting Content-Length headers are rejected, as not able to
+	 * determine the length of the entity.
+	 */
+	@Test
+	public void conflictingContentLengths() {
+		this.doInvalidMethodTest("POST /path HTTP/1.1\nContent-Length: 4\nContent-Length: 10\n\nTEST",
+				HttpStatus.BAD_REQUEST, "Conflicting Content-Length headers");
+	}
+
+	/**
+	 * Ensures conflicting Content-Length headers are rejected, even if the second
+	 * is the length of no entity.
+	 */
+	@Test
+	public void conflictingZeroContentLength() {
+		this.doInvalidMethodTest("POST /path HTTP/1.1\nContent-Length: 4\nContent-Length: 0\n\nTEST",
+				HttpStatus.BAD_REQUEST, "Conflicting Content-Length headers");
+	}
+
+	/**
+	 * Ensures repeated Content-Length headers of the same length are accepted, as
+	 * the length of the entity is not in question.
+	 */
+	@Test
+	public void repeatedSameContentLength() {
+		this.doMethodTest("POST /path HTTP/1.1\nContent-Length: 4\nContent-Length: 4\n\nTEST", HttpMethod.POST,
+				"/path", HttpVersion.HTTP_1_1, "TEST", "Content-Length", "4", "Content-Length", "4");
+	}
+
+	/**
+	 * <p>
+	 * Ensures white spacing between the header name and colon is rejected.
+	 * <p>
+	 * Otherwise, a proxy not recognising the header (due to the spacing) would
+	 * disagree with this server on the length of the entity.
+	 */
+	@Test
+	public void whiteSpaceBetweenHeaderNameAndColon() {
+		this.doInvalidMethodTest("POST /path HTTP/1.1\nContent-Length : 4\n\nTEST", HttpStatus.BAD_REQUEST,
+				"White spacing between HTTP header name and colon");
+	}
+
+	/**
+	 * Ensures tab between the header name and colon is rejected.
+	 */
+	@Test
+	public void tabBetweenHeaderNameAndColon() {
+		this.doInvalidMethodTest("POST /path HTTP/1.1\nTransfer-Encoding\t: chunked\n\n", HttpStatus.BAD_REQUEST,
+				"White spacing between HTTP header name and colon");
+	}
+
+	/**
 	 * Ensure able to reset {@link HttpRequestParser} to parse another request.
 	 */
 	@Test

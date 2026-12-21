@@ -281,6 +281,11 @@ public class HttpRequestParser extends StreamBufferScanner {
 	private long contentLength = 0;
 
 	/**
+	 * Indicates if the Content-Length header has been provided for the request.
+	 */
+	private boolean isContentLengthProvided = false;
+
+	/**
 	 * {@link ByteSequence} for the HTTP entity.
 	 */
 	private ByteSequence entity = null;
@@ -328,6 +333,7 @@ public class HttpRequestParser extends StreamBufferScanner {
 			this.headers = null;
 			this.entity = null;
 			this.contentLength = 0;
+			this.isContentLengthProvided = false;
 
 			this.stateRequest = RequestParseState.LEADING_CRLF;
 		case LEADING_CRLF:
@@ -568,8 +574,14 @@ public class HttpRequestParser extends StreamBufferScanner {
 					}
 					this.skipBytes(1); // move past ':'
 
-					// Trim possible trailing space to name
-					this.headerName.trim();
+					// Ensure no spacing between header name and colon.
+					// (A proxy may not recognise such a header. Should it be Content-Length or
+					// Transfer-Encoding, the proxy would disagree on the length of the entity.)
+					int headerNameLength = this.headerName.length();
+					if ((headerNameLength > 0) && isWhiteSpace(this.headerName.byteAt(headerNameLength - 1))) {
+						throw new HttpException(new HttpStatus(HttpStatus.BAD_REQUEST.getStatusCode(),
+								"White spacing between HTTP header name and colon"));
+					}
 
 					// Ensure have header name
 					if (this.headerName.length() == 0) {
@@ -599,13 +611,29 @@ public class HttpRequestParser extends StreamBufferScanner {
 									"Content-Length header value must be an integer"));
 						}
 						// (beyond a long is always beyond the maximum entity length)
-						this.contentLength = headerValue.toLong(exceptionInvalidContentLengthValue,
+						long length = headerValue.toLong(exceptionInvalidContentLengthValue,
 								this.exceptionEntityTooLarge);
+
+						// Ensure not conflicting with previous Content-Length
+						// (as not able to determine where the request ends)
+						if (this.isContentLengthProvided && (length != this.contentLength)) {
+							throw new HttpException(new HttpStatus(HttpStatus.BAD_REQUEST.getStatusCode(),
+									"Conflicting Content-Length headers"));
+						}
+						this.contentLength = length;
+						this.isContentLengthProvided = true;
 
 						// Determine if content length too long
 						if (this.contentLength > this.metaData.maxEntityLength) {
 							throw this.exceptionEntityTooLarge.get();
 						}
+
+					} else if (MaterialisingHttpRequestHeaders.httpEqualsIgnoreCase("transfer-encoding",
+							this.headerName)) {
+						// Transfer-Encoding (such as chunked) is not supported.
+						// Must not ignore, as the entity would be parsed as the next request.
+						throw new HttpException(new HttpStatus(HttpStatus.NOT_IMPLEMENTED.getStatusCode(),
+								"Transfer-Encoding is not supported"));
 					}
 
 					this.stateHeader = HeaderParseState.HEADER_EOLN;
