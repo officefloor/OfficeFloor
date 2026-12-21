@@ -184,17 +184,12 @@ public class StreamBufferScanner {
 		if (remaining >= 8) {
 
 			/*
-			 * Buffer contains enough data to read in the full long. Therefore determine
-			 * whether have data to read in the full long in one go (avoid extra build steps
-			 * below, if just built a short or byte). Two scenarios are:
-			 * 
-			 * 1) No previous build of shorter content, so read in entire long from scan
-			 * start
-			 * 
-			 * 2) Or, have already read in some bytes to buffer, so need to ensure those
-			 * bytes are in current buffer for full read
+			 * Buffer contains enough data to read in the full long. May only read it
+			 * directly if no bytes of the long are already built. Otherwise, the bytes
+			 * already built are before the scan start, so reading from the scan start
+			 * would miss them. They are instead appended to below.
 			 */
-			if ((this.bufferLongByteCount == 0) || (this.bufferLongByteCount < this.currentBufferScanStart)) {
+			if (this.bufferLongByteCount == 0) {
 
 				// Obtain the bytes directly from buffer
 				long returnBytes = data.getLong(this.currentBufferScanStart);

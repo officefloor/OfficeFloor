@@ -51,6 +51,7 @@ import net.officefloor.frame.api.manage.ProcessManager;
 import net.officefloor.server.stream.BufferJvmFix;
 import net.officefloor.frame.api.clock.Clock;
 import net.officefloor.server.stream.StreamBuffer;
+import net.officefloor.server.stream.StreamBufferUtil;
 import net.officefloor.server.stream.StreamBuffer.FileBuffer;
 import net.officefloor.server.stream.StreamBufferPool;
 
@@ -557,7 +558,7 @@ public class SocketManager {
 			this.maxReadsOnSelect = maxReadsOnSelect;
 			this.maxActiveSocketRequests = maxActiveSocketRequests;
 			this.bufferPool = bufferPool;
-			this.socketSendBufferSize = socketReceiveBufferSize;
+			this.socketSendBufferSize = socketSendBufferSize;
 
 			// Create the selector
 			this.selector = Selector.open();
@@ -1176,7 +1177,12 @@ public class SocketManager {
 
 			// Safely handle the events
 			for (int i = 0; i < safeEvents.length; i++) {
-				this.safelyHandleEvent(safeEvents[i]);
+				try {
+					this.safelyHandleEvent(safeEvents[i]);
+				} catch (Throwable ex) {
+					// Must handle the remaining events (they are for other connections)
+					LOGGER.log(Level.WARNING, "Failure handling " + this.getClass().getSimpleName() + " event", ex);
+				}
 			}
 		}
 	}
@@ -1225,7 +1231,7 @@ public class SocketManager {
 			// Accept the socket (registers itself for servicing)
 			try {
 				new AcceptedSocketServicer(acceptedSocket, this.socketListener);
-			} catch (IOException ex) {
+			} catch (Throwable ex) {
 				LOGGER.log(Level.WARNING, "Failed to register accepted socket", ex);
 			}
 		}
@@ -1485,11 +1491,7 @@ public class SocketManager {
 			if (this.isTerminated) {
 
 				// No connection, so discard the response
-				while (headResponseBuffer != null) {
-					StreamBuffer<ByteBuffer> release = headResponseBuffer;
-					headResponseBuffer = headResponseBuffer.next;
-					release.release();
-				}
+				StreamBufferUtil.releaseUnwritten(headResponseBuffer);
 
 				// Request buffers were kept for the requests still being serviced.
 				// Therefore, release them once all the requests have responded.
@@ -1845,11 +1847,6 @@ public class SocketManager {
 						return false; // require further writes
 					}
 
-					// As here, file complete
-					if (writeBuffer.callback != null) {
-						writeBuffer.callback.complete(writeBuffer.file, true);
-					}
-
 				} else {
 					// Pooled / Unpooled buffer
 					ByteBuffer writeBuffer = (this.writeResponseHead.pooledBuffer != null)
@@ -1881,6 +1878,12 @@ public class SocketManager {
 
 				// Release the written buffer
 				release.release();
+
+				// Notify file written
+				// (after moving to next buffer, so is only ever notified the once)
+				if ((release.fileBuffer != null) && (release.fileBuffer.callback != null)) {
+					release.fileBuffer.callback.complete(release.fileBuffer.file, true);
+				}
 			}
 
 			// As here, all data written
@@ -2034,18 +2037,14 @@ public class SocketManager {
 			// Release the compact buffers
 			this.compactedResponseCountedTail = null;
 			this.compactedResponseBufferCount = 0;
-			while (this.compactedResponseHead != null) {
-				StreamBuffer<ByteBuffer> release = this.compactedResponseHead;
-				this.compactedResponseHead = this.compactedResponseHead.next;
-				release.release();
-			}
+			StreamBuffer<ByteBuffer> unwrittenHead = this.compactedResponseHead;
+			this.compactedResponseHead = null;
+			StreamBufferUtil.releaseUnwritten(unwrittenHead);
 
 			// Release the write buffers
-			while (this.writeResponseHead != null) {
-				StreamBuffer<ByteBuffer> release = this.writeResponseHead;
-				this.writeResponseHead = this.writeResponseHead.next;
-				release.release();
-			}
+			unwrittenHead = this.writeResponseHead;
+			this.writeResponseHead = null;
+			StreamBufferUtil.releaseUnwritten(unwrittenHead);
 
 			// Cancel the requests (releasing their responses)
 			SocketRequest<R> socketRequest = this.head;
@@ -2059,11 +2058,9 @@ public class SocketManager {
 
 				// Release the response
 				socketRequest.responseHeaderWriter = null;
-				while (socketRequest.headResponseBuffer != null) {
-					StreamBuffer<ByteBuffer> release = socketRequest.headResponseBuffer;
-					socketRequest.headResponseBuffer = socketRequest.headResponseBuffer.next;
-					release.release();
-				}
+				unwrittenHead = socketRequest.headResponseBuffer;
+				socketRequest.headResponseBuffer = null;
+				StreamBufferUtil.releaseUnwritten(unwrittenHead);
 
 				socketRequest = socketRequest.next;
 			}
@@ -2403,8 +2400,13 @@ public class SocketManager {
 		@Override
 		@SuppressWarnings({ "unchecked", "rawtypes" })
 		protected void safelyHandleEvent(SafeWriteResponse response) {
-			response.acceptedSocket.unsafeWriteResponse(response.socketRequest, response.responseHeaderWriter,
-					response.headResponseBuffer);
+			try {
+				response.acceptedSocket.unsafeWriteResponse(response.socketRequest, response.responseHeaderWriter,
+						response.headResponseBuffer);
+			} catch (Throwable ex) {
+				// Failure is only for the connection of the response
+				response.acceptedSocket.unsafeCloseConnection(ex);
+			}
 		}
 	}
 
@@ -2587,7 +2589,8 @@ public class SocketManager {
 		protected void safelyHandleEvent(AcceptedSocketServicer<?> servicer) {
 			try {
 				servicer.unsafeFlushWrites();
-			} catch (IOException ex) {
+			} catch (Throwable ex) {
+				// Failure is only for the connection being flushed
 				servicer.unsafeCloseConnection(ex);
 			}
 		}

@@ -52,6 +52,7 @@ import net.officefloor.server.SocketServicer;
 import net.officefloor.server.SocketServicerFactory;
 import net.officefloor.server.stream.BufferJvmFix;
 import net.officefloor.server.stream.StreamBuffer;
+import net.officefloor.server.stream.StreamBufferUtil;
 import net.officefloor.server.stream.StreamBuffer.FileBuffer;
 import net.officefloor.server.stream.StreamBufferPool;
 
@@ -394,6 +395,11 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 					release.release();
 				}
 
+				// Release the responses yet to be sent
+				StreamBuffer<ByteBuffer> unsentHead = this.currentAppToWrapBuffer;
+				this.currentAppToWrapBuffer = null;
+				StreamBufferUtil.releaseUnwritten(unsentHead);
+
 				// Release the SSL requests
 				for (Iterator<SslRequest> iterator = this.sslRequests.iterator(); iterator.hasNext();) {
 					SslRequest sslRequest = iterator.next();
@@ -406,18 +412,14 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 					}
 
 					// Release the response buffers
-					while (sslRequest.headResponseBuffer != null) {
-						StreamBuffer<ByteBuffer> release = sslRequest.headResponseBuffer;
-						sslRequest.headResponseBuffer = sslRequest.headResponseBuffer.next;
-						release.release();
-					}
+					StreamBuffer<ByteBuffer> unwrittenHead = sslRequest.headResponseBuffer;
+					sslRequest.headResponseBuffer = null;
+					StreamBufferUtil.releaseUnwritten(unwrittenHead);
 
 					// Release the prepare buffers
-					while (sslRequest.prepareHeadBuffer != null) {
-						StreamBuffer<ByteBuffer> release = sslRequest.prepareHeadBuffer;
-						sslRequest.prepareHeadBuffer = sslRequest.prepareHeadBuffer.next;
-						release.release();
-					}
+					unwrittenHead = sslRequest.prepareHeadBuffer;
+					sslRequest.prepareHeadBuffer = null;
+					StreamBufferUtil.releaseUnwritten(unwrittenHead);
 
 					// Released so remove request
 					iterator.remove();
@@ -468,12 +470,7 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 									if (servicer.isTerminated) {
 
 										// No connection, so discard the response
-										StreamBuffer<ByteBuffer> discard = headResponseBuffer;
-										while (discard != null) {
-											StreamBuffer<ByteBuffer> release = discard;
-											discard = discard.next;
-											release.release();
-										}
+										StreamBufferUtil.releaseUnwritten(headResponseBuffer);
 
 										// Notify response written, so the request buffers are
 										// released once all requests have written their response

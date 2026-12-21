@@ -520,7 +520,7 @@ public class StreamBufferByteSequence implements ByteSequence, CharSequence {
 		switch (hi) {
 		case 0x30: // '0'
 			// Digits (low value correct)
-			if (low > 10) {
+			if (low > 9) { // ':' through to '?'
 				throw invalidDecodeExceptionFactory
 						.apply("Invalid encoded character " + Character.toString((char) value));
 			}

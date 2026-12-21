@@ -695,6 +695,46 @@ public class StreamBufferScannerTest {
 	}
 
 	/**
+	 * <p>
+	 * Ensure can build long when its bytes arrive over multiple reads into the
+	 * same {@link StreamBuffer}, with the long not at the start of the
+	 * {@link StreamBuffer}.
+	 * <p>
+	 * This is a request following another request on the connection, that arrives
+	 * a few bytes at a time.
+	 */
+	@Test
+	public void buildLongOverMultipleReadsIntoSameBufferNotAtStart() {
+		for (int previousBytes = 1; previousBytes <= 16; previousBytes++) {
+			for (int firstRead = 1; firstRead < 8; firstRead++) {
+				String scenario = " (" + previousBytes + " previous bytes, first read " + firstRead + " bytes)";
+
+				// Create buffer with previous data (e.g. previous request)
+				MockStreamBufferPool pool = new MockStreamBufferPool(() -> ByteBuffer.allocate(64));
+				StreamBuffer<ByteBuffer> buffer = pool.getPooledStreamBuffer();
+				for (int i = 0; i < previousBytes; i++) {
+					buffer.write((byte) 9);
+				}
+				StreamBufferScanner scanner = new StreamBufferScanner();
+				scanner.appendStreamBuffer(buffer);
+				scanner.skipBytes(previousBytes);
+
+				// First read provides only some bytes of the long
+				for (int i = 1; i <= firstRead; i++) {
+					buffer.write((byte) i);
+				}
+				assertEquals(-1, scanner.buildLong(shouldNotOccur), "Not enough bytes" + scenario);
+
+				// Second read provides the remaining bytes (and further bytes)
+				for (int i = firstRead + 1; i <= 16; i++) {
+					buffer.write((byte) i);
+				}
+				assertEquals(0x0102030405060708L, scanner.buildLong(shouldNotOccur), "Incorrect long" + scenario);
+			}
+		}
+	}
+
+	/**
 	 * Ensure can build long and re-use bytes for scan.
 	 */
 	@Test

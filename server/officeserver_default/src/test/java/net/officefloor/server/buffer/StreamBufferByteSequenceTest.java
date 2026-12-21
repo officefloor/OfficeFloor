@@ -420,6 +420,32 @@ public class StreamBufferByteSequenceTest {
 	}
 
 	/**
+	 * Ensure only hexadecimal digits are accepted in URI encoding. All other
+	 * characters are invalid, rather than being decoded as some other value.
+	 */
+	@Test
+	public void onlyHexadecimalDigitsInUriEncoding() throws IOException {
+		final String HEXADECIMAL_DIGITS = "0123456789ABCDEFabcdef";
+		for (char character = 0x21; character < 0x7f; character++) {
+			boolean isHexadecimalDigit = (HEXADECIMAL_DIGITS.indexOf(character) >= 0);
+			for (String encoding : new String[] { "%" + character + "1", "%4" + character }) {
+				StreamBufferByteSequence sequence = this.writeContentToSequence(encoding,
+						ServerHttpConnection.URI_CHARSET);
+				boolean isDecoded;
+				try {
+					sequence.decodeUri((message) -> new Exception(message));
+					isDecoded = true;
+				} catch (Exception ex) {
+					isDecoded = false;
+				}
+				this.output.clear(); // content only of the encoding
+				assertEquals(isHexadecimalDigit, isDecoded,
+						"Incorrect decoding of " + encoding + " (only hexadecimal digits are valid)");
+			}
+		}
+	}
+
+	/**
 	 * Ensure handles incomplete URI encoding.
 	 */
 	@Test
