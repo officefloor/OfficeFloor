@@ -1,0 +1,358 @@
+# OfficeFloor framework review — findings and work list
+
+Review run 2026-12-21 on `master` at `03b38f55d9`, by six parallel reviewers (Claude Fable 5.2),
+one per subsystem. Work happens on branch `framework-review`.
+
+This file is the single source of truth for the work. Any session picking this up: read
+"How to work this list" first, then continue at the first item whose status is not `done`.
+
+## How to work this list
+
+Rule from Daniel (1.1): never change the meaning of what a client sent. Input that cannot be
+represented or honoured is rejected with the appropriate status; it is never coerced, capped or defaulted.
+
+Daniel quality-assures every change. For each finding, **one at a time**:
+
+1. Re-read the code and confirm the finding still holds (line numbers drift as fixes land).
+2. Consider the whole framework in running, not the isolated method: who else calls this code,
+   which threads touch it (socket listener threads vs team threads vs managed object source
+   threads), what the buffer/lock ownership rules are, and which other findings share the root cause.
+3. Write a test in the module's normal test tree that fails for the reason in the finding. Run it; see it fail.
+4. Write the fix. Run the new test plus the module's existing tests (not only the new test).
+5. Report to Daniel, in this order: **the problem**, **the test code**, **the fix code**, and what was run.
+6. **Stop and wait for Daniel's approval.** Do not start the next finding, and do not commit, until he approves.
+7. On approval: commit (one commit per finding), then update this file — set the status,
+   add the commit hash and any notes — and move to the next.
+
+Statuses: `todo` · `in-progress` (test/fix in working tree, awaiting QA) · `done <commit>` ·
+`wontfix <reason>` · `needs-decision` (Daniel must decide design first).
+
+Verification levels of a finding as reported:
+- **Checked** — the coordinating session read the code and it matches the report.
+- **Reproduced** — the reviewer ran it in a scratch harness (sources in `review/harness/<area>/`).
+- **By reading** — the reviewer read the code only.
+
+Useful commands (offline, single module, single test):
+
+    mvn -o -q -f server/officeserver_default/pom.xml test -Dtest=SomeTest -DfailIfNoTests=false
+    ./build-local.sh        # install everything, no tests
+    ./test-local.sh         # CI-equivalent, without stress tests
+
+`review/harness/` holds the reviewers' scratch programs. They ran against `target/classes`
+outside Maven; treat them as a starting point for the real test, then delete each once its
+finding is `done`. Delete the whole `review/` directory when the list is finished.
+
+Path shorthands used below:
+- `SD/` = `server/officeserver_default/src/main/java/net/officefloor/server/`
+- `SV/` = `server/officeserver/src/main/java/net/officefloor/server/`
+- `EX/` = `core/officeframe/src/main/impl/net/officefloor/frame/impl/execute/`
+- `WEB/` = `web/officeweb/src/main/impl/net/officefloor/web/`
+- `CMP/` = `activity/officecompose/src/main/impl/net/officefloor/activity/compose/`
+
+---
+
+## Group 1 — Socket server: cross-connection data leaks and denial of service
+
+Shared background for 1.2–1.4: a pooled read `StreamBuffer` is not owned by one request. It can
+hold bytes of several pipelined requests, and the parser/request objects (lazy headers, URI,
+entity) keep referencing it after parsing. Releasing it to `ThreadLocalStreamBufferPool` while any
+such request is still executing lets another connection's read overwrite it. Fix these with one
+consistent ownership rule rather than three local patches; decide the rule in 1.2 and apply it in 1.3 and 1.4.
+
+### 1.1 Content-Length overflow hangs a listener thread — `done 6e932020a0`
+- **Where:** `SD/buffer/StreamBufferByteSequence.java:647-673` (`toLong`), `SD/http/parse/HttpRequestParser.java:591-598`, `SD/buffer/StreamBufferScanner.java:457-461` (`scanBytes`).
+- **Level:** Checked + Reproduced (`harness/socket/Fuzz.java`).
+- **Problem:** `toLong` has no overflow check; a 20-digit value wraps negative. Negative passes `contentLength > maxEntityLength`; `scanBytes(negative)` → `createByteSequence((int) n)` moves `currentBufferStartPosition` backwards.
+- **Scenario:** `GET / HTTP/1.1\r\nContent-Length: 18446744073709551560\r\n\r\n` (56 bytes) wraps to -56 = request length; `parse()` returns true forever on the same bytes. Listener spins in `while (parse()) handleRequest(...)`; other connections on that listener starve; heap grows to OOM. Other negative values re-parse earlier buffer bytes (a previous request's body) as a new request.
+- **Fix direction:** reject overflow in `toLong`; reject `contentLength < 0` in the parser; guard `scanBytes` against negatives.
+- **Done:** `toLong` takes a second factory and **fails** when all characters are digits but the value is beyond a long — it never alters the value (Daniel rejected saturating at `Long.MAX_VALUE`: the meaning of the header must never change). Invalid characters still take precedence (411). The parser passes one per-parser `exceptionEntityTooLarge` supplier for both beyond-long and `> maxEntityLength`, answering 413 with the existing message. `scanBytes` throws `IllegalArgumentException` on a negative count. Tests: `tooLong_ContentLengthBeyondLong`, `nonIntegerContentLengthValueBeyondLong` (parser, x3 buffer modes), `toMaxLong`, `toLongWithLeadingZeros`, `toLongBeyondLong`, `invalidLongBeyondLong` (byte sequence), `scanNegativeBytes` (scanner). Module `officeserver_default`: 498 tests pass.
+- **Noticed, not changed:** `toLong` passes the digit offset (`character - '0'`), not the character, to the exception factory; the only caller ignores it. `maxEntityLength` is a `long` but `scanBytes` casts to `int` for data in previous buffers, so a configured max above `Integer.MAX_VALUE` is unsafe.
+
+### 1.2 Pipelined request buffers released while an earlier request still reads them — `in-progress`
+- **Where:** `SD/SocketManager.java:1252-1259` (`unsafeWriteResponse`), with `1566-1570` and `1679`.
+- **Level:** Checked + Reproduced (`harness/socket/Srv.java` T1).
+- **Problem:** once the current read buffer fills it is attached to the next request that completes parsing, and released when that request's response is written — before the in-order check.
+- **Scenario:** one connection sends `POST /slow` (100-byte body, handled on another thread) then pipelined `GET /fast` with ~10KB headers. `/fast` answers synchronously, releasing the 8K buffer holding `/slow`'s headers and body; another connection's read reuses it. `/slow` echoed another connection's `Authorization` header. A parse-failure 400 releases the same way.
+- **Fix direction:** release `socketRequest.headRequestBuffer` only in the in-order compaction loop when `this.head` advances past that request (~line 1381), or reference-count buffers per request.
+
+### 1.3 HTTPS plaintext buffer released while the parser still references it — `todo`
+- **Where:** `SD/ssl/SslSocketServicerFactory.java:662-668`; related dead branch at 593 and 600 chains `currentAppToWrapBuffer` where `currentUnwrapToAppBuffer` is meant (becomes live once the release is removed).
+- **Level:** Checked + Reproduced (`Srv.java` ST2, ST3; ST7 shows >8192-byte records unaffected).
+- **Scenario A:** headers in one TLS record, 100-byte body in the next, synchronous handler → LIFO pool returns the same buffer, body unwrapped at position 0 over the headers; request never completes, no response.
+- **Scenario B:** one-record `POST` handled on another thread while other HTTPS connections are active → handler's entity is another connection's bytes.
+- **Fix direction:** do not release after `service()`; keep as current unwrap buffer until full, then hand to the request for release under the 1.2 rule.
+
+### 1.4 Client disconnect releases buffers of requests still executing — `todo`
+- **Where:** `SD/SocketManager.java:775-778` → `terminteSelectionKey` → `releaseStreamBuffers` (1613-1633).
+- **Level:** Reproduced (`Srv.java` T10, T5).
+- **Scenario:** client sends `POST` (60-byte body) and closes while the handler is on another thread; handler reads another connection's request as its entity (`processManager.cancel()` does not stop a running function). Also: a client that half-closes after sending (`shutdownOutput`) gets no response for an async request.
+- **Fix direction:** on terminate leave in-flight requests' buffers alone; release when that request's `write()` arrives or its process completes. Consider treating read EOF as "stop reading" while responses are pending.
+
+### 1.5 `Transfer-Encoding` ignored — request smuggling behind a proxy — `todo`
+- **Where:** `SD/http/parse/HttpRequestParser.java` (HEADERS/ENTITY states).
+- **Level:** Checked (no `chunked`/`Transfer-Encoding` handling under `server/*/src/main`).
+- **Problem:** a chunked request is treated as zero-length; its chunk data is parsed as the next pipelined request (TE.CL desync). Duplicate `Content-Length` accepted (last wins); `Content-Length :` with space before the colon accepted via `headerName.trim()`.
+- **Fix direction:** implement chunked decoding, or reject any request with `Transfer-Encoding` (501/400 + close). Reject conflicting duplicate `Content-Length` and whitespace before the colon. **Ask Daniel which: implement or reject.**
+
+### 1.6 No write backpressure — `todo`
+- **Where:** `SD/SocketManager.java:1219-1221` (`readOps`), 1384-1389, 1442-1458.
+- **Level:** Reproduced (`Srv.java` T8).
+- **Problem:** `activeSocketRequests` is decremented on compaction, not on socket write; `writeResponseHead` grows unbounded for a client that never reads. 3000 pipelined `GET /big` (63KB sent, 100KB responses), nothing read → 327MB direct memory.
+- **Fix direction:** count queued-but-unwritten response bytes/buffers per connection and drop `OP_READ` above a threshold; decrement on socket write.
+
+### 1.7 No idle/header-read timeout; unbounded leading CRLFs retain read buffers — `todo`
+- **Where:** `SD/SocketManager.java:1566-1570` + `HttpRequestParser` LEADING_CRLF loop.
+- **Level:** By reading.
+- **Problem:** filled read buffers are only released via `handleRequest`; an endless stream of `\r\n` never yields a request, so every 8K buffer stays chained. No idle or header-read deadline anywhere in `SocketManager`.
+- **Fix direction:** cap leading CRLFs; release fully consumed buffers the parser no longer references; idle/read deadline sweep (the 50ms select tick exists).
+
+### 1.8 Early `return` skips the flush — `todo`
+- **Where:** `SD/SocketManager.java:1284-1289`. **Level:** Reproduced (T6).
+- **Problem:** when the next pipelined request has no response yet, `return` bypasses `bulkFlushWrites` at 1393-1397. Pipelined `/async` then `/slow` (2s): first response byte after 2059ms.
+- **Fix direction:** `break` instead of `return` so the flush check runs.
+
+### 1.9 Compaction consumes the caller's `ByteBuffer` — `todo`
+- **Where:** `SD/SocketManager.java:1344`; `SV/stream/impl/BufferPoolServerOutputStream.java:187`. **Level:** Reproduced (T9).
+- **Problem:** `pooledBuffer.put(buffer)` advances the app's unpooled buffer position. A handler writing a static cached `ByteBuffer` returns the body once, then `204 No Content` forever; two listeners race on it.
+- **Fix direction:** `buffer.duplicate()` in `BufferPoolServerOutputStream.write(ByteBuffer)` or at compaction.
+
+### 1.10 Socket server low-severity items — `todo`
+- `SD/SocketManager.java:487`: `this.socketSendBufferSize = socketReceiveBufferSize;` ignores the constructor argument. **Checked.**
+- `SD/SocketManager.java:1004-1026`: if `safelyHandleEvent` throws an uncaught type, the rest of the drained batch is dropped (other connections' queued responses lost). Plausible. Fix: per-event try/catch closing only the offending connection.
+- `SD/SocketManager.java:1627-1640`: file buffers dropped on close never get `callback.complete(file, false)` (file descriptor leak); response buffers arriving for a terminated connection never released. By reading.
+- `SD/buffer/StreamBufferByteSequence.java:523`: `low > 10` should be `> 9`; `%3:` decodes as if `:` were a hex digit. By reading.
+- `SD/buffer/StreamBufferScanner.java:197`: `bufferLongByteCount < currentBufferScanStart` heuristic misfires for a keep-alive request at non-zero offset with first read < 8 bytes; results still correct in fuzz. By reading.
+
+---
+
+## Group 2 — Remotely triggerable from one request
+
+### 2.1 Route matching backtracks polynomially — `todo`
+- **Where:** `WEB/route/ParameterWebRouteNode.java:148-173`. **Level:** Checked + Reproduced (`harness/web/`).
+- **Problem:** `{param}` matches across `/` and recurses at every candidate terminator: ~O(n^k) for k parameters; each attempt allocates a substring, decodes and creates an `HttpArgument`. Route `/orgs/{org}/repos/{repo}/issues/{n}/comments` with `/orgs/o` + `/repos/a/issues/a` × k: 1.7KB → 0.44s, 3.4KB → 5.6s, 6.8KB → 88s. Also `GET /user/1/orders/x` matches `/user/{id}` with `id="1/orders/x"`.
+- **Fix direction:** parameter matches a single segment (stop at `/`, `?`, `#`), explicit opt-in for rest-of-path wildcard; defer decoding and `HttpArgument` creation until a leaf matches. Behaviour change — confirm with Daniel. Also fixes 5.9.
+
+### 2.2 Response header injection through headers, cookies and status message — `todo`
+- **Where:** `SV/http/HttpHeaderValue.java:52`, `SV/http/HttpHeaderName.java:59`, `SV/http/WritableHttpCookie.java:232-267`, `SV/stream/StreamBuffer.java:187,307`, `SV/http/HttpStatus.java:493`. **Level:** Checked (header value) + Reproduced (`harness/http-api/Scratch.java`).
+- **Problem:** nothing rejects CR/LF. `addHeader("X-A", "v\r\nSet-Cookie: evil=1")` reaches the wire. Cookies are written with `(byte) char` truncation: `setCookie("n", "v\u010D\u010AX-Injected: 1")` emits CR LF even if the app strips `\r\n`. `;` in a cookie value unchecked. `AbstractHttpServicerFactory.java:282` feeds `IOException.getMessage()` into `new HttpStatus(code, msg)`.
+- **Fix direction:** validate in `HttpHeaderName`/`HttpHeaderValue`/`HttpStatus` constructors (reject < 0x20 except HTAB in values, and 0x7F; names RFC 7230 tokens); validate in `WritableHttpCookie` (ctor, `setValue`, `setDomain`, `setPath`, `addExtension`); in `StreamBuffer.write(CharSequence)`/`getAppendable` throw or substitute `?` for chars > 0x7F.
+
+### 2.3 Malformed `Cookie` header throws on every cookie access — `todo`
+- **Where:** `SV/http/impl/MaterialisingHttpRequestCookies.java:203-215`. **Level:** Checked + Reproduced.
+- **Problem:** `Cookie: a="` throws `StringIndexOutOfBoundsException` (lone `"` matches as open and close; guard at :209 compares to `nameStart` not `valueStart`). `head` never cached so every call throws → 500 for every request from that browser.
+- **Fix direction:** strip quotes only when `valueEnd - valueStart >= 2`; guard `valueEnd < valueStart`.
+- **Related, same file :150-151:** `cookieCount++` runs when `createCookie` rejects (`Cookie: =x; a=b` → `length()==2`, `cookieAt(1)` throws). Cookies are prepended so iteration is reversed and `getCookie` returns the last duplicate; `getCookie` uses `equalsIgnoreCase` (names are case-sensitive); response-side `ProcessAwareHttpResponseCookies.getCookie:330` mismatches `safeSetCookie` which uses `equals`.
+
+### 2.4 Stack traces sent to clients by default — `todo`
+- **Where:** `SV/http/HttpServer.java:263-264`. **Level:** Checked.
+- **Fix direction:** default `http.include.stacktrace` to false. Behaviour change — tutorials/tests relying on it need the property set.
+
+### 2.5 JSON escalation responder sends raw exception messages — `todo`
+- **Where:** `web/officejson_default/src/main/java/net/officefloor/web/json/JacksonHttpObjectResponderFactory.java:90`. **Level:** Reproduced.
+- **Fix direction:** generic message for 5xx; log detail server-side.
+
+### 2.6 Malformed JWTs return 500; mixed key set rejects valid tokens — `todo`
+- **Where:** `web/officejwt/.../JwtHttpSecuritySource.java:420,435,450,461,467,488`. **Level:** Reproduced (`harness/web/JwtProbe.java`).
+- **Problem:** `Bearer hdr.%%%.sig` → "Illegal base64 character" 500; claims/header JSON `null` → NPE; `alg` `FOO` or `none` with signature → `valueOf` throws; `alg: HS256` vs RSA keys → validator ctor throws. With keys `[EC, RSA]` a valid RS256 token gets 500 (validator constructed outside the `try`); `[RSA, EC]` works.
+- **Fix direction:** catch `IllegalArgumentException` around both base64 decodes; null-check; `SignatureAlgorithm.forName` in a try; move validator construction inside the `try`; preferably restrict algorithm to the key's family. Design gaps (not bugs): token without `exp` accepted indefinitely; `aud`/`iss` not checked.
+
+---
+
+## Group 3 — Transactions and the execution core
+
+### 3.1 Transaction commits when a governed function fails and a `FlowCallback` handles it — `needs-decision`
+- **Where:** `EX/flow/FlowImpl.java:345-375`, `EX/function/ManagedFunctionContainerImpl.java:~1031`; only disregard-on-failure is `EX/thread/ThreadStateImpl.java:652-658`. **Level:** Reproduced (`harness/managed-objects/CallbackGovTest.java`).
+- **Scenario:** A (not governed) calls `doFlow(B, callback)` same thread; B governed, throws; callback swallows. Result `enforced=true, disregarded=false`. Same flow with a spawned thread state → `disregarded=true`. No existing test pins either.
+- **Decision needed from Daniel:** should a failure swallowed by a `FlowCallback` roll back? Related: an escalation handler function requiring the same governance keeps the transaction alive and it later commits.
+
+### 3.2 Process completes twice on an unhandled failure — `todo`
+- **Where:** `EX/thread/ThreadStateImpl.java:660-689`, `EX/process/ProcessStateImpl.java:387`. **Level:** Checked + Reproduced (`harness/threading/DoubleCallbackTest.java`, `DoubleCompleteTest.java`).
+- **Problem:** `handleEscalation` chains `this.complete()` before `spawnThreadState(..., true)`; failing thread leaves `activeThreads` so the process completes, then the escalation thread joins the completed process and completes it again. Process `FlowCallback`, `Executive.processComplete`, `ThreadLocalAwareExecutor.processComplete`, profiler all fire twice; process-scoped managed objects unload before the escalation handler runs.
+- **Fix direction:** register the escalation thread state before completing the failing thread; add an already-complete guard in `ProcessStateImpl.threadComplete`.
+
+### 3.3 `StackOverflowError` cancelling a flow with a pending spawn — `todo`
+- **Where:** `EX/flow/FlowImpl.java:503`. **Level:** Checked + Reproduced (`SpawnThenThrowTest.java`).
+- **Problem:** `FunctionLogicFunctionState.cancel()` returns `FlowImpl.this.cancel()`, which cancels each active function including itself. A function that calls `doFlow` on a spawn-thread flow and then throws gets `StackOverflowError`.
+- **Fix direction:** `cancel()` returns an operation removing itself from `activeFunctions` and completing the flow if last. Must not return null until 3.4 is fixed — do 3.4 first.
+
+### 3.4 `LinkedListSetPromise` drops work when a translate returns null — `todo`
+- **Where:** `EX/function/LinkedListSetPromise.java:135, 244, 230`. **Level:** Checked + Reproduced in isolation (`LlsPromise.java`).
+- **Problem:** :135 retry loop discards the translate result (entries `[null, B]` → nothing runs). :244 `return null` discards `nextPreviousFunction` (`[A, null]` → A's follow-up dropped). :230 `headFunction` runs inline without re-checking its thread state/team (in `AssetManagerImpl`, after one `checkOnAsset` throws the next runs under the wrong thread-state lock).
+- **Real trigger (by reading):** `flow.cancel()` returns null for an empty flow; during thread-level escalation an empty flow in `activeFlows` makes cancel of other flows partial, so their function-bound managed objects are never unloaded.
+- **Fix direction:** assign in the loop at 135; return `nextPreviousFunction` at 244; return a new promise for the head rather than executing inline.
+
+### 3.5 Default timeout of 0 fails any asynchronously sourced managed object — `todo`
+- **Where:** `EX/managedobject/ManagedObjectContainerImpl.java:332, 1121`; defaults at `ManagedObjectBuilderImpl:102`, compiler `ManagedObjectSourceNodeImpl:154`. **Level:** Checked + Reproduced (`ZeroTimeoutTest.java`).
+- **Fix direction:** treat 0 as no timeout (`timeout > 0 && idleTime > timeout`) at both sites, or a sane default. Interacts with 6.x early-timeout clock finding.
+
+### 3.6 `ThreadLocalAwareExecutorImpl` leaks one map entry per process — `todo`
+- **Where:** `EX/officefloor/ThreadLocalAwareExecutorImpl.java:113` (put at :76 with `getProcessIdentifier()`, remove with `processState`). **Level:** Checked (found by two reviewers).
+- **Also :92-96:** `execute(Job)` NPEs for processes never registered through `runInContext` (startup, recycle) if assigned to the thread-local-aware team.
+
+### 3.7 Process-bound managed object governed only by the first thread state — `todo`
+- **Where:** `EX/managedobject/ManagedObjectContainerImpl.java:511-533`. **Level:** Reproduced (`SpawnGovTest.java`: enforce received 0 extensions, expected 1).
+- **Fix direction:** track registrations per (governance, thread state) and register with the requesting thread's container at `OBJECT_AVAILABLE`; or reject at build time. Design-sensitive — discuss with Daniel alongside 3.1.
+
+### 3.8 Managed object sourcing races with the unlocked initial loop — `todo`
+- **Where:** `EX/managedobject/ManagedObjectContainerImpl.java:400-425`, reached from `UnsafeLoop` in `EX/job/FunctionLoopImpl.java`. **Level:** Reproduced with forced interleaving (`UnsafeSourceRaceTest` — source not saved; re-create).
+- **Problem:** source thread calls `setManagedObject` after loop thread read `managedObject == null` but before it writes `asynchronousStartTime` → NPE on null `operationsLatch` (or timeout for an async MO).
+- **Fix direction:** `lockThreadState()` before `sourceManagedObject` (as `createAsynchronousFlow` does), or set `asynchronousStartTime`/`isRequireThreadStateSafety` before calling the source.
+
+### 3.9 `AsynchronousContext.start/complete` from an unmanaged thread mutates `activeFlows` unlocked — `todo`
+- **Where:** `EX/thread/ThreadStateImpl.java:194-206, 1064-1093`; called from `ManagedObjectContainerImpl.java:801-815`. **Level:** Reproduced (`AsyncCtxUnlockedTest.java`).
+- **Problem:** `currentThreadContext` builds `new ActiveThreadState(fallbackThreadState, null)` so `createFunction` always takes the active branch; the `runThreadSafeOperation` fallback is unreachable.
+- **Fix direction:** leave `threadState` null in the temporary context, or check `isAttachedToThread()`.
+
+### 3.10 Unbounded recursion when the default team rejects a job — `todo`
+- **Where:** `EX/job/FunctionLoopImpl.java:119-133`, `EX/thread/ThreadStateImpl.java:1512-1536`. **Level:** Reproduced (`DefaultTeamOverloadTest.java`).
+- **Fix direction:** when the rejecting team is (or the handler resolves to) the default team, run the handler on the current thread with `new SafeLoop(handler, teamId).run()`.
+
+### 3.11 Failed `AsynchronousFlow` with a pending `doFlow` callback loses the real exception — `todo`
+- **Where:** `EX/function/ManagedFunctionContainerImpl.java` `handleEscalation` → `cancel(false)`, `FlowCompletionImpl`. **Level:** Reproduced (`AsyncFailTest.java`).
+- **Problem:** callback invoked with null as if `b` succeeded (it never ran); process fails with `IllegalStateException: Should not attempt to execute ManagedFunctionContainer when in failed state`.
+
+### 3.12 `OfficeFloorImpl.close` stops at the first exception — `todo`
+- **Where:** `EX/officefloor/OfficeFloorImpl.java:504-548`. **Level:** By reading.
+- **Also:** `isNotifyOfficeFloorClosed` (:496) never read; if open fails between :189 and :233 `close` returns early at :499 and the executive is never stopped.
+
+### 3.13 Spawn failure leaves a thread state registered forever — `todo`
+- **Where:** `EX/process/ProcessStateImpl.java:316-347`. **Level:** By reading.
+
+### 3.14 Lower-severity execution items — `todo`
+- Governance extension extracted from the pool wrapper not the sourced object: `ManagedObjectContainerImpl.java:526` (Reproduced `PoolGovTest.java`; latent — no in-repo wrapping pool).
+- Manual enforce/disregard of inactive governance NPEs: `EX/governance/GovernanceContainerImpl.java:363-365, 383-385` (Reproduced `AdminGovTest.java`); `activateGovernance()` twice re-governs every object (:335-345).
+- Timeout on the load path can prevent rollback: `ManagedObjectContainerImpl.java:332-346` + `FailManagedObjectOperation` :1176-1192 does not reset `asynchronousStartTime`; `checkReady` :862-865 (plausible, not run).
+- `EX/executive/DefaultExecutive.java:139,152,173`: a `Throwable` escaping `runAssetChecks` silently cancels the fixed-delay task — monitoring stops for good.
+- `EX/clock/ClockFactoryImpl.java:83-86`: `clock.run()` reschedules itself then :86 schedules again — two update chains per clock (by reading; verify).
+
+---
+
+## Group 4 — Configuration that compiles but is wrong (matters most for AI-written YAML)
+
+### 4.1 Function-level escalations not ordered specific-to-generic — `todo`
+- **Where:** `core/officeframe/src/main/impl/net/officefloor/frame/impl/construct/escalation/EscalationFlowFactory.java:104` (TODO); first-match in `EscalationProcedureImpl.getEscalation`. **Level:** Checked + Reproduced (`harness/compiler/H.java`).
+- **Scenario:** `throws IOException, FileNotFoundException`, YAML handlers for both → `IOException` handler runs for `FileNotFoundException`.
+- **Fix direction:** topological sort (inheritance depth descending, then name) — share one implementation with 4.2.
+
+### 4.2 Office-level escalation ordering uses a non-transitive comparator over HashMap order — `todo`
+- **Where:** `core/officecompiler/src/main/impl/net/officefloor/compile/impl/structure/OfficeNodeImpl.java:1311-1326` (map at :276). **Level:** Checked + simulated (`harness/compiler/E.java`). Same defect in `activity/officeactivity/src/main/impl/net/officefloor/activity/ActivityLoaderImpl.java:660`.
+
+### 4.3 Unknown or misspelt YAML keys silently ignored — `todo`
+- **Where:** `CMP/build/ComposeEmployer.java:61`, `TeamEmployer.java:45`, `SupplierEmployer.java:40`; `@JsonAnySetter` in `CompositionConfiguration`. **Level:** Checked + Reproduced.
+- **Scenario:** `nxt: other` drops the flow; `composition: {escalation: ...}` (singular) swallowed; misspelt `managed-object:` becomes a function then NPEs.
+- **Fix direction:** `FAIL_ON_UNKNOWN_PROPERTIES` on all three mappers; track consumed composition keys in `ComposeContext.getConfiguration` and raise an issue for the rest.
+
+### 4.4 Duplicate YAML keys silently overwrite — `todo`
+- **Where:** `activity/officecompose/src/main/java/net/officefloor/activity/compose/ComposeConfiguration.java:57`. **Level:** Reproduced.
+- **Fix direction:** `StreamReadFeature.STRICT_DUPLICATE_DETECTION` and/or issue in `setFunction`.
+
+### 4.5 No check that a read variable has a producer — `todo`
+- **Where:** `core/officecompiler/src/main/plugin/net/officefloor/plugin/variable/VariableOfficeExtensionService.java:151`; `VariableAnnotation` has no direction. **Level:** Reproduced.
+- **Scenario:** `Out<Integer>` vs `@Val Long`, `In<String>`, `@Val Number` → all null at runtime; primitive `@Val int` NPEs unboxing. Identity is the exact type-name string.
+- **Fix direction:** record READ/WRITE direction; issue for readers with no writer, suggesting near-miss names. (See memory note: ProcedureType drops variable direction.)
+
+### 4.6 Composition-level `escalations` match by exact class name; unmatched entries never reported — `todo`
+- **Where:** `CMP/section/ComposeSectionSource.java:117, 141`. **Level:** Reproduced.
+
+### 4.7 `method:` ignored with one public method; overloads picked arbitrarily; conflicting keys ignored — `todo`
+- **Where:** `CMP/section/ComposeSectionSource.java:383, 206`; `activity/officeprocedure/src/main/impl/net/officefloor/activity/impl/procedure/ClassProcedureSource.java:74`. **Level:** Reproduced (`H2.java`).
+
+### 4.8 YAML `properties:` dropped — `todo`
+- **Where:** `CMP/section/ComposeSectionSource.java:559`; `activity/officemanagedobject/.../ManagedObjectEmployer.java:99-108`; `activity/officegovern/.../GovernanceEmployer.java:95-104`. **Level:** By reading. Also `GovernanceEmployer.java:134,155` `link()` is a no-op TODO.
+
+### 4.9 Team auto-wire ambiguity silently yields no team — `todo`
+- **Where:** `core/officecompiler/.../structure/ManagedFunctionNodeImpl.java:378-383`; same at `GovernanceNodeImpl:294`, `AdministrationNodeImpl:322`, `ManagedObjectSourceNodeImpl:888,1158`. **Level:** By reading.
+
+### 4.10 `isUseFactory` never set false; last matching dependency manufacturer wins — `todo`
+- **Where:** `core/officecompiler/src/main/plugin/net/officefloor/plugin/clazz/dependency/ClassDependenciesManager.java:369-396`. **Level:** By reading.
+
+### 4.11 NPE instead of a clear issue on empty YAML sections — `todo`
+- **Where:** `CMP/build/ComposeEmployer.java:349`; `ComposeSectionSource.java:206`; `ManagedObjectEmployer.java:99`; `GovernanceEmployer.java:95`; `TeamEmployer.createTeam`. **Level:** Reproduced (function case).
+
+---
+
+## Group 5 — Request-handling correctness
+
+### 5.1 `=` inside a query or form value corrupts the parameter — `todo`
+- `WEB/tokenise/HttpRequestTokeniser.java:137-143, 249-254`. Checked + Reproduced. Fix: `=` separates only while `name == null`.
+
+### 5.2 Valueless query parameter → 500 — `todo`
+- `HttpRequestTokeniser.java:156`; `WEB/value/load/RootStatelessValueLoader.java:72`. Reproduced. `?flag&param=x` NPEs; `&`/`;` in the path emits a null-named argument.
+
+### 5.3 Percent-decoding is byte-to-char, not UTF-8; `+` → space in path parameters — `todo`
+- `HttpRequestTokeniser.java:378, 352`; via `ParameterWebRouteNode.java:130`. Checked + Reproduced.
+
+### 5.4 Form body ignored unless Content-Type is exactly `application/x-www-form-urlencoded` — `todo`
+- `HttpRequestTokeniser.java:208`. Checked + Reproduced. Same for JSON: `WEB/state/HttpObjectManagedObjectSource.java:244-262` (null `@HttpObject` → 500 instead of 415).
+
+### 5.5 `reset()`/escalation do not clear writer state — `todo`
+- `SV/http/impl/ProcessAwareHttpResponse.java:442-447` (nulls `entityWriter` then tests it). Checked + Reproduced three ways. Best fixed together with 6.7 (direct-encoding `ServerWriter`) and 5.12.
+
+### 5.6 Redirect cookie `ofr` and session momento never cleared — `todo`
+- `WEB/HttpRouteFunction.java:104-110`, `HttpRedirectFunction.java:145-149`, `HttpHandleRedirectFunction.java:99-113`. Reproduced. Also `Cookie: ofr=x` without momento → 500.
+
+### 5.7 Server session created for every secured request — `todo`
+- `web/officeweb_security/.../HandleAuthenticationRequiredFunction.java:106-111`; `WEB/session/store/MemoryHttpSessionStore.java`. Reproduced. Each 401 also stores a `ChallengeMomento` with the request entity (by reading).
+
+### 5.8 Bodies emitted for HEAD and 204/304; HEAD/OPTIONS return 405 — `todo`
+- `SV/http/impl/ProcessAwareHttpResponse.java:340-374`, `SD/http/AbstractHttpServicerFactory.java:245-263` (by reading); `WEB/route/LeafWebRouteNode.java:167`, `WebRouterBuilder.java:270-273` (Reproduced).
+
+### 5.9 Trailing slash leaks into a path parameter when a query follows — `todo`
+- `ParameterWebRouteNode.java:159`. Reproduced. Disappears with 2.1.
+
+### 5.10 Accept negotiation treats missing `q` as 0 — `todo`
+- `WEB/accept/AcceptNegotiatorImpl.java:301, 330, 486`. Checked (default) + Reproduced. Also `q=0` accepted, q compared as strings, trailing comma drops last type.
+
+### 5.11 Session cookie attributes; no id rotation at login; store revives expired sessions and shares a `HashMap` — `todo`
+- `WEB/session/HttpSessionManagedObject.java:408` (Checked); `MemoryHttpSessionStore.java:166-184, 134` (by reading). `WritableHttpCookie` has no `SameSite`.
+
+### 5.12 HTTP API smaller bugs — `todo`
+- `HttpException.writeHttpResponse` emits no Content-Length and drops the entity: `SV/http/HttpException.java:210-214` (plausible).
+- `setContentType((String) null, charset)` NPE: `ProcessAwareHttpResponse.java:543` (Checked).
+- `HttpException` entity sent as `application/octet-stream`: `ProcessAwareHttpResponse.java:314-324` (Reproduced).
+- Date / cookie `Expires` single-digit day; `setExpires(LocalDateTime)` throws on write: `SV/http/HttpServer.java:253`, `WritableHttpCookie.java:72` (Reproduced).
+- `removeHeader`/`removeCookie` NPE on empty list: `ProcessAwareHttpResponseHeaders.java:100-101`, `ProcessAwareHttpResponseCookies.java:99-100` (Reproduced).
+- Header names lower-cased with default locale: `HttpHeaderName.java:60` (Reproduced).
+- Mixing `getEntityWriter()` and `getEntity()` reorders output: `SV/stream/impl/BufferPoolServerOutputStream.java:343-345` (Reproduced).
+- Negative number at a buffer boundary: `SV/stream/StreamBuffer.java:229` (plausible).
+- Generated redirect paths not URL-encoded: `WEB/HttpPathFactoryImpl.java:124` (by reading).
+- `CredentialStoreUtil.java:112` non-constant-time compare; `DigestHttpSecuritySource.java:451` `-sess` never applies, digest `uri` unchecked (by reading).
+- `WEB/response/HttpResponder.java`: non-volatile copy-on-write cache; `ObjectResponse.send(null)` NPE at :399 (by reading).
+
+---
+
+## Group 6 — Performance
+
+Measure before and after each; none of these has a benchmark yet.
+
+- **6.1** `EX/service/SafeManagedObjectService.java:145-157` — `synchronized service()` calls the servicer inside the monitor; serialises servlet-filter input, web-security authenticate/logout. Checked + Reproduced (`SafeSvc.java`). Fix: hold the monitor only to read `serviceContext`.
+- **6.2** `SD/ssl/SslSocketServicerFactory.java:712, 759-779` — wrap into 8192 bytes always `BUFFER_OVERFLOW` (packet size 16709): failed wrap + 16.7KB alloc + second wrap + copy. Unwrap of >8192 records allocates 16.6KB each (:626-640). Probe: `harness/socket/Eng.java`.
+- **6.3** `EX/thread/ThreadStateImpl.java:270` (`new ReentrantLock(true)`), `EX/asset/AssetManagerImpl.java:100,112` — one office-wide fair lock taken twice per latch wait/release. Fix: own non-fair lock in `AssetManagerImpl`.
+- **6.4** `EX/managedobject/ManagedObjectContainerImpl.java:639` via `AssetLatchImpl.releaseFunctions` — a release job dispatched to the default team per sourced object even when synchronous. Not measured.
+- **6.5** `SV/stream/impl/ThreadLocalStreamBufferPool.java:125` — `ConcurrentLinkedDeque.size()` O(n) on every core-pool release; only listener threads get thread-local pools.
+- **6.6** `SD/SocketManager.java:1339-1368, 1278-1281, 1310-1312, 1445-1450, 1393-1397, 766` — every body copied into compaction buffers; chains walked to the tail (O(n²) under backlog); two pipe round trips per off-thread response; `slice()` per read.
+- **6.7** `SV/stream/impl/BufferPoolServerOutputStream.java:344` — JDK `OutputStreamWriter` per text response. Fix: `ServerWriter` encoding directly into pooled buffers (also fixes 5.5 and the reorder in 5.12).
+- **6.8** `WEB/state/HttpArgumentManagedObjectSource.java` `loadObjects` re-walks all arguments/headers/cookies per parameter; Jackson reader/writer not pre-built per type.
+- **6.9** `EX/asset/MonitorClockImpl.java:42` — clock advances only in `runAssetChecks`, so timeouts can fire up to one interval early (correctness + liveness; pair with 3.5).
+- **6.10** `EX/executive/DefaultExecutive.java:139,152,173` — delayed processes run on the single scheduler thread; a blocking function stalls all timeouts and clocks.
+- **6.11** Minor: `ManagedFunctionContainerImpl.java:77,87` two `StrictLinkedListSet` per function (allocate lazily); `ThreadStateImpl.then`/`flatten` walk to tail per append.
+
+---
+
+## Found sound (do not re-review)
+
+- Parser across buffer boundaries (200,000-iteration differential fuzz, zero mismatches); no other byte-255-class sentinel bug; header count/length limits; pipelined response ordering; `OP_WRITE` resume; pipe wake-up protocol; double-release safety on terminate.
+- Content-Length matches body across byte/ByteBuffer/file/writer writes; multi-byte chars across pooled buffers; send-once logic; escalation handler that throws; date header thread-safety.
+- Attach/detach lock accounting in `ThreadStateImpl`; `UnsafeLoop`→`SafeLoop` handoff; spawned-thread `FlowCompletion` delivery; `AssetLatchImpl`; `StrictLinkedListSet` add/remove; `EscalationProcedureImpl`, `TeamExecutor`, `TeamManagementImpl`.
+- Managed object recycle/pool return exactly once; cleanup escalations; unload ordering; governance disregard on thread-level escalation; coordinating-object ready checks; scope indexing.
+- `next` argument type compatibility; unknown flow targets raise issues; managed object auto-wire ambiguity raises "Duplicate auto-wire targets"; qualifier extraction; `Var<String>` does not bind to `Var<Integer>`.
+- Route precedence (static beats parameter); malformed `%` escapes → 400; session ids from `SecureRandom`; role checks; no path-normalisation bypass; JWT `nbf`/`exp`/`alg: none`; bad JSON → 400.
+
+## Not reviewed
+
+`ActivityChangesImpl`/`ActivityRepositoryImpl`, officeadmin, supplier internals; `AdministrationMetaDataImpl`, `GovernanceMetaDataImpl`, `ManagedObjectSourceInstanceImpl`, `OfficeFloorMetaDataImpl`, startup function classes, `impl/construct/` beyond timeout defaults; persistence, polyglot, servlet bridge, officeweb_template/thymeleaf/openapi, maven plugin.
+
+## Log
+
+- 2026-12-21 — review run; file created; branch `framework-review`; 1.1 started.
+- 2026-12-21 — 1.1 approved (413) and committed 6e932020a0; 1.2 started.

@@ -1,0 +1,7 @@
+service:
+  class: H$One
+  nxt: other
+  output:
+    foo: other
+other:
+  class: H$Other

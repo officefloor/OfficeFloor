@@ -1,0 +1,9 @@
+service:
+  class: H$Thrower
+  escalations:
+    java.io.IOException: io
+    java.io.FileNotFoundException: fnf
+io:
+  class: H$IoH
+fnf:
+  class: H$FnfH
