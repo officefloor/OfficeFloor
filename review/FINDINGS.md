@@ -87,11 +87,20 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 - **Done:** in `SslSocketServicer.process` the unwrap buffer is no longer released after `service()`. Further records are unwrapped onto the end of the same buffer (delegate gets `bytesProduced` and `isNewBuffer` only for the buffer's first data). When full — or when a record does not fit in what remains — it is retired to `previousRequestBuffers`, which the existing in-order release in `write` frees under the 1.2 rule. The dead branch that chained `currentAppToWrapBuffer` is gone (`retireUnwrapToAppBuffer`). An unpooled overflow buffer is wrapped once (`ServiceUnpooledStreamBuffer`) and kept, so its identity is stable for the parser. `release()` now also frees `previousRequestBuffers`. The "input not fully consumed" check moved after the final unwrap. Tests: `SslRequestBufferSocketManagerTest.requestAcrossTlsRecords` and `.requestBytesKeptWhileServicingRequest` (pre-fix the latter read another connection's TLS handshake bytes). Module: 501 tests pass.
 - **Noticed, not changed:** (a) `process()` is re-entered from inside the delegate's `service()` when a handler responds synchronously (write → `requestHandler.execute` runs inline on the listener thread → `process`), so the HTTP parser can be re-entered inside its own parse loop — pre-existing. (b) `socketToUnwrapBuffers` holds duplicates of the socket read buffer without copying; if `process` returns early (handshake task running) they can outlive the read buffer's release. (c) `HttpServicer.service` ignores `isNewBuffer` and relies on buffer identity.
 
-### 1.4 Client disconnect releases buffers of requests still executing — `in-progress`
+### 1.4 Client disconnect releases buffers of requests still executing — `done 437e11eeb6`
 - **Where:** `SD/SocketManager.java:775-778` → `terminteSelectionKey` → `releaseStreamBuffers` (1613-1633).
 - **Level:** Reproduced (`Srv.java` T10, T5).
 - **Scenario:** client sends `POST` (60-byte body) and closes while the handler is on another thread; handler reads another connection's request as its entity (`processManager.cancel()` does not stop a running function). Also: a client that half-closes after sending (`shutdownOutput`) gets no response for an async request.
 - **Fix direction:** on terminate leave in-flight requests' buffers alone; release when that request's `write()` arrives or its process completes. Consider treating read EOF as "stop reading" while responses are pending.
+- **Done:**
+  - `SocketManager.AcceptedSocketServicer.terminate(isShuttingDown)` replaces the body of `releaseStreamBuffers()`. Response-side buffers (compacted, write chain, queued responses) are released at once and each request is cancelled. Request-side buffers (read buffer, `releaseRequestBuffers`, each request's `headRequestBuffer`, and the `SocketServicer`'s) are released only if no request is still being serviced (`SocketRequest.isResponseWritten` false) or the listener is shutting down. Otherwise the connection is added to `SocketListener.terminatedServicingConnections` and `SocketServicer.terminate()` (new default method) is called.
+  - `unsafeWriteResponse` on a terminated connection discards (releases) the response and, once the last request has written, calls `releaseRequestStreamBuffers()` → `SocketServicer.release()`. This also fixes the 1.10 item "response buffers arriving for an already-terminated connection are never released".
+  - Listener shutdown releases everything still in `terminatedServicingConnections` (existing tests leave requests unanswered and assert all buffers returned).
+  - `SslSocketServicer.terminate()` sets `isTerminated`: `process()` does nothing further, and an application response arriving afterwards is released and passed down as `write(null, null)` so `SocketManager` sees the request as written.
+  - `releaseRequestStreamBuffers()` is deliberately re-runnable: terminating inside a read lets the read loop obtain one more buffer before it finds the channel closed.
+  - Relies on: a cancelled process still writes a response when it ends (`ProcessCancelledEscalation` → the connection's `FlowCallback` → `flushResponseToHttpResponseWriter`). A request that never writes keeps its buffers until listener shutdown.
+  - Tests: `TerminatedConnectionRequestBufferSocketManagerTest` (plain and TLS × production pool for the leak, mock pool for release once responded). Pre-fix: read `ZZZZ…` from the other connection; mock pool reported an unreleased buffer. Module: all pass.
+- **Half-close:** split out as 1.11 (Daniel, 2026-12-21).
 
 ### 1.5 `Transfer-Encoding` ignored — request smuggling behind a proxy — `todo`
 - **Where:** `SD/http/parse/HttpRequestParser.java` (HEADERS/ENTITY states).
@@ -124,9 +133,16 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 ### 1.10 Socket server low-severity items — `todo`
 - `SD/SocketManager.java:487`: `this.socketSendBufferSize = socketReceiveBufferSize;` ignores the constructor argument. **Checked.**
 - `SD/SocketManager.java:1004-1026`: if `safelyHandleEvent` throws an uncaught type, the rest of the drained batch is dropped (other connections' queued responses lost). Plausible. Fix: per-event try/catch closing only the offending connection.
-- `SD/SocketManager.java:1627-1640`: file buffers dropped on close never get `callback.complete(file, false)` (file descriptor leak); response buffers arriving for a terminated connection never released. By reading.
+- `SD/SocketManager.java` `terminate`/`unsafeWriteResponse`: file buffers dropped on close never get `callback.complete(file, false)` (file descriptor leak). By reading. (Response buffers arriving for a terminated connection are now released — fixed in 1.4.)
 - `SD/buffer/StreamBufferByteSequence.java:523`: `low > 10` should be `> 9`; `%3:` decodes as if `:` were a hex digit. By reading.
 - `SD/buffer/StreamBufferScanner.java:197`: `bufferLongByteCount < currentBufferScanStart` heuristic misfires for a keep-alive request at non-zero offset with first read < 8 bytes; results still correct in fuzz. By reading.
+
+### 1.11 Half-closed client gets no response for a request still being serviced — `todo` (low priority)
+- **Where:** `SD/SocketManager.java` read loop (`bytesRead < 0` → `terminteSelectionKey`).
+- **Level:** Reproduced (`harness/socket/Srv.java` T5).
+- **Problem:** a client that sends its request and then shuts down only its sending side (`shutdownOutput`, e.g. `printf ... | nc`) is terminated on read end-of-stream, exactly as a full close. If the handler answers later on another thread the response is discarded. A handler answering on the listener thread normally gets its response out first, though a response larger than the socket buffer is cut off.
+- **Fix direction:** treat end-of-stream as "stop reading": drop `OP_READ`, let requests being serviced respond, then close once the responses are written (or a write fails). Cost: a client that has really gone away is no longer cancelled until a write fails.
+- **Decision (Daniel, 2026-12-21):** separate finding, low priority, behaviour left alone for now. Before fixing, check whether the load balancer in front of OfficeAssistant deployments half-closes.
 
 ---
 
@@ -363,3 +379,4 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-21 — 1.1 approved (413) and committed 6e932020a0; 1.2 started.
 - 2026-12-21 — 1.2 approved and committed 20ccfcd2d4 (test reworded: responses are always sent in request order; only the handlers' writes can be out of order). 1.3 next.
 - 2026-12-21 — 1.3 approved and committed a17ced3f36. 1.4 started.
+- 2026-12-21 — 1.4 approved and committed 437e11eeb6; half-close recorded as 1.11 (low priority). 1.5 next: needs Daniel's choice between implementing chunked decoding and rejecting `Transfer-Encoding`.
