@@ -103,6 +103,16 @@ public class HttpRequestParser extends StreamBufferScanner {
 
 	private static final short CRLF = shortBytes("\r\n");
 
+	/**
+	 * <p>
+	 * Maximum number of blank lines skipped before a request.
+	 * <p>
+	 * Blank lines are tolerated, as some clients send them between requests.
+	 * However, they must be limited. Otherwise, a client sending only blank lines
+	 * never has a request, with the blank lines read (and kept) without limit.
+	 */
+	private static final int MAX_LEADING_BLANK_LINES = 16;
+
 	private static final Supplier<HttpMethod> methodGet = () -> HttpMethod.GET;
 	private static final Supplier<HttpMethod> methodPut = () -> HttpMethod.PUT;
 	private static final Supplier<HttpMethod> methodPost = () -> HttpMethod.POST;
@@ -281,6 +291,11 @@ public class HttpRequestParser extends StreamBufferScanner {
 	private long contentLength = 0;
 
 	/**
+	 * Number of blank lines skipped before the current request.
+	 */
+	private int leadingBlankLineCount = 0;
+
+	/**
 	 * Indicates if the Content-Length header has been provided for the request.
 	 */
 	private boolean isContentLengthProvided = false;
@@ -334,6 +349,7 @@ public class HttpRequestParser extends StreamBufferScanner {
 			this.entity = null;
 			this.contentLength = 0;
 			this.isContentLengthProvided = false;
+			this.leadingBlankLineCount = 0;
 
 			this.stateRequest = RequestParseState.LEADING_CRLF;
 		case LEADING_CRLF:
@@ -344,6 +360,13 @@ public class HttpRequestParser extends StreamBufferScanner {
 				return false; // require further bytes
 			}
 			while (checkCrLf == CRLF) {
+
+				// Ensure not too many blank lines
+				this.leadingBlankLineCount++;
+				if (this.leadingBlankLineCount > MAX_LEADING_BLANK_LINES) {
+					throw new HttpException(new HttpStatus(HttpStatus.BAD_REQUEST.getStatusCode(),
+							"Too many blank lines before request"));
+				}
 
 				// Skip separating CRLF
 				this.skipBytes(2);

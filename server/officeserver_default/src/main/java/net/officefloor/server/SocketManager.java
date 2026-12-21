@@ -49,6 +49,7 @@ import java.util.regex.Pattern;
 
 import net.officefloor.frame.api.manage.ProcessManager;
 import net.officefloor.server.stream.BufferJvmFix;
+import net.officefloor.frame.api.clock.Clock;
 import net.officefloor.server.stream.StreamBuffer;
 import net.officefloor.server.stream.StreamBuffer.FileBuffer;
 import net.officefloor.server.stream.StreamBufferPool;
@@ -212,12 +213,41 @@ public class SocketManager {
 	public SocketManager(int listenerCount, int socketReceiveBufferSize, int maxReadsOnSelect,
 			int maxActiveSocketRequests, StreamBufferPool<ByteBuffer> bufferPool, int socketSendBufferSize)
 			throws IOException {
+		this(listenerCount, socketReceiveBufferSize, maxReadsOnSelect, maxActiveSocketRequests, bufferPool,
+				socketSendBufferSize, 0, null);
+	}
+
+	/**
+	 * Instantiate.
+	 * 
+	 * @param listenerCount           Number of {@link SocketListener} instances.
+	 * @param socketReceiveBufferSize Receive buffer size for the {@link Socket}.
+	 * @param maxReadsOnSelect        Maximum number of reads per
+	 *                                {@link SocketChannel} per select.
+	 * @param maxActiveSocketRequests Maximum number of active {@link SocketRequest}
+	 *                                instances per accepted {@link Socket}.
+	 * @param bufferPool              {@link StreamBufferPool}.
+	 * @param socketSendBufferSize    Send buffer size for the {@link Socket}.
+	 * @param idleTimeout             Seconds a connection may be idle before it is
+	 *                                closed. A connection is idle while it has no
+	 *                                request being serviced and no data is received
+	 *                                from nor sent to the client. <code>0</code>
+	 *                                (or negative) to not close idle connections.
+	 * @param clock                   {@link Clock} providing the current time in
+	 *                                seconds, to determine if a connection is idle.
+	 *                                May be <code>null</code> if not closing idle
+	 *                                connections.
+	 * @throws IOException If fails to initialise {@link Socket} management.
+	 */
+	public SocketManager(int listenerCount, int socketReceiveBufferSize, int maxReadsOnSelect,
+			int maxActiveSocketRequests, StreamBufferPool<ByteBuffer> bufferPool, int socketSendBufferSize,
+			long idleTimeout, Clock<Long> clock) throws IOException {
 
 		// Create the listeners
 		this.listeners = new SocketListener[listenerCount];
 		for (int i = 0; i < listeners.length; i++) {
 			listeners[i] = new SocketListener(socketReceiveBufferSize, maxReadsOnSelect, maxActiveSocketRequests,
-					bufferPool, socketSendBufferSize);
+					bufferPool, socketSendBufferSize, idleTimeout, clock);
 		}
 	}
 
@@ -422,6 +452,24 @@ public class SocketManager {
 		private final int maxActiveSocketRequests;
 
 		/**
+		 * Seconds a connection may be idle before it is closed. <code>0</code> to not
+		 * close idle connections.
+		 */
+		private final long idleTimeout;
+
+		/**
+		 * {@link Clock} providing the current time in seconds. <code>null</code> if not
+		 * closing idle connections.
+		 */
+		private final Clock<Long> clock;
+
+		/**
+		 * Time in seconds of the current select (only maintained if closing idle
+		 * connections). This avoids obtaining the time on each read and write.
+		 */
+		private long currentTime = 0;
+
+		/**
 		 * {@link Socket} send buffer size.
 		 */
 		private final int socketSendBufferSize;
@@ -498,7 +546,13 @@ public class SocketManager {
 		 *                     {@link Pipe} facilities.
 		 */
 		private SocketListener(int socketReceiveBufferSize, int maxReadsOnSelect, int maxActiveSocketRequests,
-				StreamBufferPool<ByteBuffer> bufferPool, int socketSendBufferSize) throws IOException {
+				StreamBufferPool<ByteBuffer> bufferPool, int socketSendBufferSize, long idleTimeout, Clock<Long> clock)
+				throws IOException {
+			this.idleTimeout = (clock == null) ? 0 : Math.max(0, idleTimeout);
+			this.clock = clock;
+			if (this.idleTimeout > 0) {
+				this.currentTime = clock.getTime();
+			}
 			this.socketReceiveBufferSize = socketReceiveBufferSize;
 			this.maxReadsOnSelect = maxReadsOnSelect;
 			this.maxActiveSocketRequests = maxActiveSocketRequests;
@@ -635,6 +689,56 @@ public class SocketManager {
 		}
 
 		/**
+		 * <p>
+		 * Closes the idle connections.
+		 * <p>
+		 * A connection is idle if it has no request being serviced and there has been
+		 * no activity for the idle timeout. This covers the client:
+		 * <ul>
+		 * <li>keeping the connection open without sending a request</li>
+		 * <li>sending only part of a request</li>
+		 * <li>not reading the responses</li>
+		 * <li>not closing the connection, once notified there are no further
+		 * responses</li>
+		 * </ul>
+		 * <p>
+		 * A connection with a request being serviced is not idle, as the request may
+		 * take longer than the idle timeout to service.
+		 */
+		private final void closeIdleConnections() {
+
+			// Only invoked by Socket Listener thread
+
+			// Obtain the idle connections
+			// (terminated after, to not change the keys while iterating over them)
+			List<SelectionKey> idleKeys = null;
+			for (SelectionKey key : this.selector.keys()) {
+				Object attachment = key.attachment();
+				if (!(attachment instanceof AcceptedSocketServicer)) {
+					continue; // not a connection
+				}
+				AcceptedSocketServicer<?> connection = (AcceptedSocketServicer<?>) attachment;
+				if (connection.isTerminated || (connection.head != null)) {
+					continue; // terminated, or request being serviced
+				}
+				if ((this.currentTime - connection.lastActivityTime) >= this.idleTimeout) {
+					if (idleKeys == null) {
+						idleKeys = new ArrayList<>();
+					}
+					idleKeys.add(key);
+				}
+			}
+
+			// Close the idle connections
+			if (idleKeys != null) {
+				for (SelectionKey idleKey : idleKeys) {
+					LOGGER.log(Level.FINE, "Closing idle connection");
+					SocketManager.terminteSelectionKey(false, idleKey, this, null);
+				}
+			}
+		}
+
+		/**
 		 * Indicates if the current {@link Thread} is the {@link SocketListener}
 		 * {@link Thread}.
 		 * 
@@ -701,6 +805,16 @@ public class SocketManager {
 						// Should not occur
 						LOGGER.log(Level.SEVERE, "Selector failure", ex);
 						return; // fatal error, so can not continue
+					}
+
+					// Close the idle connections
+					// (only need check when the time changes)
+					if (this.idleTimeout > 0) {
+						long time = this.clock.getTime();
+						if (time != this.currentTime) {
+							this.currentTime = time;
+							this.closeIdleConnections();
+						}
 					}
 
 					// Obtain the selected keys
@@ -1271,6 +1385,13 @@ public class SocketManager {
 		 */
 		private boolean isOutputShutdown = false;
 
+		/**
+		 * Time of the last activity on the connection. Activity is receiving data
+		 * from the client, sending data to the client and a request writing its
+		 * response. Only maintained if closing idle connections.
+		 */
+		private long lastActivityTime;
+
 
 		/**
 		 * Instantiate.
@@ -1285,6 +1406,7 @@ public class SocketManager {
 			super(acceptedSocket.socketChannel);
 			this.socketChannel = acceptedSocket.socketChannel;
 			this.socketListener = socketListener;
+			this.lastActivityTime = socketListener.currentTime;
 
 			// Create the socket servicer
 			this.socketServicer = acceptedSocket.acceptHandler.socketServicerFactory.createSocketServicer(this);
@@ -1355,6 +1477,9 @@ public class SocketManager {
 
 			// Request is no longer using its request buffers
 			socketRequest.isResponseWritten = true;
+
+			// Request has written its response
+			this.lastActivityTime = this.socketListener.currentTime;
 
 			// Determine if connection terminated
 			if (this.isTerminated) {
@@ -1698,6 +1823,10 @@ public class SocketManager {
 
 					// Write the file content to the socket
 					long bytesWritten = writeBuffer.file.transferTo(position, count, this.socketChannel);
+					if (bytesWritten > 0) {
+						// Sent data to the client
+						this.lastActivityTime = this.socketListener.currentTime;
+					}
 
 					// Increment the number of bytes written
 					writeBuffer.bytesWritten += bytesWritten;
@@ -1726,7 +1855,10 @@ public class SocketManager {
 							: this.writeResponseHead.unpooledByteBuffer;
 
 					// Write the buffer to the socket
-					this.socketChannel.write(writeBuffer);
+					if (this.socketChannel.write(writeBuffer) > 0) {
+						// Sent data to the client
+						this.lastActivityTime = this.socketListener.currentTime;
+					}
 
 					// Determine if written all bytes
 					if (writeBuffer.remaining() != 0) {
@@ -1777,12 +1909,17 @@ public class SocketManager {
 
 			// Only invoked by Socket Listener thread
 
-			// Discard the data if closing after responses
+			// Discard the data if closing after responses.
+			// (Discarded data is not activity, so the connection closes on being idle
+			// should the client not close it)
 			if (this.isCloseAfterResponses) {
 				// Read buffer contains no request data, so re-use for next read
 				BufferJvmFix.clear(this.readBuffer.pooledBuffer);
 				return;
 			}
+
+			// Received data from the client
+			this.lastActivityTime = this.socketListener.currentTime;
 
 			// Going to flush at end of read
 			this.isGoingToFlush = true;

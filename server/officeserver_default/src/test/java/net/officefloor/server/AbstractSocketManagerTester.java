@@ -29,6 +29,7 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.ByteBuffer;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.Deque;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.Executor;
@@ -77,6 +78,22 @@ public abstract class AbstractSocketManagerTester {
 	 * @return Buffer size.
 	 */
 	protected abstract int getBufferSize();
+
+	/**
+	 * Current time in seconds for the {@link SocketManager}. Tests change this to
+	 * control time, rather than waiting.
+	 */
+	protected final AtomicLong currentTimeSeconds = new AtomicLong(1000);
+
+	/**
+	 * Obtains the seconds a connection may be idle before it is closed.
+	 * 
+	 * @return Seconds a connection may be idle before it is closed. By default
+	 *         <code>0</code> to not close idle connections.
+	 */
+	protected long getIdleTimeout() {
+		return 0;
+	}
 
 	/**
 	 * Creates the {@link StreamBufferPool}.
@@ -249,7 +266,9 @@ public abstract class AbstractSocketManagerTester {
 			int bufferSize = AbstractSocketManagerTester.this.getBufferSize();
 			this.bufferPool = AbstractSocketManagerTester.this
 					.createStreamBufferPool(AbstractSocketManagerTester.this.getBufferSize());
-			this.manager = new SocketManager(listenerCount, bufferSize * 4, 4, 10, this.bufferPool, bufferSize);
+			this.manager = new SocketManager(listenerCount, bufferSize * 4, 4, 10, this.bufferPool, bufferSize,
+					AbstractSocketManagerTester.this.getIdleTimeout(),
+					() -> AbstractSocketManagerTester.this.currentTimeSeconds.get());
 
 			// Start servicing the sockets
 			Runnable[] runnables = this.manager.getRunnables();

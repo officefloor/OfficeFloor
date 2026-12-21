@@ -58,6 +58,7 @@ import net.officefloor.frame.api.manage.Office;
 import net.officefloor.frame.api.manage.OfficeFloor;
 import net.officefloor.frame.api.team.ThreadLocalAwareTeam;
 import net.officefloor.frame.impl.spi.team.ExecutorCachedTeamSource;
+import net.officefloor.frame.test.MockClockFactory;
 import net.officefloor.frame.impl.spi.team.ThreadLocalAwareTeamSource;
 import net.officefloor.server.http.impl.HttpServerLocationImpl;
 import net.officefloor.server.ssl.OfficeFloorDefaultSslContextSource;
@@ -70,6 +71,12 @@ import net.officefloor.server.ssl.OfficeFloorDefaultSslContextSource;
 public class HttpServerSocketManagedObjectSourceTest {
 
 	private OfficeFloor officeFloor;
+
+	/**
+	 * {@link MockClockFactory} to control the time. <code>null</code> to use the
+	 * actual time.
+	 */
+	private MockClockFactory clockFactory = null;
 
 	@AfterEach
 	protected void tearDown() throws Exception {
@@ -587,6 +594,49 @@ public class HttpServerSocketManagedObjectSourceTest {
 	}
 
 	/**
+	 * <p>
+	 * Ensure an idle connection is closed.
+	 * <p>
+	 * Otherwise, clients opening connections (and sending nothing further) keep
+	 * the connections open without limit.
+	 */
+	@Test
+	public void closeIdleConnection() throws Exception {
+
+		// Start non-secure server (controlling the time)
+		final long START_TIME = 1000;
+		final int IDLE_TIMEOUT = HttpServerSocketManagedObjectSource.DEFAULT_IDLE_TIMEOUT;
+		this.clockFactory = new MockClockFactory(START_TIME);
+		this.startServer((httpMos, deployer) -> {
+			httpMos.addProperty(HttpServerLocation.PROPERTY_HTTP_PORT, String.valueOf(7878));
+		}, null, MockGetSection.class);
+
+		try (Socket socket = new Socket("localhost", 7878)) {
+			socket.setSoTimeout(5000);
+			final String STATUS_LINE = "HTTP/1.1 204 No Content";
+			final byte[] REQUEST = UsAsciiUtil.convertToHttp("GET / HTTP/1.1\n\n");
+			ByteArrayOutputStream responses = new ByteArrayOutputStream();
+
+			// Service a request (connection kept open for further requests)
+			socket.getOutputStream().write(REQUEST);
+			socket.getOutputStream().flush();
+			readResponseWithoutEntity(socket, responses);
+
+			// Just before idle timeout, should still service a request
+			this.clockFactory.setCurrentTimeSeconds(START_TIME + IDLE_TIMEOUT - 1);
+			socket.getOutputStream().write(REQUEST);
+			socket.getOutputStream().flush();
+			readResponseWithoutEntity(socket, responses);
+			assertResponses(UsAsciiUtil.convertToString(responses.toByteArray()), STATUS_LINE, STATUS_LINE);
+
+			// Idle for timeout since last request, so should close connection
+			this.clockFactory.setCurrentTimeSeconds(START_TIME + IDLE_TIMEOUT - 1 + IDLE_TIMEOUT);
+			readUntilClosed(socket, responses);
+			assertResponses(UsAsciiUtil.convertToString(responses.toByteArray()), STATUS_LINE, STATUS_LINE);
+		}
+	}
+
+	/**
 	 * Sends the requests and reads the responses until the server closes the
 	 * connection.
 	 * 
@@ -605,6 +655,26 @@ public class HttpServerSocketManagedObjectSourceTest {
 		ByteArrayOutputStream responses = new ByteArrayOutputStream();
 		readUntilClosed(socket, responses);
 		return UsAsciiUtil.convertToString(responses.toByteArray());
+	}
+
+	/**
+	 * Reads a response that has no entity.
+	 * 
+	 * @param socket    {@link Socket}.
+	 * @param responses Loaded with the response.
+	 */
+	private static void readResponseWithoutEntity(Socket socket, ByteArrayOutputStream responses)
+			throws IOException {
+		InputStream input = socket.getInputStream();
+		int endOfHeadersMatch = 0;
+		while (endOfHeadersMatch < 4) {
+			int value = input.read();
+			assertTrue(value != -1, "Should receive response");
+			responses.write(value);
+			boolean isExpectCr = ((endOfHeadersMatch % 2) == 0);
+			endOfHeadersMatch = (value == (isExpectCr ? '\r' : '\n')) ? (endOfHeadersMatch + 1)
+					: ((value == '\r') ? 1 : 0);
+		}
 	}
 
 	/**
@@ -662,6 +732,9 @@ public class HttpServerSocketManagedObjectSourceTest {
 
 		// Compile the OfficeFloor to service request
 		CompileOfficeFloor compile = new CompileOfficeFloor();
+		if (this.clockFactory != null) {
+			compile.getOfficeFloorCompiler().setClockFactory(this.clockFactory);
+		}
 		compile.officeFloor((extension) -> {
 
 			// Obtain the OfficeFloor deployer

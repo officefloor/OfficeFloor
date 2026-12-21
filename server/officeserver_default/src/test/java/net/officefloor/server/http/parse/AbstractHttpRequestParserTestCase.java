@@ -497,6 +497,36 @@ public abstract class AbstractHttpRequestParserTestCase {
 	}
 
 	/**
+	 * Ensures blank lines before the request are skipped, up to the maximum.
+	 */
+	@Test
+	public void maximumLeadingBlankLines() {
+		this.doMethodTest("\n".repeat(16) + "GET /path HTTP/1.1\n\n", HttpMethod.GET, "/path", HttpVersion.HTTP_1_1,
+				"");
+	}
+
+	/**
+	 * <p>
+	 * Ensures too many blank lines before the request is rejected.
+	 * <p>
+	 * Otherwise, a client sending only blank lines never has a request. The server
+	 * would continue reading (and keeping) the blank lines without limit.
+	 */
+	@Test
+	public void tooManyLeadingBlankLines() {
+		this.doInvalidMethodTest("\n".repeat(17) + "GET /path HTTP/1.1\n\n", HttpStatus.BAD_REQUEST,
+				"Too many blank lines before request");
+	}
+
+	/**
+	 * Ensures only blank lines (never providing a request) is rejected.
+	 */
+	@Test
+	public void onlyBlankLines() {
+		this.doInvalidMethodTest("\n".repeat(1000), HttpStatus.BAD_REQUEST, "Too many blank lines before request");
+	}
+
+	/**
 	 * <p>
 	 * Ensures Transfer-Encoding is rejected, as it is not supported.
 	 * <p>
