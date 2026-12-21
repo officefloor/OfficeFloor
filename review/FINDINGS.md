@@ -78,14 +78,16 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 - **Done:** release loop moved from the top of `unsafeWriteResponse` into the compaction loop just before `this.head = this.head.next`. New test `PipelineRequestBufferSocketManagerTest.requestBuffersKeptUntilEarlierPipelinedRequestsRespond` (production `ThreadLocalStreamBufferPool`, 16-byte buffers, two connections): before the fix request 1 read `ZZZZ…` (the other connection's bytes) instead of `AAAA…`. Module `officeserver_default`: 499 tests pass, including the buffer-management tests that assert every buffer is returned.
 - **Not covered by this fix:** HTTPS (the parser reads the unwrap buffer, 1.3) and client disconnect (1.4). The early `return` at "no response yet" is 1.8.
 
-### 1.3 HTTPS plaintext buffer released while the parser still references it — `todo`
+### 1.3 HTTPS plaintext buffer released while the parser still references it — `done a17ced3f36`
 - **Where:** `SD/ssl/SslSocketServicerFactory.java:662-668`; related dead branch at 593 and 600 chains `currentAppToWrapBuffer` where `currentUnwrapToAppBuffer` is meant (becomes live once the release is removed).
 - **Level:** Checked + Reproduced (`Srv.java` ST2, ST3; ST7 shows >8192-byte records unaffected).
 - **Scenario A:** headers in one TLS record, 100-byte body in the next, synchronous handler → LIFO pool returns the same buffer, body unwrapped at position 0 over the headers; request never completes, no response.
 - **Scenario B:** one-record `POST` handled on another thread while other HTTPS connections are active → handler's entity is another connection's bytes.
 - **Fix direction:** do not release after `service()`; keep as current unwrap buffer until full, then hand to the request for release under the 1.2 rule.
+- **Done:** in `SslSocketServicer.process` the unwrap buffer is no longer released after `service()`. Further records are unwrapped onto the end of the same buffer (delegate gets `bytesProduced` and `isNewBuffer` only for the buffer's first data). When full — or when a record does not fit in what remains — it is retired to `previousRequestBuffers`, which the existing in-order release in `write` frees under the 1.2 rule. The dead branch that chained `currentAppToWrapBuffer` is gone (`retireUnwrapToAppBuffer`). An unpooled overflow buffer is wrapped once (`ServiceUnpooledStreamBuffer`) and kept, so its identity is stable for the parser. `release()` now also frees `previousRequestBuffers`. The "input not fully consumed" check moved after the final unwrap. Tests: `SslRequestBufferSocketManagerTest.requestAcrossTlsRecords` and `.requestBytesKeptWhileServicingRequest` (pre-fix the latter read another connection's TLS handshake bytes). Module: 501 tests pass.
+- **Noticed, not changed:** (a) `process()` is re-entered from inside the delegate's `service()` when a handler responds synchronously (write → `requestHandler.execute` runs inline on the listener thread → `process`), so the HTTP parser can be re-entered inside its own parse loop — pre-existing. (b) `socketToUnwrapBuffers` holds duplicates of the socket read buffer without copying; if `process` returns early (handshake task running) they can outlive the read buffer's release. (c) `HttpServicer.service` ignores `isNewBuffer` and relies on buffer identity.
 
-### 1.4 Client disconnect releases buffers of requests still executing — `todo`
+### 1.4 Client disconnect releases buffers of requests still executing — `in-progress`
 - **Where:** `SD/SocketManager.java:775-778` → `terminteSelectionKey` → `releaseStreamBuffers` (1613-1633).
 - **Level:** Reproduced (`Srv.java` T10, T5).
 - **Scenario:** client sends `POST` (60-byte body) and closes while the handler is on another thread; handler reads another connection's request as its entity (`processManager.cancel()` does not stop a running function). Also: a client that half-closes after sending (`shutdownOutput`) gets no response for an async request.
@@ -360,3 +362,4 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-21 — review run; file created; branch `framework-review`; 1.1 started.
 - 2026-12-21 — 1.1 approved (413) and committed 6e932020a0; 1.2 started.
 - 2026-12-21 — 1.2 approved and committed 20ccfcd2d4 (test reworded: responses are always sent in request order; only the handlers' writes can be out of order). 1.3 next.
+- 2026-12-21 — 1.3 approved and committed a17ced3f36. 1.4 started.
