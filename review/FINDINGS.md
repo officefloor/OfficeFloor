@@ -149,12 +149,14 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
   - Tests: `AbstractHttpRequestParserTestCase` `maximumLeadingBlankLines`, `tooManyLeadingBlankLines`, `onlyBlankLines` (latter two fail pre-fix); `IdleTimeoutSocketManagerTest` (7 tests, time controlled via `AbstractSocketManagerTester.currentTimeSeconds`, whole class about 0.6s); `HttpServerSocketManagedObjectSourceTest.closeIdleConnection` (`MockClockFactory`, 0.08s). Idle tests use new configuration, so have no pre-fix run. Module: 580 tests, 0 failures, 26 skipped.
 - **Not done:** no separate header-read deadline, so a client sending one byte just inside every idle period keeps its connection (bounded in size by the header and entity limits); a request that never responds keeps its connection (no request timeout here); other modules' tests not run against the new 60s default. The framework clock only advances with its monitor (see 6.9), so a connection may be closed up to that interval late.
 
-### 1.8 Early `return` skips the flush — `in-progress`
+### 1.8 Early `return` skips the flush — `done 4e72a8be81`
 - **Where:** `SD/SocketManager.java:1284-1289`. **Level:** Reproduced (T6).
 - **Problem:** when the next pipelined request has no response yet, `return` bypasses `bulkFlushWrites` at 1393-1397. Pipelined `/async` then `/slow` (2s): first response byte after 2059ms.
 - **Fix direction:** `break` instead of `return` so the flush check runs.
+- **Done:** `break` in the compaction loop of `SocketManager.unsafeWriteResponse`, so the responses compacted for earlier requests are flushed (bulk flush, or the mid-read flush check from 1.6). Test `AbstractSocketManagerTestCase.sendResponseWhileNextPipelinedRequestBeingServiced` (x8 pool/TLS variants): pre-fix (plain, production pool) the first response was not received within the 10s client timeout. Module: 588 tests, 0 failures, 26 skipped.
+- **Noticed, not changed:** a request is treated as "no response yet" while both its header writer and buffers are null, so a request that writes an empty response (`write(null, null)`) on a live connection never lets the pipeline advance. `isResponseWritten` (added in 1.4) could replace this check, but the TLS layer may write to the same request more than once, so it needs its own look.
 
-### 1.9 Compaction consumes the caller's `ByteBuffer` — `todo`
+### 1.9 Compaction consumes the caller's `ByteBuffer` — `in-progress`
 - **Where:** `SD/SocketManager.java:1344`; `SV/stream/impl/BufferPoolServerOutputStream.java:187`. **Level:** Reproduced (T9).
 - **Problem:** `pooledBuffer.put(buffer)` advances the app's unpooled buffer position. A handler writing a static cached `ByteBuffer` returns the body once, then `204 No Content` forever; two listeners race on it.
 - **Fix direction:** `buffer.duplicate()` in `BufferPoolServerOutputStream.write(ByteBuffer)` or at compaction.
@@ -423,3 +425,5 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-21 — 1.7 implemented in working tree (blank line cap 16, idle timeout 60s), awaiting QA.
 - 2026-12-21 — 1.7 reworked to use the framework Clock (seconds) so tests control time; awaiting QA.
 - 2026-12-21 — 1.7 approved and committed 31944876f0; 1.7 done. 1.8 started.
+- 2026-12-21 — 1.8 fixed in working tree, awaiting QA.
+- 2026-12-21 — 1.8 approved and committed 4e72a8be81. 1.9 started.
