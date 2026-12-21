@@ -263,6 +263,60 @@ public abstract class AbstractWebRouterTest extends OfficeFrameTestCase {
 	}
 
 	/**
+	 * <p>
+	 * Ensure the time to determine there is no matching route is reasonable, when
+	 * the path has many candidate values for each parameter.
+	 * <p>
+	 * Otherwise, a single request can occupy a thread for a very long time.
+	 */
+	public void testNoMatchWithManyCandidateParameterValues() {
+
+		// Create path with many candidate values for each parameter (about 3.4KB)
+		StringBuilder path = new StringBuilder("/orgs/o");
+		for (int i = 0; i < 200; i++) {
+			path.append("/repos/a/issues/a");
+		}
+
+		// Should determine quickly that not matched
+		long startTime = System.currentTimeMillis();
+		this.route(path.toString(), R("/orgs/{org}/repos/{repo}/issues/{n}/comments"));
+		long routeTime = System.currentTimeMillis() - startTime;
+		assertTrue("Took too long to determine no match (" + routeTime + " milliseconds)", routeTime < 1000);
+	}
+
+	/**
+	 * Ensure the parameter value is decoded.
+	 */
+	public void testDecodeParameterValue() {
+		this.route("/path/first%20value/second+value", T("/path/{one}/{two}", "one", "first value", "two", "second value"));
+	}
+
+	/**
+	 * Ensure only the parameter values of the matched route are decoded. Invalid
+	 * encoding in a candidate value, of a route not matched, is not a failure.
+	 */
+	public void testOnlyDecodeParameterValuesOfMatchedRoute() {
+		this.route("/path/%zz/value", R("/path/{param}/not/matched"), T("/path/%zz/{param}", "param", "value"));
+	}
+
+	/**
+	 * Ensure the first candidate values are used for the parameters, when the path
+	 * has many candidate values for each parameter.
+	 */
+	public void testMatchWithManyCandidateParameterValues() {
+
+		// Create path with many candidate values for each parameter
+		StringBuilder remaining = new StringBuilder("a");
+		for (int i = 0; i < 199; i++) {
+			remaining.append("/repos/a/issues/a");
+		}
+
+		// Should match on first candidate values (last parameter then takes remaining)
+		this.route("/orgs/o/repos/a/issues/" + remaining + "/comments",
+				T("/orgs/{org}/repos/{repo}/issues/{n}/comments", "org", "o", "repo", "a", "n", remaining.toString()));
+	}
+
+	/**
 	 * Ensure can ignore prefix of path only (ignoring rest of path in match).
 	 */
 	public void testMatchingIgnoringRemaining() {

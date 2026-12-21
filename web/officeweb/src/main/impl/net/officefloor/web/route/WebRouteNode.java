@@ -24,7 +24,6 @@ import net.officefloor.frame.api.build.Indexed;
 import net.officefloor.frame.api.function.ManagedFunctionContext;
 import net.officefloor.server.http.HttpMethod;
 import net.officefloor.server.http.ServerHttpConnection;
-import net.officefloor.web.state.HttpArgument;
 
 /**
  * Node in the {@link WebRouter} route tree.
@@ -51,12 +50,15 @@ public interface WebRouteNode {
 	 * @param method           {@link HttpMethod}.
 	 * @param path             Path.
 	 * @param index            Index into the path.
-	 * @param headPathArgument Head {@link HttpArgument} from the path.
+	 * @param headPathValue    Head {@link WebRoutePathValue} from the path.
 	 * @param connection       {@link ServerHttpConnection}.
 	 * @param context          {@link ManagedFunctionContext}.
+	 * @param matchState       {@link WebRouteMatchState}. May be
+	 *                         <code>null</code> if not yet needed.
 	 * @return {@link WebServicer}.
 	 */
-	WebServicer handle(HttpMethod method, String path, int index, HttpArgument headPathArgument,
-			ServerHttpConnection connection, ManagedFunctionContext<?, Indexed> context);
+	WebServicer handle(HttpMethod method, String path, int index, WebRoutePathValue headPathValue,
+			ServerHttpConnection connection, ManagedFunctionContext<?, Indexed> context,
+			WebRouteMatchState matchState);
 
 }

@@ -35,6 +35,7 @@ import net.officefloor.server.http.ServerHttpConnection;
 import net.officefloor.web.build.HttpValueLocation;
 import net.officefloor.web.escalation.NotFoundHttpException;
 import net.officefloor.web.state.HttpArgument;
+import net.officefloor.web.tokenise.HttpRequestTokeniser;
 
 /**
  * Leaf {@link WebRouteNode} that services the {@link HttpRequest}.
@@ -125,9 +126,21 @@ public class LeafWebRouteNode implements WebRouteNode {
 	 * ================= WebRouteNode =================
 	 */
 
+	/**
+	 * Decodes the path parameter value.
+	 * 
+	 * @param path      Path.
+	 * @param pathValue {@link WebRoutePathValue}.
+	 * @return Decoded path parameter value.
+	 */
+	private static String decodePathValue(String path, WebRoutePathValue pathValue) {
+		return HttpRequestTokeniser.decode(path.substring(pathValue.start, pathValue.end));
+	}
+
 	@Override
-	public WebServicer handle(HttpMethod method, String path, int index, HttpArgument headPathArgument,
-			ServerHttpConnection connection, ManagedFunctionContext<?, Indexed> context) {
+	public WebServicer handle(HttpMethod method, String path, int index, WebRoutePathValue headPathValue,
+			ServerHttpConnection connection, ManagedFunctionContext<?, Indexed> context,
+			WebRouteMatchState matchState) {
 
 		// Determine if end of path
 		boolean isFurtherChecks;
@@ -179,20 +192,21 @@ public class LeafWebRouteNode implements WebRouteNode {
 
 				// Load the last parameter
 				String name = parameterNames[parameterNames.length - 1];
-				namedArguments = new HttpArgument(name, headPathArgument.value, HttpValueLocation.PATH);
-				headPathArgument = headPathArgument.next;
+				namedArguments = new HttpArgument(name, decodePathValue(path, headPathValue), HttpValueLocation.PATH);
+				headPathValue = headPathValue.next;
 
 				// Load the remaining parameters
 				for (int i = parameterNames.length - 2; i >= 0; i--) {
 					name = parameterNames[i];
 
 					// Add in the parameter
-					HttpArgument nextArgument = new HttpArgument(name, headPathArgument.value, HttpValueLocation.PATH);
+					HttpArgument nextArgument = new HttpArgument(name, decodePathValue(path, headPathValue),
+							HttpValueLocation.PATH);
 					nextArgument.next = namedArguments;
 					namedArguments = nextArgument;
 
 					// Move to next argument
-					headPathArgument = headPathArgument.next;
+					headPathValue = headPathValue.next;
 				}
 			}
 
