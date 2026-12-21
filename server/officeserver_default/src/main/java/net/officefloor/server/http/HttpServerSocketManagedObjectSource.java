@@ -689,7 +689,7 @@ public class HttpServerSocketManagedObjectSource extends AbstractManagedObjectSo
 	 * Indicates whether to include the {@link Escalation} stack trace in the
 	 * {@link HttpResponse}.
 	 */
-	private boolean isIncludeEscalationStackTrace = true;
+	private boolean isIncludeEscalationStackTrace = false;
 
 	/**
 	 * {@link HttpRequestParserMetaData}.

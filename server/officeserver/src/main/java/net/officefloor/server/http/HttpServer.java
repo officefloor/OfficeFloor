@@ -260,8 +260,9 @@ public class HttpServer {
 		}
 
 		// Load whether to include stack traces
+		// (not by default, as stack traces show the insides of the application)
 		this.isIncludeEscalationStackTrace = Boolean
-				.parseBoolean(getPropertyString(PROPERTY_INCLUDE_STACK_TRACE, context, () -> Boolean.TRUE.toString()));
+				.parseBoolean(getPropertyString(PROPERTY_INCLUDE_STACK_TRACE, context, () -> Boolean.FALSE.toString()));
 
 		// Obtain the server implementation
 		List<HttpServerImplementation> implementations = new ArrayList<>();
