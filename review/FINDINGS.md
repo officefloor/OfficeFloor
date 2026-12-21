@@ -178,14 +178,24 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
   - Modules: officeserver 188 tests / 0 failures / 18 skipped; officeserver_default 598 / 0 / 26 skipped. Stress set not run.
 - **Noticed, not changed:** TLS encrypts a whole file response into memory regardless of how fast the client reads (and calls `complete(file, true)` once encrypted, not once sent), so a large file to a slow TLS client is held in memory — the 1.6 write backpressure does not cover it. TLS `complete(file, true)` is still called before the buffer is moved on, so a throwing callback there could be notified twice. `StreamBufferScanner.skipBytes` of fewer bytes than are built leaves `currentBufferScanStart` before the remaining built bytes; the parser never does this, not tested.
 
-### 1.11 Half-closed client gets no response for a request still being serviced — `todo` (low priority)
+### 1.11 Half-closed client gets no response for a request still being serviced — `deferred`
 - **Where:** `SD/SocketManager.java` read loop (`bytesRead < 0` → `terminteSelectionKey`).
 - **Level:** Reproduced (`harness/socket/Srv.java` T5).
 - **Problem:** a client that sends its request and then shuts down only its sending side (`shutdownOutput`, e.g. `printf ... | nc`) is terminated on read end-of-stream, exactly as a full close. If the handler answers later on another thread the response is discarded. A handler answering on the listener thread normally gets its response out first, though a response larger than the socket buffer is cut off.
 - **Fix direction:** treat end-of-stream as "stop reading": drop `OP_READ`, let requests being serviced respond, then close once the responses are written (or a write fails). Cost: a client that has really gone away is no longer cancelled until a write fails.
 - **Decision (Daniel, 2026-12-21):** separate finding, low priority, behaviour left alone for now. Before fixing, check whether the load balancer in front of OfficeAssistant deployments half-closes.
+- **Checked 2026-12-21 (read `~/OfficeCloud/docs/design.md`, `decisions.md`, `~/OfficeAssistant/docs/architecture.md`):** there is no load balancer in front of the socket server. Deployed applications run on Lambda behind a function URL and CloudFront, through OfficeCloud's own Lambda HTTP server (`officecloud_lambda`), which takes events and does not use `officeserver_default` sockets at all. The socket server is used locally: OfficeAssistant's own web server on `localhost:7878` and applications run on the person's computer, reached by a browser, which does not half-close. ECS with a load balancer is "later, if needed". So only command-line clients (`nc`, scripts) are affected. **Decision (Daniel, 2026-12-21): deferred; revisit if `officecloud_ecs` is built.**
+- **Wider note for the review:** in AWS the shared code is `officeserver` (streams, headers, `ProcessAwareServerHttpConnectionManagedObject`) and the framework core, not the socket server. Group 1 socket fixes protect local runs and OfficeAssistant itself; 1.9 (`BufferPoolServerOutputStream`) also applies on Lambda.
 
-### 1.12 Implement chunked request decoding — `todo` (after the rest of group 1)
+### 1.12 Implement chunked request decoding — `deferred`
+- **Decision (Daniel, 2026-12-21): deferred.** Proposed behaviour, not yet agreed, for when it is picked up:
+  - Accept only `Transfer-Encoding: chunked` exactly (case-insensitive, HTTP/1.1). Any other coding or list (`gzip, chunked`) stays 501.
+  - `Transfer-Encoding` together with `Content-Length` → 400 (the request-smuggling case; RFC 9112 allows closing after, rejecting is stricter).
+  - Decoded entity limited by the existing max entity length → 413 as soon as the running total exceeds it. Chunk-size line limited in length; invalid hex or overflow → 400.
+  - Chunk extensions: ignored, as RFC 9112 requires for unrecognised extensions, within the line limit.
+  - Trailer fields: cannot be represented (headers are already final and merging trailers into headers is forbidden unless the field allows it) → proposal 501 "Trailers are not supported". Alternative: read and discard, which RFC 9110 permits.
+  - Entity presented to the handler as one `ByteSequence` of the chunk data only; `Content-Length` is not invented.
+  - Not needed on Lambda (bodies arrive whole in the event); matters for the socket server only.
 - **Decision (Daniel, 2026-12-21):** `Transfer-Encoding` is rejected with 501 for now (1.5); implement chunked decoding later.
 - **Scope when done:** decode `Transfer-Encoding: chunked` request bodies in `HttpRequestParser` (chunk-size line with hex overflow check, chunk extensions, trailers, total size against `maxEntityLength`); reject any other transfer coding with 501; reject `Transfer-Encoding` together with `Content-Length` (400); only for HTTP/1.1.
 
@@ -441,3 +451,5 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-21 — 1.9 approved and committed 684ecc1a7f. 1.10 started.
 - 2026-12-21 — 1.10 (all five items) fixed in working tree, awaiting QA. Scanner item was a real method-misparse bug.
 - 2026-12-21 — 1.10 approved and committed 350c741dce. 1.11 started.
+- 2026-12-21 — 1.11: checked deployments, no half-closing proxy in the path; recommend leaving deferred. 1.12: behaviour proposal recorded, awaiting decisions.
+- 2026-12-21 — Daniel: 1.11 and 1.12 deferred. Group 1 complete apart from those. Group 2 started.
