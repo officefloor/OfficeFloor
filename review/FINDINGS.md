@@ -252,11 +252,18 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 - **Working tree (awaiting QA, not committed):** both defaults now `false` (`HttpServer` property default, `HttpServerSocketManagedObjectSource` field). `AbstractHttpServerImplementationTestCase`: `handleError` and `teamPressureOverload` set `http.include.stacktrace=true` (`SystemPropertiesRule`); new `handleErrorNotSendingStackTraceByDefault` (500 with empty body). Wide run of every module depending on officeserver (`-pl server/officeserver -amd`, stress skipped): 56 modules built and tested with 0 test failures (servers, servlet, web, WoOF, security, JWT, OpenAPI, Thymeleaf, polyglot, tutorials); the Kotlin module could not compile in the sandbox (its compiler writes under `~/.local/share/kotlin`), so its tests were not run.
 - **Local runs:** OfficeBuild runs an application locally through the Lambda handler (`FunctionRunner` → `OfficeCloudLambda`), which never sends stack traces, so nothing there needs to opt in. The opt-in (`-Dhttp.include.stacktrace=true` or the property) only concerns things run on the socket server directly.
 
-### 2.5 JSON escalation responder sends raw exception messages — `in-progress`
+### 2.5 JSON escalation responder sends raw exception messages — `done d183c19aed`
 - **Where:** `web/officejson_default/src/main/java/net/officefloor/web/json/JacksonHttpObjectResponderFactory.java:90`. **Level:** Reproduced.
 - **Fix direction:** generic message for 5xx; log detail server-side.
+- **Found while confirming (2026-12-22):**
+  - Nothing logged a failure in servicing: `ProcessAwareServerHttpConnectionManagedObject` takes the escalation as the flow callback and only writes the response. Applies to the socket server and to OfficeCloud's Lambda server (both use `ProcessAwareHttpResponse`). So after 2.4 (stack traces off) a failure was an empty 500 with no trace anywhere. The 2.4 report wrongly said failures were printed to `System.err`.
+  - `HttpException` never reaches the JSON responder (`isOfficeFloorEscalation`), so the responder only sees other throwables: always 500, or 503 for overload. `new HttpException(status, "message")` sends the status and an empty body: the message is not sent anywhere (design gap, not changed).
+- **Fix (committed):**
+  - `ProcessAwareHttpResponse.logEscalation`: 5xx logged at SEVERE with the throwable (java.util.logging, logger named after the class); 4xx not logged; overload (`RejectedExecutionException`, `TeamOverloadException`) at FINE; failure of the escalation handler also logged.
+  - `JacksonHttpObjectResponderFactory`: `{"error":"<status message>"}`, never the exception message or class name. `MockWoofServer.assertJsonError` expects the same.
+  - Tests: `ProcessAwareHttpResponseTest` (6 log tests), `DefaultJsonTest` (3 error tests), `JacksonJsonTest.testJacksonException` expectation changed.
 
-### 2.6 Malformed JWTs return 500; mixed key set rejects valid tokens — `todo`
+### 2.6 Malformed JWTs return 500; mixed key set rejects valid tokens — `in-progress`
 - **Where:** `web/officejwt/.../JwtHttpSecuritySource.java:420,435,450,461,467,488`. **Level:** Reproduced (`harness/web/JwtProbe.java`).
 - **Problem:** `Bearer hdr.%%%.sig` → "Illegal base64 character" 500; claims/header JSON `null` → NPE; `alg` `FOO` or `none` with signature → `valueOf` throws; `alg: HS256` vs RSA keys → validator ctor throws. With keys `[EC, RSA]` a valid RS256 token gets 500 (validator constructed outside the `try`); `[RSA, EC]` works.
 - **Fix direction:** catch `IllegalArgumentException` around both base64 decodes; null-check; `SignatureAlgorithm.forName` in a try; move validator construction inside the `try`; preferably restrict algorithm to the key's family. Design gaps (not bugs): token without `exp` accepted indefinitely; `aud`/`iss` not checked.
@@ -499,3 +506,6 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-21 — 2.4 investigated; trial reverted; awaiting decision on the default.
 - 2026-12-21 — 2.4 default off in working tree; wide run clean apart from Kotlin (sandbox). Awaiting QA.
 - 2026-12-22 — 2.4 approved and committed c1274c3a1d; 2.4 done. 2.5 started.
+- 2026-12-22 — 2.5 fix in working tree (log failures; JSON error only tells of the status). Awaiting wide run and QA.
+- 2026-12-22 — 2.5 wide run (`-pl server/officeserver -amd`, stress skipped): 56 modules, 2444 tests, 0 failures; Kotlin not compiled (sandbox). Awaiting QA.
+- 2026-12-22 — 2.5 approved and committed d183c19aed; 2.5 done. 2.6 started. Not verified: log output on Lambda. Possible new finding (not opened): `HttpException(status, message)` sends an empty body.
