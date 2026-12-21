@@ -163,6 +163,11 @@ public abstract class AbstractHttpServicerFactory
 		private HttpException parseFailure = null;
 
 		/**
+		 * Indicates if data has been provided to parse.
+		 */
+		private boolean isDataProvided = false;
+
+		/**
 		 * Instantiate.
 		 * 
 		 * @param requestHandler {@link RequestHandler}.
@@ -188,10 +193,35 @@ public abstract class AbstractHttpServicerFactory
 
 			// Add the buffer
 			this.appendStreamBuffer(readBuffer);
+			this.isDataProvided = true;
 
 			// Parse out the requests
+			this.parseRequests();
+		}
+
+		@Override
+		public void resume() throws IOException {
+
+			// Nothing to resume if no data (or failed to parse a request)
+			if ((!this.isDataProvided) || (this.parseFailure != null)) {
+				return;
+			}
+
+			// Reading again, so parse the remaining requests from the data already read
+			this.parseRequests();
+		}
+
+		/**
+		 * Parses the requests from the data provided.
+		 * 
+		 * @throws IOException If fails to handle a request.
+		 */
+		private void parseRequests() throws IOException {
 			try {
-				while (this.parse()) {
+				// Only parse the next request if reading input.
+				// (If not reading, there are too many requests being serviced or the client
+				// is not reading the responses. The data is kept, with it parsed on resume.)
+				while ((this.parseFailure == null) && this.requestHandler.isReadingInput() && this.parse()) {
 
 					// Create request from parser
 					this.requestHandler.handleRequest(this);

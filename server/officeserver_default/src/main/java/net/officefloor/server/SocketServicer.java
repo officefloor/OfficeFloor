@@ -54,6 +54,26 @@ public interface SocketServicer<R> {
 
 	/**
 	 * <p>
+	 * Resumes servicing data previously provided to
+	 * {@link #service(StreamBuffer, long, boolean)}.
+	 * <p>
+	 * To avoid out of memory, reading from the {@link Socket} is halted while there
+	 * are too many requests being serviced, or the client is not reading the
+	 * responses (see {@link RequestHandler#isReadingInput()}). While halted, the
+	 * {@link SocketServicer} should not handle further requests from the data it
+	 * already has. This is invoked once reading is no longer halted, so the
+	 * remaining requests in that data can be handled.
+	 * <p>
+	 * This is only invoked by the {@link Socket} {@link Thread}. It is never
+	 * invoked from within {@link #service(StreamBuffer, long, boolean)}.
+	 * 
+	 * @throws IOException If fails to service the data.
+	 */
+	default void resume() throws IOException {
+	}
+
+	/**
+	 * <p>
 	 * Notifies that the connection is terminated, while requests are still being
 	 * serviced.
 	 * <p>

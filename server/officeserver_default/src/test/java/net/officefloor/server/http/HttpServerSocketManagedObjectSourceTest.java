@@ -28,6 +28,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.Socket;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
@@ -410,6 +411,182 @@ public class HttpServerSocketManagedObjectSourceTest {
 	}
 
 	/**
+	 * <p>
+	 * Ensure stop servicing pipelined requests while the client is not reading the
+	 * responses.
+	 * <p>
+	 * The pipelined requests arrive together, so are read together. They must not
+	 * all be serviced, as their responses would queue in memory.
+	 */
+	@Test
+	public void stopServicingPipelinedRequestsWhileClientNotReadingResponses() throws Exception {
+
+		// Start non-secure server
+		this.startServer((httpMos, deployer) -> {
+			httpMos.addProperty(HttpServerLocation.PROPERTY_HTTP_PORT, String.valueOf(7878));
+		}, null, MockLargeResponseSection.class);
+
+		try (Socket socket = new Socket("localhost", 7878)) {
+			this.doStopServicingPipelinedRequestsWhileClientNotReadingResponsesTest(socket);
+		}
+	}
+
+	/**
+	 * Ensure stop servicing pipelined requests while the client is not reading the
+	 * responses of the secure connection.
+	 */
+	@Test
+	public void secureStopServicingPipelinedRequestsWhileClientNotReadingResponses() throws Exception {
+
+		// Start secure server
+		this.startServer((httpMos, deployer) -> {
+			httpMos.addProperty(HttpServerLocation.PROPERTY_HTTPS_PORT, String.valueOf(7979));
+			httpMos.addProperty(HttpServerSocketManagedObjectSource.PROPERTY_SECURE, String.valueOf(true));
+			deployer.link(httpMos.getOfficeFloorManagedObjectTeam(HttpServerSocketManagedObjectSource.SSL_TEAM_NAME),
+					deployer.addTeam("TEAM", ExecutorCachedTeamSource.class.getName()));
+		}, null, MockLargeResponseSection.class);
+
+		try (Socket socket = OfficeFloorDefaultSslContextSource.createClientSslContext(null).getSocketFactory()
+				.createSocket("localhost", 7979)) {
+			this.doStopServicingPipelinedRequestsWhileClientNotReadingResponsesTest(socket);
+		}
+	}
+
+	/**
+	 * Undertakes the test.
+	 * 
+	 * @param socket {@link Socket} to the server.
+	 */
+	private void doStopServicingPipelinedRequestsWhileClientNotReadingResponsesTest(Socket socket) throws Exception {
+		final int REQUEST_COUNT = 1000;
+		final int MAX_QUEUED_RESPONSES = 100;
+		MockLargeResponseSection.servicedCount.set(0);
+		socket.setSoTimeout(10000);
+
+		// Send the pipelined requests together (without reading the responses)
+		StringBuilder requests = new StringBuilder();
+		for (int i = 0; i < REQUEST_COUNT; i++) {
+			requests.append("GET / HTTP/1.1\n\n");
+		}
+		socket.getOutputStream().write(UsAsciiUtil.convertToHttp(requests.toString()));
+		socket.getOutputStream().flush();
+
+		// Wait until no further requests are being serviced
+		int servicedCount = -1;
+		while (servicedCount != MockLargeResponseSection.servicedCount.get()) {
+			servicedCount = MockLargeResponseSection.servicedCount.get();
+			Thread.sleep(500);
+		}
+
+		// Responses can not be sent, so should stop servicing the requests
+		assertTrue(servicedCount > 0, "Should service some requests");
+		assertTrue(servicedCount <= MAX_QUEUED_RESPONSES,
+				"Should stop servicing requests while client is not reading the responses (" + servicedCount
+						+ " requests serviced with responses of " + MockLargeResponseSection.RESPONSE_SIZE
+						+ " bytes)");
+
+		// Client now reads the responses (allowing remaining requests to be serviced)
+		final byte[] STATUS_LINE = UsAsciiUtil.convertToHttp("HTTP/1.1 200 OK\n");
+		InputStream input = socket.getInputStream();
+		byte[] buffer = new byte[64 * 1024];
+		int responseCount = 0;
+		int statusLineMatch = 0;
+		long entityBytes = 0;
+		while (responseCount < REQUEST_COUNT || entityBytes < ((long) REQUEST_COUNT * MockLargeResponseSection.RESPONSE_SIZE)) {
+			int bytesRead = input.read(buffer);
+			assertTrue(bytesRead > 0, "Should receive all responses (received " + responseCount + " with "
+					+ entityBytes + " entity bytes)");
+			for (int i = 0; i < bytesRead; i++) {
+				if (buffer[i] == MockLargeResponseSection.ENTITY_BYTE) {
+					entityBytes++;
+					statusLineMatch = 0;
+				} else if (buffer[i] == STATUS_LINE[statusLineMatch]) {
+					statusLineMatch++;
+					if (statusLineMatch == STATUS_LINE.length) {
+						responseCount++;
+						statusLineMatch = 0;
+					}
+				} else {
+					statusLineMatch = (buffer[i] == STATUS_LINE[0]) ? 1 : 0;
+				}
+			}
+		}
+		assertEquals(REQUEST_COUNT, responseCount, "Incorrect number of responses");
+		assertEquals((long) REQUEST_COUNT * MockLargeResponseSection.RESPONSE_SIZE, entityBytes,
+				"Incorrect entity bytes of responses");
+		assertEquals(REQUEST_COUNT, MockLargeResponseSection.servicedCount.get(), "Should service all requests");
+	}
+
+	/**
+	 * <p>
+	 * Ensure can service pipelined requests that span multiple TLS records.
+	 * <p>
+	 * A request responding while being handled has its response encrypted from
+	 * within the parsing of the requests. This must not provide the data of the
+	 * next TLS record to the parser, as it is part way through the data it already
+	 * has.
+	 */
+	@Test
+	public void securePipelinedRequestsSpanningRecords() throws Exception {
+
+		// Start secure server
+		this.startServer((httpMos, deployer) -> {
+			httpMos.addProperty(HttpServerLocation.PROPERTY_HTTPS_PORT, String.valueOf(7979));
+			httpMos.addProperty(HttpServerSocketManagedObjectSource.PROPERTY_SECURE, String.valueOf(true));
+			deployer.link(httpMos.getOfficeFloorManagedObjectTeam(HttpServerSocketManagedObjectSource.SSL_TEAM_NAME),
+					deployer.addTeam("TEAM", ExecutorCachedTeamSource.class.getName()));
+		}, null, MockGetSection.class);
+
+		// Requests to span multiple TLS records (maximum of 16K each)
+		final int REQUEST_COUNT = 5000;
+		StringBuilder requests = new StringBuilder();
+		for (int i = 0; i < REQUEST_COUNT; i++) {
+			requests.append("GET / HTTP/1.1\n\n");
+		}
+
+		try (Socket socket = OfficeFloorDefaultSslContextSource.createClientSslContext(null).getSocketFactory()
+				.createSocket("localhost", 7979)) {
+			socket.setSoTimeout(5000);
+
+			// Send the pipelined requests together
+			socket.getOutputStream().write(UsAsciiUtil.convertToHttp(requests.toString()));
+			socket.getOutputStream().flush();
+
+			// Should receive a successful response for each request
+			final byte[] STATUS_LINE = UsAsciiUtil.convertToHttp("HTTP/1.1 204 No Content\n");
+			final byte[] FAILURE_STATUS = UsAsciiUtil.convertToHttp("HTTP/1.1 4");
+			InputStream input = socket.getInputStream();
+			byte[] buffer = new byte[64 * 1024];
+			int responseCount = 0;
+			int statusLineMatch = 0;
+			int failureMatch = 0;
+			while (responseCount < REQUEST_COUNT) {
+				int bytesRead;
+				try {
+					bytesRead = input.read(buffer);
+				} catch (IOException ex) {
+					fail("Should receive all responses (received " + responseCount + ")", ex);
+					return;
+				}
+				assertTrue(bytesRead > 0, "Should receive all responses (received " + responseCount + ")");
+				for (int i = 0; i < bytesRead; i++) {
+					statusLineMatch = (buffer[i] == STATUS_LINE[statusLineMatch]) ? (statusLineMatch + 1)
+							: ((buffer[i] == STATUS_LINE[0]) ? 1 : 0);
+					if (statusLineMatch == STATUS_LINE.length) {
+						responseCount++;
+						statusLineMatch = 0;
+					}
+					failureMatch = (buffer[i] == FAILURE_STATUS[failureMatch]) ? (failureMatch + 1)
+							: ((buffer[i] == FAILURE_STATUS[0]) ? 1 : 0);
+					if (failureMatch == FAILURE_STATUS.length) {
+						fail("Should not fail request (after " + responseCount + " successful responses)");
+					}
+				}
+			}
+		}
+	}
+
+	/**
 	 * Sends the requests and reads the responses until the server closes the
 	 * connection.
 	 * 
@@ -540,6 +717,33 @@ public class HttpServerSocketManagedObjectSourceTest {
 			response.getHeaders().addHeader("test", "header");
 			response.getCookies().setCookie("test", "cookie");
 			response.getEntityWriter().write("test");
+		}
+	}
+
+	/**
+	 * Mock section providing a large response.
+	 */
+	public static class MockLargeResponseSection {
+
+		public static final int RESPONSE_SIZE = 100 * 1024;
+
+		/**
+		 * Byte of the entity. Must not be within the HTTP response status line and
+		 * headers.
+		 */
+		public static final byte ENTITY_BYTE = (byte) '#';
+
+		public static final AtomicInteger servicedCount = new AtomicInteger(0);
+
+		private static final byte[] ENTITY = new byte[RESPONSE_SIZE];
+
+		static {
+			java.util.Arrays.fill(ENTITY, ENTITY_BYTE);
+		}
+
+		public void service(ServerHttpConnection connection) throws IOException {
+			connection.getResponse().getEntity().write(ENTITY);
+			servicedCount.incrementAndGet();
 		}
 	}
 

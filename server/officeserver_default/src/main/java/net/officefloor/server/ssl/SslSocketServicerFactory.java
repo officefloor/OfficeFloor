@@ -235,6 +235,17 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 		private boolean isTerminated = false;
 
 		/**
+		 * <p>
+		 * Indicates if the delegate {@link SocketServicer} is servicing data.
+		 * <p>
+		 * A request responding while being handled has its response written from
+		 * within the delegate servicing the data. Writing the response processes the
+		 * {@link SSLEngine}. This must not provide further data to the delegate, as the
+		 * delegate is part way through the data it already has.
+		 */
+		private boolean isDelegateServicing = false;
+
+		/**
 		 * Instantiate.
 		 * 
 		 * @param engine                  {@link SSLEngine}.
@@ -327,6 +338,32 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 				this.socketToUnwrapBuffers.add(buffer);
 
 				// Process (with handshake data written immediately)
+				return this.process(null);
+			});
+		}
+
+		@Override
+		public void resume() {
+			this.runSafe(() -> {
+
+				// Nothing to resume if terminated (or failed)
+				if (this.isTerminated || (this.failure != null)) {
+					return null;
+				}
+
+				// Delegate first services the decrypted data it already has
+				this.isDelegateServicing = true;
+				try {
+					this.delegateSocketServicer.resume();
+				} catch (Throwable ex) {
+					// Failure in servicing, so close connection
+					this.requestHandler.closeConnection(ex);
+					return null;
+				} finally {
+					this.isDelegateServicing = false;
+				}
+
+				// Continue decrypting the data held while reading was halted
 				return this.process(null);
 			});
 		}
@@ -612,8 +649,15 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 						return this.sslRunnable; // Must wait on task to complete
 
 					case NOT_HANDSHAKING:
-						// Flag data to process
-						isInputData = (this.socketToUnwrapBuffers.size() > 0);
+						// Flag data to process.
+						// Further data is not decrypted for the delegate while the delegate is:
+						// - servicing data (here to write the response of a request it is handling)
+						// - not handling further requests from the data it already has, as reading
+						// is halted
+						// The data is kept. It is decrypted once the delegate has serviced the data
+						// it already has (after it returns from servicing, or on resume).
+						isInputData = (this.socketToUnwrapBuffers.size() > 0) && (!this.isDelegateServicing)
+								&& this.requestHandler.isReadingInput();
 						isOutputData = (this.currentAppToWrapBuffer != null);
 						if ((!isInputData) && (!isOutputData)) {
 							return null; // no data to process
@@ -722,8 +766,13 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 								// Buffer is not released, as the servicer (and its requests) continue to
 								// reference the data. Further data is appended to the buffer until full.
 								// Once full, it is released when the requests using it have responded.
-								this.delegateSocketServicer.service(this.currentUnwrapToAppBuffer, bytesUnwrapped,
-										isNewBuffer);
+								this.isDelegateServicing = true;
+								try {
+									this.delegateSocketServicer.service(this.currentUnwrapToAppBuffer,
+											bytesUnwrapped, isNewBuffer);
+								} finally {
+									this.isDelegateServicing = false;
+								}
 							}
 							break;
 
