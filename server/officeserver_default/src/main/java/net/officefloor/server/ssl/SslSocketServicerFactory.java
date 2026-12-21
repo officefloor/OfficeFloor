@@ -179,13 +179,33 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 		private int currentSocketToUnwrapLimit = 0;
 
 		/**
+		 * <p>
 		 * {@link StreamBuffer} instance containing the unwrap to application data.
+		 * <p>
+		 * The delegate {@link SocketServicer} (and its requests) continue to reference
+		 * the data after being provided it. Therefore, this is not released on
+		 * servicing the data. Further unwrapped data is appended until it is full. It
+		 * is then retired to the {@link #previousRequestBuffers}.
+		 * <p>
+		 * The application data is always within the <code>pooledBuffer</code>. Should
+		 * the {@link StreamBuffer} be unpooled, it is wrapped to appear pooled.
 		 */
 		private StreamBuffer<ByteBuffer> currentUnwrapToAppBuffer = null;
 
 		/**
-		 * Head {@link StreamBuffer} to linked list of {@link StreamBuffer} instances to
-		 * release on servicing the request.
+		 * Indicates if data of the {@link #currentUnwrapToAppBuffer} has been provided
+		 * to the delegate {@link SocketServicer}.
+		 */
+		private boolean isUnwrapToAppBufferServiced = false;
+
+		/**
+		 * <p>
+		 * Head {@link StreamBuffer} to linked list of retired unwrap to application
+		 * {@link StreamBuffer} instances. These are released with the next request.
+		 * <p>
+		 * The next request is at or after every request with data in these
+		 * {@link StreamBuffer} instances. Therefore, they are released once that
+		 * request and all requests before it have responded.
 		 */
 		private StreamBuffer<ByteBuffer> previousRequestBuffers = null;
 
@@ -226,6 +246,26 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 
 			// Obtain the buffer pool and server overload handler
 			this.bufferPool = requestHandler.getStreamBufferPool();
+		}
+
+		/**
+		 * Obtains a new {@link StreamBuffer} for the unwrap to application data.
+		 */
+		private void newUnwrapToAppBuffer() {
+			this.currentUnwrapToAppBuffer = this.bufferPool.getPooledStreamBuffer();
+			this.isUnwrapToAppBufferServiced = false;
+		}
+
+		/**
+		 * Retires the current unwrap to application {@link StreamBuffer}, as no further
+		 * data is to be added to it. It is released once the requests using its data
+		 * have responded.
+		 */
+		private void retireUnwrapToAppBuffer() {
+			StreamBuffer<ByteBuffer> retire = this.currentUnwrapToAppBuffer;
+			this.currentUnwrapToAppBuffer = null;
+			retire.next = this.previousRequestBuffers;
+			this.previousRequestBuffers = retire;
 		}
 
 		/**
@@ -294,6 +334,11 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 				if (this.currentUnwrapToAppBuffer != null) {
 					this.currentUnwrapToAppBuffer.release();
 					this.currentUnwrapToAppBuffer = null;
+				}
+				while (this.previousRequestBuffers != null) {
+					StreamBuffer<ByteBuffer> release = this.previousRequestBuffers;
+					this.previousRequestBuffers = this.previousRequestBuffers.next;
+					release.release();
 				}
 
 				// Release the SSL requests
@@ -571,44 +616,48 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 						}
 
 						// Obtain the unwrap to application buffer
-						boolean isNewBuffer = false;
-						ByteBuffer unwrapBuffer;
 						if (this.currentUnwrapToAppBuffer == null) {
 							// Must have buffer
-							this.currentUnwrapToAppBuffer = this.bufferPool.getPooledStreamBuffer();
-							unwrapBuffer = this.currentUnwrapToAppBuffer.pooledBuffer;
-							isNewBuffer = true;
+							this.newUnwrapToAppBuffer();
 
-						} else {
-							// Obtain the buffer (could be overflow unpooled)
-							unwrapBuffer = (this.currentUnwrapToAppBuffer.pooledBuffer != null)
-									? this.currentUnwrapToAppBuffer.pooledBuffer
-									: this.currentUnwrapToAppBuffer.unpooledByteBuffer;
-
-							// Determine if require new buffer
-							if (unwrapBuffer.remaining() == 0) {
-								// Require new buffer, so track for releasing
-								if (this.previousRequestBuffers == null) {
-									// First previous for request
-									this.previousRequestBuffers = this.currentAppToWrapBuffer;
-								} else {
-									// Append previous for request
-									StreamBuffer<ByteBuffer> head = this.previousRequestBuffers;
-									while (head.next != null) {
-										head = head.next;
-									}
-									head.next = this.currentAppToWrapBuffer;
-								}
-
-								// Create new buffer
-								this.currentUnwrapToAppBuffer = this.bufferPool.getPooledStreamBuffer();
-								unwrapBuffer = this.currentUnwrapToAppBuffer.pooledBuffer;
-								isNewBuffer = true;
-							}
+						} else if (this.currentUnwrapToAppBuffer.pooledBuffer.remaining() == 0) {
+							// Buffer full, so require new buffer
+							this.retireUnwrapToAppBuffer();
+							this.newUnwrapToAppBuffer();
 						}
+						ByteBuffer unwrapBuffer = this.currentUnwrapToAppBuffer.pooledBuffer;
 
 						// Unwrap the socket data for the application
+						// (appends to the data already in the buffer)
 						SSLEngineResult sslEngineResult = this.engine.unwrap(readBuffer, unwrapBuffer);
+						Status status = sslEngineResult.getStatus();
+
+						// Handle not enough space remaining in buffer for application data
+						if ((status == Status.BUFFER_OVERFLOW) && (BufferJvmFix.position(unwrapBuffer) > 0)) {
+							// Buffer contains data of requests, so attempt with new buffer
+							this.retireUnwrapToAppBuffer();
+							this.newUnwrapToAppBuffer();
+							unwrapBuffer = this.currentUnwrapToAppBuffer.pooledBuffer;
+							sslEngineResult = this.engine.unwrap(readBuffer, unwrapBuffer);
+							status = sslEngineResult.getStatus();
+						}
+						if (status == Status.BUFFER_OVERFLOW) {
+							// Pooled buffer too small (empty so no data to keep)
+							this.currentUnwrapToAppBuffer.release();
+							this.currentUnwrapToAppBuffer = null;
+
+							// Create buffer with enough space
+							int applicationBufferSize = session.getApplicationBufferSize();
+							byte[] applicationData = new byte[applicationBufferSize];
+							this.currentUnwrapToAppBuffer = new ServiceUnpooledStreamBuffer(
+									this.bufferPool.getUnpooledStreamBuffer(ByteBuffer.wrap(applicationData)));
+							this.isUnwrapToAppBufferServiced = false;
+							unwrapBuffer = this.currentUnwrapToAppBuffer.pooledBuffer;
+
+							// Unwrap the data
+							sslEngineResult = this.engine.unwrap(readBuffer, unwrapBuffer);
+							status = sslEngineResult.getStatus();
+						}
 
 						// Determine if consumed all data
 						if (readBuffer.remaining() != 0) {
@@ -616,56 +665,27 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 							this.socketToUnwrapBuffers.addLast(readBuffer);
 						}
 
-						// Handle underflow / overflow
-						Status status = sslEngineResult.getStatus();
+						// Process based on status
 						switch (status) {
 						case BUFFER_UNDERFLOW:
 							// Need further data
 							return null;
 
-						case BUFFER_OVERFLOW:
-							// Not enough space for application data
-							this.currentUnwrapToAppBuffer.release();
-							this.currentUnwrapToAppBuffer = null;
-
-							// Create buffer with enough space
-							int applicationBufferSize = session.getApplicationBufferSize();
-							byte[] applicationData = new byte[applicationBufferSize];
-							this.currentUnwrapToAppBuffer = this.bufferPool
-									.getUnpooledStreamBuffer(ByteBuffer.wrap(applicationData));
-							unwrapBuffer = this.currentUnwrapToAppBuffer.unpooledByteBuffer;
-							isNewBuffer = true;
-
-							// Wrap the data
-							sslEngineResult = this.engine.unwrap(readBuffer, unwrapBuffer);
-							status = sslEngineResult.getStatus();
-							if (status == Status.BUFFER_UNDERFLOW) {
-								return null; // need further data
-							}
-
-						default:
-							// No underflow / overflow, so carry on
-							break;
-						}
-
-						// Process based on status
-						switch (status) {
 						case OK:
 							// Handle any unwrapped data
-							if (BufferJvmFix.position(unwrapBuffer) > 0) {
+							int bytesUnwrapped = sslEngineResult.bytesProduced();
+							if (bytesUnwrapped > 0) {
 
-								// Determine if unpooled (transform to pooled)
-								StreamBuffer<ByteBuffer> serviceStreamBuffer = (this.currentUnwrapToAppBuffer.pooledBuffer != null)
-										? this.currentUnwrapToAppBuffer
-										: new ServiceUnpooledStreamBuffer(this.currentUnwrapToAppBuffer);
+								// Determine if first data of the buffer
+								boolean isNewBuffer = !this.isUnwrapToAppBufferServiced;
+								this.isUnwrapToAppBufferServiced = true;
 
-								// Service the request
-								this.delegateSocketServicer.service(serviceStreamBuffer,
-										serviceStreamBuffer.pooledBuffer.position(), isNewBuffer);
-
-								// Release the buffer as serviced
-								this.currentUnwrapToAppBuffer.release();
-								this.currentUnwrapToAppBuffer = null;
+								// Service the request.
+								// Buffer is not released, as the servicer (and its requests) continue to
+								// reference the data. Further data is appended to the buffer until full.
+								// Once full, it is released when the requests using it have responded.
+								this.delegateSocketServicer.service(this.currentUnwrapToAppBuffer, bytesUnwrapped,
+										isNewBuffer);
 							}
 							break;
 
