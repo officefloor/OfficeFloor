@@ -276,6 +276,12 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 - **Proposed direction (to confirm):** `{id}` stops at `/` (and `?`, `#`); keep parameters mixed within a segment (`{filename}.png`, `mix-{param}-in`); add an explicit rest-of-path form, for example `{*path}`, allowed only at the end.
 - **Behaviour change.** Tested behaviours that would change: `{path}` matching the whole path, `/prefix{}` matching `/extra`, `{filename}.png` capturing a leading `/` (`AbstractWebRouterTest`).
 - **First step:** find where WoOF itself, the tutorials, OfficeCloud and generated applications rely on those (only the router's own tests have been looked at), then report to Daniel before changing anything.
+- **Usage check done 2026-12-22 (reported to Daniel, awaiting decision):**
+  - Trial (parameter stops at `/`, trailing `/` still allowed; reverted) run over `-pl web/officeweb -amd`: 53 modules, 1622 tests; only 5 router tests fail (in both `ContextWebRouterTest` and `NoContextWebRouterTest`): `testMatchWholePath`, `testMatchOptions` (`{path}`), `testMatchingIgnoringRemaining` (`/prefix{}`), `testMatchExtension` (`{filename}.png` capturing the leading `/`), `testMatchWithManyCandidateParameterValues` (from 2.1, last parameter takes the rest). Nothing in WoOF, templates, security, REST, OpenAPI or the tutorials relies on crossing `/`. Kotlin not compiled (sandbox).
+  - No main code in OfficeFloor, OfficeCloud, OfficeBuild, OfficeAssistant or OfficeBootstrap registers `{path}`, `/prefix{}` or `{name}.ext`; only tests do.
+  - Generated applications define routes as files (`officefloor/rest/api/orders/{id}.GET.yml`, `.../{order}/receipt.GET.yml`): a parameter is a file or directory name, so one segment.
+  - OfficeBuild `RequestRecorder.name` already matches by segment count, so it disagrees with the router today (`/api/orders/1/extra` is served by `{id}` but recorded as not of the API).
+  - OfficeCloud registers only `/login/{provider}`; OfficeAssistant's route files have no parameters.
 
 ---
 
@@ -513,3 +519,4 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-22 — 2.5 approved and committed d183c19aed; 2.5 done. 2.6 started. Not verified: log output on Lambda. Possible new finding (not opened): `HttpException(status, message)` sends an empty body.
 - 2026-12-22 — 2.6 fix in working tree; awaiting QA.
 - 2026-12-22 — 2.6 approved and committed 72232dd16b; 2.6 done. 2.7 usage check started.
+- 2026-12-22 — 2.7 usage check done and reported; trial reverted; awaiting decision on the form for rest-of-path.
