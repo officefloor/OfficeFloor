@@ -300,62 +300,163 @@ public abstract class AbstractWebRouterTest extends OfficeFrameTestCase {
 	}
 
 	/**
-	 * Ensure the first candidate values are used for the parameters, when the path
-	 * has many candidate values for each parameter.
+	 * Ensure the rest of a long path is matched, after parameters that each match
+	 * the one segment.
 	 */
 	public void testMatchWithManyCandidateParameterValues() {
 
-		// Create path with many candidate values for each parameter
+		// Create path with many segments
 		StringBuilder remaining = new StringBuilder("a");
 		for (int i = 0; i < 199; i++) {
 			remaining.append("/repos/a/issues/a");
 		}
+		remaining.append("/comments");
 
-		// Should match on first candidate values (last parameter then takes remaining)
-		this.route("/orgs/o/repos/a/issues/" + remaining + "/comments",
-				T("/orgs/{org}/repos/{repo}/issues/{n}/comments", "org", "o", "repo", "a", "n", remaining.toString()));
+		// Parameters match the one segment (rest of path then takes remaining)
+		this.route("/orgs/o/repos/a/issues/" + remaining,
+				T("/orgs/{org}/repos/{repo}/issues/{rest+}", "org", "o", "repo", "a", "rest", remaining.toString()));
+	}
+
+	/**
+	 * Ensure the parameter only matches within the one segment of the path.
+	 */
+	public void testParameterNotMatchAcrossSegments() {
+		this.route("/user/1/orders/x", R("/user/{id}"));
+	}
+
+	/**
+	 * Ensure the parameter does not match across segments to reach following static
+	 * content.
+	 */
+	public void testParameterNotMatchAcrossSegmentsToStatic() {
+		this.route("/a/b/c.png", R("/{filename}.png"));
+		this.route("/path/a/b-static", R("/path/{param}-static"));
+		this.route("/user/1/2/orders", R("/user/{id}/orders"));
+	}
+
+	/**
+	 * Ensure the parameter matches the segment ignoring an ending slash.
+	 */
+	public void testParameterMatchSegmentWithEndingSlash() {
+		this.route("/user/1/", T("/user/{id}", "id", "1"));
+	}
+
+	/**
+	 * Ensure an encoded slash is part of the value (it does not separate segments).
+	 */
+	public void testParameterWithEncodedSlash() {
+		this.route("/user/a%2Fb", T("/user/{id}", "id", "a/b"));
+	}
+
+	/**
+	 * Ensure can match the rest of the path.
+	 */
+	public void testRestOfPath() {
+		this.route("/files/a/b/c.txt", T("/files/{path+}", "path", "a/b/c.txt"));
+	}
+
+	/**
+	 * Ensure rest of path may be the one segment.
+	 */
+	public void testRestOfPathOfOneSegment() {
+		this.route("/files/a", T("/files/{path+}", "path", "a"));
+	}
+
+	/**
+	 * Ensure rest of path does not include the query string.
+	 */
+	public void testRestOfPathWithQueryString() {
+		this.route("/files/a/b?query=string", T("/files/{path+}", "path", "a/b"));
+	}
+
+	/**
+	 * Ensure rest of path ignores the ending slash.
+	 */
+	public void testRestOfPathWithEndingSlash() {
+		this.route("/files/a/b/", T("/files/{path+}", "path", "a/b"));
+	}
+
+	/**
+	 * Ensure rest of path can follow a parameter.
+	 */
+	public void testRestOfPathAfterParameter() {
+		this.route("/user/1/files/a/b", T("/user/{id}/files/{path+}", "id", "1", "path", "a/b"));
+	}
+
+	/**
+	 * Ensure the parameter of the one segment is matched before the rest of path.
+	 */
+	public void testParameterMatchedBeforeRestOfPath() {
+		this.route("/files/one", R("/files/{path+}"), T("/files/{name}", "name", "one"));
+	}
+
+	/**
+	 * Ensure the rest of path is matched when further segments than the parameter.
+	 */
+	public void testRestOfPathMatchedWhenFurtherSegments() {
+		this.route("/files/one/two", R("/files/{name}"), T("/files/{path+}", "path", "one/two"));
+	}
+
+	/**
+	 * Ensure static route is matched before the rest of path.
+	 */
+	public void testStaticMatchedBeforeRestOfPath() {
+		this.route("/files/one/two", R("/files/{path+}"), T("/files/one/two"));
+	}
+
+	/**
+	 * Ensure the rest of path must be the end of the route.
+	 */
+	public void testRestOfPathMustEndRoute() {
+		try {
+			new WebRouterBuilder(this.getContextPath()).addRoute(HttpMethod.GET, "/files/{path+}/more", null);
+			fail("Should not be successful");
+		} catch (IllegalArgumentException ex) {
+			assertEquals("Incorrect cause", "Rest of path parameter {path+} must be at the end of the path",
+					ex.getMessage());
+		}
 	}
 
 	/**
 	 * Ensure can ignore prefix of path only (ignoring rest of path in match).
 	 */
 	public void testMatchingIgnoringRemaining() {
-		this.route("/prefix/extra", T("/prefix{}", "", "/extra"));
+		this.route("/prefix/extra", T("/prefix{+}", "", "/extra"));
 	}
 
 	/**
 	 * Ensure can match whole path.
 	 */
 	public void testMatchWholePath() {
-		this.route("/path", T("{path}", "path", "/path"));
+		this.route("/path", T("{path+}", "path", "/path"));
 	}
 
 	/**
 	 * Ensure can match whole path.
 	 */
 	public void testMatchWholePathButNotMatchMethod() {
-		this.route(HttpMethod.POST, "/path", R(HttpMethod.GET, "{path}"));
+		this.route(HttpMethod.POST, "/path", R(HttpMethod.GET, "{path+}"));
 	}
 
 	/**
 	 * Ensure match the root path.
 	 */
 	public void testMatchRoot() {
-		this.route("/", R("/path"), T("{path}", "path", "/"));
+		this.route("/", R("/path"), T("{path+}", "path", "/"));
 	}
 
 	/**
 	 * Ensure can match no path.
 	 */
 	public void testMatchNoPath() {
-		this.route("", T("{path}", "path", ""));
+		this.route("", T("{path+}", "path", ""));
 	}
 
 	/**
 	 * Ensure can match by extension.
 	 */
 	public void testMatchExtension() {
-		this.route("/image.png", T("{filename}.png", "filename", "/image"));
+		this.route("/image.png", T("/{filename}.png", "filename", "image"));
 	}
 
 	/**
@@ -363,7 +464,7 @@ public abstract class AbstractWebRouterTest extends OfficeFrameTestCase {
 	 */
 	public void testMatchOptions() {
 		this.route(HttpMethod.OPTIONS, "/path", R(HttpMethod.GET, "/path"), R(HttpMethod.POST, "/{path}"),
-				T(HttpMethod.OPTIONS, "{path}", "path", "/path"));
+				T(HttpMethod.OPTIONS, "{path+}", "path", "/path"));
 	}
 
 	/**
@@ -398,6 +499,13 @@ public abstract class AbstractWebRouterTest extends OfficeFrameTestCase {
 	 */
 	public void testPathDynamic() throws Exception {
 		this.pathFactory("/{param}", new Values(), "/value");
+	}
+
+	/**
+	 * Ensure can create path for rest of path.
+	 */
+	public void testPathRestOfPath() throws Exception {
+		this.pathFactory("/files/{param+}", new Values(), "/files/value");
 	}
 
 	/**

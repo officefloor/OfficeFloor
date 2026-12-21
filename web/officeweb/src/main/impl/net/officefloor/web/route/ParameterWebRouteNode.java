@@ -184,21 +184,22 @@ public class ParameterWebRouteNode implements WebRouteNode {
 				}
 			}
 
+			// Parameter is within the one segment of the path.
+			// (As here, the route does not continue with this segment's end. Leaf
+			// then only matches if the rest is ending '/' characters.)
+			if (character == '/') {
+				break;
+			}
+
 			// Increment for next character
 			index++;
 		}
 
-		// As here, reached end of path
+		// As here, reached end of segment (or path)
 		if (this.leafNode != null) {
 
-			// Ignore trailing '/' characters (also handle / for {path} match)
-			int parameterEnd = index - 1; // last index
-			while ((parameterEnd > parameterStart) && (path.charAt(parameterEnd) == '/')) {
-				parameterEnd--;
-			}
-
-			// Parameter value (+1 as exclusive)
-			pathValue.end = parameterEnd + 1;
+			// Parameter value is the segment
+			pathValue.end = index;
 
 			// Handle by leaf
 			WebServicer servicer = this.leafNode.handle(method, path, index, pathValue, connection, context,

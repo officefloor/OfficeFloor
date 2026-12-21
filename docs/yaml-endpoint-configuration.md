@@ -27,6 +27,10 @@ Rules:
 
 * Directory structure below `officefloor/rest/` becomes the URL path — deeper URLs are produced by nesting files in sub-directories.
 * Curly-brace segments such as `{name}` become URL path parameters.
+  A path parameter matches within the one segment of the path (it does not match `/`),
+  so `/greeting/{name}` does not serve `/greeting/a/b`.
+* A parameter ending with `+`, such as `{path+}`, matches the rest of the path (including `/`).
+  It may only be at the end of the path.
 * The special filename `index.{METHOD}.yml` maps to the root path `/`.
 
 On start-up OfficeFloor scans the classpath for these YAML files and registers each one as a

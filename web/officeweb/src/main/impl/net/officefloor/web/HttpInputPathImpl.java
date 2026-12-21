@@ -116,8 +116,13 @@ public class HttpInputPathImpl implements HttpInputPath {
 				}
 
 				// Loop until reach terminator (or end of path)
+				// (parameter is within the one segment, unless rest of path)
 				FOUND_TERMINATOR: while (pathIndex < path.length()) {
-					if (path.charAt(pathIndex) == terminator) {
+					char character = path.charAt(pathIndex);
+					if (character == terminator) {
+						break FOUND_TERMINATOR;
+					}
+					if ((character == '/') && (!segment.isRestOfPath)) {
 						break FOUND_TERMINATOR;
 					}
 					pathIndex++;

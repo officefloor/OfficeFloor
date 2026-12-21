@@ -171,7 +171,7 @@ public abstract class AbstractWebArchitectVerification {
      */
     @Test
     public void paramGetRoot() throws Exception {
-        MockHttpResponse response = this.service("GET", "{path}", MockParamSection.class, this.mockRequest("/"));
+        MockHttpResponse response = this.service("GET", "{path+}", MockParamSection.class, this.mockRequest("/"));
         response.assertResponse(200, "/");
     }
 
@@ -187,7 +187,7 @@ public abstract class AbstractWebArchitectVerification {
      */
     @Test
     public void secureParamGetRoot() throws Exception {
-        this.secureService("GET", "{path}", MockParamSection.class, "/", "/");
+        this.secureService("GET", "{path+}", MockParamSection.class, "/", "/");
     }
 
     /**
@@ -195,7 +195,7 @@ public abstract class AbstractWebArchitectVerification {
      */
     @Test
     public void paramNotMatchMethod() throws Exception {
-        MockHttpResponse response = this.service("GET", "{path}", MockParamSection.class,
+        MockHttpResponse response = this.service("GET", "{path+}", MockParamSection.class,
                 this.mockRequest("/").method(HttpMethod.POST).header("accept", "text/html"));
         response.assertResponse(404, "No resource found for " + this.contextUrl("", "/"));
     }
