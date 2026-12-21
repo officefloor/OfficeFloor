@@ -1289,4 +1289,60 @@ public abstract class AbstractSocketManagerTestCase extends AbstractSocketManage
 				failure.get().getMessage(), "Incorrect cause");
 	}
 
+	/**
+	 * <p>
+	 * Ensure the response of a request is sent, while the next pipelined request
+	 * is still being serviced.
+	 * <p>
+	 * The response must not wait on the next request's response to be sent.
+	 */
+	@Test
+	public void sendResponseWhileNextPipelinedRequestBeingServiced() throws IOException {
+		this.tester = new SocketManagerTester(1);
+
+		// Bind to server socket
+		Queue<ResponseWriter> responseWriters = new ConcurrentLinkedQueue<>();
+		this.tester.bindServerSocket(null, null, (requestHandler) -> (buffer, bytesRead, isNewBuffer) -> {
+			if (bytesRead == 1) {
+				requestHandler.handleRequest((byte) 1);
+				requestHandler.handleRequest((byte) 2);
+			}
+		}, (socketServicer) -> (request, responseWriter) -> {
+			// Requests continue to be serviced (response written later)
+			responseWriters.add(responseWriter);
+			return null;
+		});
+
+		this.tester.start();
+
+		// Undertake connect and send data
+		try (Socket client = this.tester.getClient()) {
+
+			// Send some data (to trigger requests)
+			OutputStream outputStream = client.getOutputStream();
+			outputStream.write(1);
+			outputStream.flush();
+
+			// Wait until the requests are being serviced
+			this.threaded.waitForTrue(() -> responseWriters.size() == 2);
+
+			// Write the response for the first request (second still being serviced)
+			ResponseWriter firstResponseWriter = responseWriters.poll();
+			firstResponseWriter.write(null, this.tester.createStreamBuffer(firstResponseWriter, 1));
+
+			// Should receive the first response
+			InputStream inputStream = client.getInputStream();
+			try {
+				assertEquals(1, inputStream.read(), "Incorrect first response");
+			} catch (java.net.SocketTimeoutException ex) {
+				fail("Should receive first response, while second request still being serviced");
+			}
+
+			// Write the response for the second request
+			ResponseWriter secondResponseWriter = responseWriters.poll();
+			secondResponseWriter.write(null, this.tester.createStreamBuffer(secondResponseWriter, 2));
+			assertEquals(2, inputStream.read(), "Incorrect second response");
+		}
+	}
+
 }

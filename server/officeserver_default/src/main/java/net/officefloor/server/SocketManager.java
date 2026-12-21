@@ -1534,7 +1534,9 @@ public class SocketManager {
 
 					// Ensure a response for request
 					if ((this.head.responseHeaderWriter == null) && (this.head.headResponseBuffer == null)) {
-						return; // no response yet
+						// No response yet.
+						// Must still flush the responses compacted for the earlier requests.
+						break;
 					}
 
 					// Ensure have space to write content
