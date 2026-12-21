@@ -327,7 +327,8 @@ public class ProcessAwareHttpResponseCookies implements HttpResponseCookies {
 			Iterator<WritableHttpCookie> iterator = this.getHttpCookieIterator();
 			while (iterator.hasNext()) {
 				WritableHttpCookie cookie = iterator.next();
-				if (name.equalsIgnoreCase(cookie.getName())) {
+				// (names are case sensitive)
+				if (name.equals(cookie.getName())) {
 					return cookie;
 				}
 			}

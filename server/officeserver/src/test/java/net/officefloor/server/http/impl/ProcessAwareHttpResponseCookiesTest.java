@@ -117,6 +117,20 @@ public class ProcessAwareHttpResponseCookiesTest {
 	}
 
 	/**
+	 * Ensure Cookie names are case sensitive, in both setting and getting the
+	 * Cookie.
+	 */
+	@Test
+	public void cookieNameCaseSensitive() {
+		ProcessAwareHttpResponseCookies cookies = new ProcessAwareHttpResponseCookies(new MockManagedObjectContext());
+		cookies.setCookie("NAME", "upper");
+		cookies.setCookie("name", "lower");
+		assertEquals("upper", cookies.getCookie("NAME").getValue(), "Incorrect upper case cookie");
+		assertEquals("lower", cookies.getCookie("name").getValue(), "Incorrect lower case cookie");
+		assertEquals(null, cookies.getCookie("Name"), "Should not match on different case");
+	}
+
+	/**
 	 * Ensure can add {@link HttpRequestCookie} instances and iterate over them.
 	 */
 	@Test

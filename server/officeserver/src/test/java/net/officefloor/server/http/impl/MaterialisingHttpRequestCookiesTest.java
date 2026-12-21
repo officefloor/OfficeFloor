@@ -54,7 +54,7 @@ public class MaterialisingHttpRequestCookiesTest extends OfficeFrameTestCase {
 	 * Ensure can parse out multiple Cookies.
 	 */
 	public void testMultipleCookies() {
-		assertCookies("one=1;two=2;three=3", "three", "3", "two", "2", "one", "1");
+		assertCookies("one=1;two=2;three=3", "one", "1", "two", "2", "three", "3");
 	}
 
 	/**
@@ -126,7 +126,43 @@ public class MaterialisingHttpRequestCookiesTest extends OfficeFrameTestCase {
 	 * obtained.
 	 */
 	public void testMalformedCookieAmongstCookies() {
-		assertCookies("one=1; bad=\"; =x; two=2", "two", "2", "bad", "\"", "one", "1");
+		assertCookies("one=1; bad=\"; =x; two=2", "one", "1", "bad", "\"", "two", "2");
+	}
+
+	/**
+	 * Ensure the first Cookie is obtained, when Cookies have the same name.
+	 * Browsers send the Cookie of the most specific path first.
+	 */
+	public void testFirstCookieOfSameName() {
+		HttpRequestCookies cookies = cookies("name=first; other=value; name=second");
+		assertEquals("Incorrect number of cookies", 3, cookies.length());
+		assertEquals("Should obtain first cookie", "first", cookies.getCookie("name").getValue());
+		assertEquals("Incorrect first cookie", "first", cookies.cookieAt(0).getValue());
+		assertEquals("Incorrect last cookie", "second", cookies.cookieAt(2).getValue());
+	}
+
+	/**
+	 * Ensure Cookie names are case sensitive.
+	 */
+	public void testCookieNameCaseSensitive() {
+		HttpRequestCookies cookies = cookies("NAME=upper; name=lower");
+		assertEquals("Incorrect upper case cookie", "upper", cookies.getCookie("NAME").getValue());
+		assertEquals("Incorrect lower case cookie", "lower", cookies.getCookie("name").getValue());
+		assertNull("Should not match on different case", cookies.getCookie("Name"));
+	}
+
+	/**
+	 * Ensure Cookie with empty value is provided.
+	 */
+	public void testEmptyValue() {
+		assertCookies("empty=; name=value; last=", "empty", "", "name", "value", "last", "");
+	}
+
+	/**
+	 * Ensure Cookie with only spaces for value is provided with empty value.
+	 */
+	public void testSpacesOnlyValue() {
+		assertCookies("empty=   ; name=value", "empty", "", "name", "value");
 	}
 
 	/**
