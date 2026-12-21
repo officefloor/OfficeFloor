@@ -28,6 +28,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.Socket;
+import java.nio.ByteBuffer;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -655,6 +656,45 @@ public class HttpServerSocketManagedObjectSourceTest {
 		ByteArrayOutputStream responses = new ByteArrayOutputStream();
 		readUntilClosed(socket, responses);
 		return UsAsciiUtil.convertToString(responses.toByteArray());
+	}
+
+	/**
+	 * <p>
+	 * Ensure cached content in a {@link ByteBuffer} can be written for many
+	 * responses.
+	 * <p>
+	 * Sending the content must not change the {@link ByteBuffer} provided.
+	 * Otherwise, only the first response has the content.
+	 */
+	@Test
+	public void writeCachedByteBufferForManyResponses() throws Exception {
+
+		// Start non-secure server
+		this.startServer((httpMos, deployer) -> {
+			httpMos.addProperty(HttpServerLocation.PROPERTY_HTTP_PORT, String.valueOf(7878));
+		}, null, MockCachedByteBufferSection.class);
+
+		// Each response should have the cached content
+		java.net.http.HttpClient client = java.net.http.HttpClient.newHttpClient();
+		for (int i = 0; i < 3; i++) {
+			java.net.http.HttpResponse<String> response = client.send(
+					java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://localhost:7878/")).build(),
+					java.net.http.HttpResponse.BodyHandlers.ofString());
+			assertEquals(200, response.statusCode(), "Should be successful (response " + i + ")");
+			assertEquals("cached content", response.body(), "Incorrect content (response " + i + ")");
+		}
+		assertEquals(0, MockCachedByteBufferSection.CACHED_CONTENT.position(),
+				"Should not change the cached content buffer");
+	}
+
+	public static class MockCachedByteBufferSection {
+
+		private static final ByteBuffer CACHED_CONTENT = ByteBuffer
+				.wrap("cached content".getBytes(ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET));
+
+		public void service(ServerHttpConnection connection) throws IOException {
+			connection.getResponse().getEntity().write(CACHED_CONTENT);
+		}
 	}
 
 	/**

@@ -184,7 +184,9 @@ public class BufferPoolServerOutputStream<B> extends ServerOutputStream {
 		int bytesToInclude = buffer.remaining();
 
 		// Add the unpooled buffer
-		StreamBuffer<B> streamBuffer = this.bufferPool.getUnpooledStreamBuffer(buffer);
+		// (duplicate, as sending moves the position and the buffer provided is
+		// typically cached content that is written for many responses)
+		StreamBuffer<B> streamBuffer = this.bufferPool.getUnpooledStreamBuffer(buffer.duplicate());
 		if (this.head == null) {
 			// First buffer
 			this.head = streamBuffer;
