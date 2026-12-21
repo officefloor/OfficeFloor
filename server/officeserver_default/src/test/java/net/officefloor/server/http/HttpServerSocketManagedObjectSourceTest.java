@@ -21,9 +21,12 @@
 package net.officefloor.server.http;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.Socket;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -295,6 +298,177 @@ public class HttpServerSocketManagedObjectSourceTest {
 			assertEquals(HttpStatus.NO_CONTENT.getStatusCode(), response.getStatusLine().getStatusCode(),
 					"Should be succesful");
 		}
+	}
+
+	/**
+	 * <p>
+	 * Ensure the connection is closed after failing to parse a request.
+	 * <p>
+	 * On failing to parse a request, it is not known where the next request
+	 * starts. Therefore, the bytes following must not be parsed as further
+	 * requests. Otherwise, there are more responses than requests, which a proxy
+	 * would provide to the requests of other clients.
+	 */
+	@Test
+	public void closeConnectionAfterParseFailure() throws Exception {
+
+		// Start non-secure server
+		this.startServer((httpMos, deployer) -> {
+			httpMos.addProperty(HttpServerLocation.PROPERTY_HTTP_PORT, String.valueOf(7878));
+		}, null, MockGetSection.class);
+
+		// Send request that fails to parse, followed by a smuggled request
+		try (Socket socket = new Socket("localhost", 7878)) {
+			String responses = this.sendRequestsAndReadUntilClosed(socket,
+					"POST / HTTP/1.1\nTransfer-Encoding: chunked\n\n4\nTEST\n0\n\nGET /smuggled HTTP/1.1\n\n");
+			assertResponses(responses, "HTTP/1.1 501 Transfer-Encoding is not supported");
+		}
+	}
+
+	/**
+	 * Ensure the connection is closed after failing to parse a request over a
+	 * secure connection.
+	 */
+	@Test
+	public void closeSecureConnectionAfterParseFailure() throws Exception {
+
+		// Start secure server
+		this.startServer((httpMos, deployer) -> {
+			httpMos.addProperty(HttpServerLocation.PROPERTY_HTTPS_PORT, String.valueOf(7979));
+			httpMos.addProperty(HttpServerSocketManagedObjectSource.PROPERTY_SECURE, String.valueOf(true));
+			deployer.link(httpMos.getOfficeFloorManagedObjectTeam(HttpServerSocketManagedObjectSource.SSL_TEAM_NAME),
+					deployer.addTeam("TEAM", ExecutorCachedTeamSource.class.getName()));
+		}, null, MockGetSection.class);
+
+		// Send request that fails to parse, followed by a smuggled request
+		try (Socket socket = OfficeFloorDefaultSslContextSource.createClientSslContext(null).getSocketFactory()
+				.createSocket("localhost", 7979)) {
+			String responses = this.sendRequestsAndReadUntilClosed(socket,
+					"POST / HTTP/1.1\nTransfer-Encoding: chunked\n\n4\nTEST\n0\n\nGET /smuggled HTTP/1.1\n\n");
+			assertResponses(responses, "HTTP/1.1 501 Transfer-Encoding is not supported");
+		}
+	}
+
+	/**
+	 * Ensure requests before the request failing to parse are still responded to,
+	 * before the connection is closed.
+	 */
+	@Test
+	public void respondToRequestsBeforeParseFailure() throws Exception {
+
+		// Start non-secure server
+		this.startServer((httpMos, deployer) -> {
+			httpMos.addProperty(HttpServerLocation.PROPERTY_HTTP_PORT, String.valueOf(7878));
+		}, null, MockGetSection.class);
+
+		// Send valid request, request that fails to parse, followed by further request
+		try (Socket socket = new Socket("localhost", 7878)) {
+			String responses = this.sendRequestsAndReadUntilClosed(socket,
+					"GET / HTTP/1.1\n\nGET / HTTP/1.1\nContent-Length: 1\nContent-Length: 2\n\nGET /after HTTP/1.1\n\n");
+			assertResponses(responses, "HTTP/1.1 204 No Content", "HTTP/1.1 400 Conflicting Content-Length headers");
+		}
+	}
+
+	/**
+	 * <p>
+	 * Ensure data arriving after failing to parse a request is discarded.
+	 * <p>
+	 * This is the data arriving in a later read from the {@link Socket}. It must
+	 * not be parsed as further requests, as it is not known where the next request
+	 * starts.
+	 */
+	@Test
+	public void discardDataAfterParseFailure() throws Exception {
+
+		// Start non-secure server
+		this.startServer((httpMos, deployer) -> {
+			httpMos.addProperty(HttpServerLocation.PROPERTY_HTTP_PORT, String.valueOf(7878));
+		}, null, MockGetSection.class);
+
+		try (Socket socket = new Socket("localhost", 7878)) {
+			socket.setSoTimeout(3000);
+
+			// Send request that fails to parse
+			socket.getOutputStream().write(UsAsciiUtil.convertToHttp("POST / HTTP/1.1\nTransfer-Encoding: chunked\n\n"));
+			socket.getOutputStream().flush();
+
+			// Wait for the failure response
+			final String FAILURE_STATUS_LINE = "HTTP/1.1 501 Transfer-Encoding is not supported";
+			ByteArrayOutputStream responses = new ByteArrayOutputStream();
+			responses.write(socket.getInputStream().readNBytes(FAILURE_STATUS_LINE.length()));
+			assertEquals(FAILURE_STATUS_LINE, UsAsciiUtil.convertToString(responses.toByteArray()),
+					"Should have failure response");
+
+			// Send the entity followed by a smuggled request (arrives in a later read)
+			socket.getOutputStream().write(UsAsciiUtil.convertToHttp("4\nTEST\n0\n\nGET /smuggled HTTP/1.1\n\n"));
+			socket.getOutputStream().flush();
+
+			// Should be no further responses
+			readUntilClosed(socket, responses);
+			assertResponses(UsAsciiUtil.convertToString(responses.toByteArray()), FAILURE_STATUS_LINE);
+		}
+	}
+
+	/**
+	 * Sends the requests and reads the responses until the server closes the
+	 * connection.
+	 * 
+	 * @param socket   {@link Socket}.
+	 * @param requests Requests to send.
+	 * @return Responses received.
+	 */
+	private String sendRequestsAndReadUntilClosed(Socket socket, String requests) throws IOException {
+
+		// Send the requests
+		socket.setSoTimeout(3000);
+		socket.getOutputStream().write(UsAsciiUtil.convertToHttp(requests));
+		socket.getOutputStream().flush();
+
+		// Read until the server closes the connection
+		ByteArrayOutputStream responses = new ByteArrayOutputStream();
+		readUntilClosed(socket, responses);
+		return UsAsciiUtil.convertToString(responses.toByteArray());
+	}
+
+	/**
+	 * Reads the responses until the server closes the connection. Fails if the
+	 * server does not close the connection.
+	 * 
+	 * @param socket    {@link Socket}.
+	 * @param responses Loaded with the responses.
+	 */
+	private static void readUntilClosed(Socket socket, ByteArrayOutputStream responses) {
+		try {
+			InputStream input = socket.getInputStream();
+			for (int value = input.read(); value != -1; value = input.read()) {
+				responses.write(value);
+			}
+		} catch (IOException ex) {
+			// Times out if the server does not close the connection
+			fail("Server should close the connection. Received:\n" + UsAsciiUtil.convertToString(responses.toByteArray()),
+					ex);
+		}
+	}
+
+	/**
+	 * Asserts the responses.
+	 * 
+	 * @param responses           Actual responses.
+	 * @param expectedStatusLines Expected status lines of the responses, in order.
+	 */
+	private static void assertResponses(String responses, String... expectedStatusLines) {
+
+		// Ensure the expected responses in order
+		int index = 0;
+		for (String expectedStatusLine : expectedStatusLines) {
+			int statusLineIndex = responses.indexOf(expectedStatusLine, index);
+			assertTrue(statusLineIndex >= 0, "Should have response " + expectedStatusLine + "\n\n" + responses);
+			index = statusLineIndex + expectedStatusLine.length();
+		}
+
+		// Ensure no further responses
+		int responseCount = responses.split("HTTP/1\\.1 ", -1).length - 1;
+		assertEquals(expectedStatusLines.length, responseCount, "Incorrect number of responses\n\n" + responses);
 	}
 
 	/**

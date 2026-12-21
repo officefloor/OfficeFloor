@@ -813,6 +813,9 @@ public class SocketManager {
 									// Content written, no longer write interest
 									acceptedSocket.writeOps = 0;
 									selectedKey.interestOps(acceptedSocket.readOps() | acceptedSocket.writeOps);
+
+									// May now have sent all responses
+									acceptedSocket.unsafeShutdownOutputOnceResponded();
 								}
 							}
 
@@ -1210,6 +1213,19 @@ public class SocketManager {
 		 */
 		private boolean isTerminated = false;
 
+		/**
+		 * Indicates if closing the connection once the responses have been sent for the
+		 * requests already handled. No further requests are handled, with further data
+		 * from the client being discarded.
+		 */
+		private boolean isCloseAfterResponses = false;
+
+		/**
+		 * Indicates if the output of the {@link SocketChannel} is shut down. This is
+		 * after sending all the responses when closing after responses.
+		 */
+		private boolean isOutputShutdown = false;
+
 
 		/**
 		 * Instantiate.
@@ -1243,6 +1259,15 @@ public class SocketManager {
 		 * @return Read ops.
 		 */
 		private int readOps() {
+
+			// Always read if closing after responses.
+			// (Data is discarded, so no further requests. Reading detects the client
+			// closing the connection.)
+			if (this.isCloseAfterResponses) {
+				return SelectionKey.OP_READ;
+			}
+
+			// Read only if not too many active requests
 			return (this.activeSocketRequests < this.socketListener.maxActiveSocketRequests) ? SelectionKey.OP_READ : 0;
 		}
 
@@ -1461,6 +1486,8 @@ public class SocketManager {
 
 			// Do nothing if no compact responses to flush
 			if (this.compactedResponseHead == null) {
+				// May already have sent all responses
+				this.unsafeShutdownOutputOnceResponded();
 				return;
 			}
 
@@ -1481,6 +1508,41 @@ public class SocketManager {
 
 			// Send the data
 			this.unsafeSendWrites();
+
+			// May now have sent all responses
+			this.unsafeShutdownOutputOnceResponded();
+		}
+
+		/**
+		 * <p>
+		 * Shuts down the output of the {@link SocketChannel}, if closing the connection
+		 * after responses and all the responses have been sent.
+		 * <p>
+		 * This notifies the client there are no further responses. The connection is
+		 * then terminated on the client closing its side.
+		 */
+		private final void unsafeShutdownOutputOnceResponded() {
+
+			// Only invoked by Socket Listener thread
+
+			// Determine if closing after responses
+			if ((!this.isCloseAfterResponses) || this.isOutputShutdown || this.isTerminated) {
+				return;
+			}
+
+			// Determine if still responses to send
+			if ((this.head != null) || (this.compactedResponseHead != null) || (this.writeResponseHead != null)) {
+				return;
+			}
+
+			// All responses sent, so no further output
+			this.isOutputShutdown = true;
+			try {
+				this.socketChannel.shutdownOutput();
+			} catch (IOException ex) {
+				// Connection failed, so terminate
+				this.unsafeCloseConnection(ex);
+			}
 		}
 
 		/**
@@ -1610,6 +1672,13 @@ public class SocketManager {
 		public final void handleRead(long bytesRead, boolean isNewBuffer) throws IOException {
 
 			// Only invoked by Socket Listener thread
+
+			// Discard the data if closing after responses
+			if (this.isCloseAfterResponses) {
+				// Read buffer contains no request data, so re-use for next read
+				BufferJvmFix.clear(this.readBuffer.pooledBuffer);
+				return;
+			}
 
 			// Going to flush at end of read
 			this.isGoingToFlush = true;
@@ -1799,6 +1868,12 @@ public class SocketManager {
 			// Ensure only handle requests on socket listener thread
 			this.socketListener.ensureSocketListenerThread();
 
+			// Ensure no further requests if closing after responses
+			if (this.isCloseAfterResponses) {
+				throw new IllegalStateException(
+						"No further requests may be handled, as closing connection after responses");
+			}
+
 			// Create the socket request
 			SocketRequest<R> socketRequest = new SocketRequest<>(this, this.releaseRequestBuffers);
 			this.releaseRequestBuffers = null;
@@ -1847,6 +1922,53 @@ public class SocketManager {
 				this.unsafeSendWrites();
 			} catch (IOException ex) {
 				this.unsafeCloseConnection(ex);
+			}
+		}
+
+		@Override
+		public final void closeConnectionAfterResponses() {
+
+			// Ensure only invoked on socket listener thread
+			this.socketListener.ensureSocketListenerThread();
+
+			// Do nothing if already closing (or closed)
+			if (this.isCloseAfterResponses || this.isTerminated) {
+				return;
+			}
+			this.isCloseAfterResponses = true;
+
+			// Further data is discarded. However, the read buffers may contain data of
+			// the requests still being serviced. Therefore, keep them until the
+			// connection is terminated. Further data is read into a new buffer.
+			StreamBuffer<ByteBuffer> currentReadBuffer = this.readBuffer;
+			if (this.previousRequestBuffer != null) {
+				if (currentReadBuffer == this.previousRequestBuffer) {
+					currentReadBuffer = null; // kept as previous
+				}
+				this.previousRequestBuffer.next = this.releaseRequestBuffers;
+				this.releaseRequestBuffers = this.previousRequestBuffer;
+				this.previousRequestBuffer = null;
+			}
+			if (currentReadBuffer != null) {
+				currentReadBuffer.next = this.releaseRequestBuffers;
+				this.releaseRequestBuffers = currentReadBuffer;
+			}
+			this.readBuffer = null;
+
+			try {
+				// Ensure reading (to discard the data and detect the client closing)
+				this.selectionKey.interestOps(this.writeOps | SelectionKey.OP_READ);
+
+			} catch (CancelledKeyException ex) {
+				// Connection cancelled, so ensure cleaned up
+				terminteSelectionKey(false, this.selectionKey, this.socketListener, ex);
+				return;
+			}
+
+			// Responses may already be sent
+			// (if servicing a read, this is checked on flushing the writes of the read)
+			if (!this.isGoingToFlush) {
+				this.unsafeShutdownOutputOnceResponded();
 			}
 		}
 

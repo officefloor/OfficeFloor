@@ -180,6 +180,12 @@ public abstract class AbstractHttpServicerFactory
 		public void service(StreamBuffer<ByteBuffer> readBuffer, long bytesRead, boolean isNewBuffer)
 				throws IOException {
 
+			// Ignore further data after failing to parse a request.
+			// (Not known where the next request starts, so the connection is closing)
+			if (this.parseFailure != null) {
+				return;
+			}
+
 			// Add the buffer
 			this.appendStreamBuffer(readBuffer);
 
@@ -191,9 +197,13 @@ public abstract class AbstractHttpServicerFactory
 					this.requestHandler.handleRequest(this);
 				}
 			} catch (HttpException ex) {
-				// Failed to parse request
+				// Failed to parse request, so respond with the failure
 				this.parseFailure = ex;
 				this.requestHandler.handleRequest(this);
+
+				// Not known where the next request starts, so no further requests.
+				// Close the connection once the requests so far have their responses sent.
+				this.requestHandler.closeConnectionAfterResponses();
 			}
 		}
 
