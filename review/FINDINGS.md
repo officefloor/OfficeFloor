@@ -156,12 +156,14 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 - **Done:** `break` in the compaction loop of `SocketManager.unsafeWriteResponse`, so the responses compacted for earlier requests are flushed (bulk flush, or the mid-read flush check from 1.6). Test `AbstractSocketManagerTestCase.sendResponseWhileNextPipelinedRequestBeingServiced` (x8 pool/TLS variants): pre-fix (plain, production pool) the first response was not received within the 10s client timeout. Module: 588 tests, 0 failures, 26 skipped.
 - **Noticed, not changed:** a request is treated as "no response yet" while both its header writer and buffers are null, so a request that writes an empty response (`write(null, null)`) on a live connection never lets the pipeline advance. `isResponseWritten` (added in 1.4) could replace this check, but the TLS layer may write to the same request more than once, so it needs its own look.
 
-### 1.9 Compaction consumes the caller's `ByteBuffer` — `in-progress`
+### 1.9 Compaction consumes the caller's `ByteBuffer` — `done 684ecc1a7f`
 - **Where:** `SD/SocketManager.java:1344`; `SV/stream/impl/BufferPoolServerOutputStream.java:187`. **Level:** Reproduced (T9).
 - **Problem:** `pooledBuffer.put(buffer)` advances the app's unpooled buffer position. A handler writing a static cached `ByteBuffer` returns the body once, then `204 No Content` forever; two listeners race on it.
 - **Fix direction:** `buffer.duplicate()` in `BufferPoolServerOutputStream.write(ByteBuffer)` or at compaction.
+- **Done:** `buffer.duplicate()` in `BufferPoolServerOutputStream.write(ByteBuffer)` (the one place a handler's buffer enters a response; `ServerWriter.write(ByteBuffer)` and the `ProcessAware*` wrappers delegate to it). Done there rather than at compaction so every server implementation is covered and the socket/TLS write paths (which also move the position) need no change. Tests: `BufferPoolServerOutputStreamTest.byteBufferNotChangedBySending` (officeserver) and `HttpServerSocketManagedObjectSourceTest.writeCachedByteBufferForManyResponses` (officeserver_default); both fail pre-fix (second response was 204 with no content). Modules: officeserver 188 tests / 0 failures / 18 skipped; officeserver_default 589 / 0 / 26 skipped.
+- **Cost:** one small object per `write(ByteBuffer)`. Callers that already duplicate now duplicate twice; harmless, their `duplicate()` can be removed later.
 
-### 1.10 Socket server low-severity items — `todo`
+### 1.10 Socket server low-severity items — `in-progress`
 - `SD/SocketManager.java:487`: `this.socketSendBufferSize = socketReceiveBufferSize;` ignores the constructor argument. **Checked.**
 - `SD/SocketManager.java:1004-1026`: if `safelyHandleEvent` throws an uncaught type, the rest of the drained batch is dropped (other connections' queued responses lost). Plausible. Fix: per-event try/catch closing only the offending connection.
 - `SD/SocketManager.java` `terminate`/`unsafeWriteResponse`: file buffers dropped on close never get `callback.complete(file, false)` (file descriptor leak). By reading. (Response buffers arriving for a terminated connection are now released — fixed in 1.4.)
@@ -427,3 +429,5 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-21 — 1.7 approved and committed 31944876f0; 1.7 done. 1.8 started.
 - 2026-12-21 — 1.8 fixed in working tree, awaiting QA.
 - 2026-12-21 — 1.8 approved and committed 4e72a8be81. 1.9 started.
+- 2026-12-21 — 1.9 fixed in working tree, awaiting QA.
+- 2026-12-21 — 1.9 approved and committed 684ecc1a7f. 1.10 started.
