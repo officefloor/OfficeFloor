@@ -203,10 +203,18 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 
 ## Group 2 — Remotely triggerable from one request
 
-### 2.1 Route matching backtracks polynomially — `todo`
+### 2.1 Route matching backtracks polynomially — `done f2f18bc19f`
 - **Where:** `WEB/route/ParameterWebRouteNode.java:148-173`. **Level:** Checked + Reproduced (`harness/web/`).
 - **Problem:** `{param}` matches across `/` and recurses at every candidate terminator: ~O(n^k) for k parameters; each attempt allocates a substring, decodes and creates an `HttpArgument`. Route `/orgs/{org}/repos/{repo}/issues/{n}/comments` with `/orgs/o` + `/repos/a/issues/a` × k: 1.7KB → 0.44s, 3.4KB → 5.6s, 6.8KB → 88s. Also `GET /user/1/orders/x` matches `/user/{id}` with `id="1/orders/x"`.
 - **Fix direction:** parameter matches a single segment (stop at `/`, `?`, `#`), explicit opt-in for rest-of-path wildcard; defer decoding and `HttpArgument` creation until a leaf matches. Behaviour change — confirm with Daniel. Also fixes 5.9.
+- **Done — performance only, matching rules unchanged:**
+  - The existing rules are deliberate and tested (`{path}` matching the whole path, `/prefix{}`, `{filename}.png`, non-greedy with back-out), so single-segment parameters were **not** done; that is a separate decision for Daniel (see below).
+  - New `WebRouteMatchState`: remembers, per request, each (parameter node, path index) that did not match. Whether a node matches from an index does not depend on how the earlier path was matched, so it is attempted once. Created only when a route has a parameter; its table only when a second or later parameter fails.
+  - New `WebRoutePathValue` (start/end into the path) replaces creating a substring, decoding it and creating an `HttpArgument` for every candidate value. `LeafWebRouteNode` decodes and creates the arguments once the route matches.
+  - Tests in `AbstractWebRouterTest` (run with and without context path): `testNoMatchWithManyCandidateParameterValues` (3.4KB path, must be under 1s; pre-fix 6.4s), `testMatchWithManyCandidateParameterValues`, `testDecodeParameterValue`, `testOnlyDecodeParameterValuesOfMatchedRoute` (last three pass pre-fix too; they pin behaviour).
+  - Measured after (noisy laptop, includes warm-up): 1.7KB 13-28ms, 3.4KB 29-85ms, 6.8KB 34-147ms (was 88s), 17KB about 200ms. A first version with only the remembering still did not finish a 68KB path in 10 minutes because of the per-candidate substrings; hence the second part.
+  - Module `web/officeweb`: 474 tests, 0 failures.
+- **Moved to 2.7:** `GET /user/1/orders/x` still matches `/user/{id}` with `id="1/orders/x"`. Changing a parameter to stop at `/` would break the tested uses above unless there is an explicit rest-of-path form.
 
 ### 2.2 Response header injection through headers, cookies and status message — `todo`
 - **Where:** `SV/http/HttpHeaderValue.java:52`, `SV/http/HttpHeaderName.java:59`, `SV/http/WritableHttpCookie.java:232-267`, `SV/stream/StreamBuffer.java:187,307`, `SV/http/HttpStatus.java:493`. **Level:** Checked (header value) + Reproduced (`harness/http-api/Scratch.java`).
@@ -231,6 +239,13 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 - **Where:** `web/officejwt/.../JwtHttpSecuritySource.java:420,435,450,461,467,488`. **Level:** Reproduced (`harness/web/JwtProbe.java`).
 - **Problem:** `Bearer hdr.%%%.sig` → "Illegal base64 character" 500; claims/header JSON `null` → NPE; `alg` `FOO` or `none` with signature → `valueOf` throws; `alg: HS256` vs RSA keys → validator ctor throws. With keys `[EC, RSA]` a valid RS256 token gets 500 (validator constructed outside the `try`); `[RSA, EC]` works.
 - **Fix direction:** catch `IllegalArgumentException` around both base64 decodes; null-check; `SignatureAlgorithm.forName` in a try; move validator construction inside the `try`; preferably restrict algorithm to the key's family. Design gaps (not bugs): token without `exp` accepted indefinitely; `aud`/`iss` not checked.
+
+### 2.7 Path parameter matches across `/` — `todo`
+- **Where:** `WEB/route/ParameterWebRouteNode.java`, `WebRouterBuilder.java`. **Opened 2026-12-21 by Daniel from 2.1.**
+- **Problem:** `{param}` runs to the next literal character of the route and may cross `/`: `GET /user/1/orders/x` matches `/user/{id}` with `id="1/orders/x"`. Spring, JAX-RS, ASP.NET Core, Go, Express, Rails, Django, FastAPI and the prefix-tree routers all match a single segment by default and need an explicit form for the rest of the path. People reason about which handler and which security rule a URL reaches on that basis.
+- **Proposed direction (to confirm):** `{id}` stops at `/` (and `?`, `#`); keep parameters mixed within a segment (`{filename}.png`, `mix-{param}-in`); add an explicit rest-of-path form, for example `{*path}`, allowed only at the end.
+- **Behaviour change.** Tested behaviours that would change: `{path}` matching the whole path, `/prefix{}` matching `/extra`, `{filename}.png` capturing a leading `/` (`AbstractWebRouterTest`).
+- **First step:** find where WoOF itself, the tutorials, OfficeCloud and generated applications rely on those (only the router's own tests have been looked at), then report to Daniel before changing anything.
 
 ---
 
@@ -453,3 +468,5 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-21 — 1.10 approved and committed 350c741dce. 1.11 started.
 - 2026-12-21 — 1.11: checked deployments, no half-closing proxy in the path; recommend leaving deferred. 1.12: behaviour proposal recorded, awaiting decisions.
 - 2026-12-21 — Daniel: 1.11 and 1.12 deferred. Group 1 complete apart from those. Group 2 started.
+- 2026-12-21 — 2.1 performance fixed in working tree (rules unchanged), awaiting QA; single-segment question open.
+- 2026-12-21 — 2.1 approved and committed f2f18bc19f. 2.7 opened (single-segment path parameters). 2.2 next.
