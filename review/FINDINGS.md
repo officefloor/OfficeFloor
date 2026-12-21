@@ -240,11 +240,19 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 - **Part 2 — decision (Daniel, 2026-12-21): change all three.** The three were: (a) cookies iterate in reverse of the header and `getCookie` returns the *last* duplicate; browsers send the most specific path first and other frameworks return the first; (b) `getCookie` ignores case on request and response sides although cookie names are case-sensitive, and response `safeSetCookie` uses `equals`; (c) a cookie with an empty value (`a=`) is dropped unless quoted (`a=""`).
 - **Part 2 done:** cookies kept in header order (appended), so `getCookie` returns the first of a name, as the `HttpRequestCookies` javadoc already said; `getCookie` compares names exactly on request and response sides; a cookie with an empty value (`a=`, `a=   `, trailing `a=`) is provided with value `""`. Tests: `MaterialisingHttpRequestCookiesTest` `testFirstCookieOfSameName`, `testCookieNameCaseSensitive`, `testEmptyValue`, `testSpacesOnlyValue`, existing `testMultipleCookies` and `testMalformedCookieAmongstCookies` expectations changed to header order; `ProcessAwareHttpResponseCookiesTest.cookieNameCaseSensitive`. All seven fail on the part 1 code. Modules: officeserver 206, officeserver_test 18, officeserver_default 598, web/officeweb 474, all 0 failures. Callers of `getCookie` in the repo (session id, redirect cookie, JWT tutorials) use fixed names; not run: their modules beyond officeweb.
 
-### 2.4 Stack traces sent to clients by default — `in-progress`
+### 2.4 Stack traces sent to clients by default — `done c1274c3a1d`
 - **Where:** `SV/http/HttpServer.java:263-264`. **Level:** Checked.
 - **Fix direction:** default `http.include.stacktrace` to false. Behaviour change — tutorials/tests relying on it need the property set.
+- **Checked 2026-12-21, nothing changed (trial reverted), awaiting Daniel's decision:**
+  - The default is in two places: `HttpServer.java:264` (property default `true`) and `HttpServerSocketManagedObjectSource.isIncludeEscalationStackTrace = true`.
+  - In AWS it is already off: `OfficeCloudLambda` passes `false` when creating the connection. OfficeCloud `docs/decisions.md` item 31 suggests (not yet agreed) keeping it on locally.
+  - Trial of default `false` over officeserver, officeserver_test, officeserver_default, web/officeweb: only `AbstractHttpServerImplementationTestCase.handleError` (expects the stack trace as the body) and `teamPressureOverload` (expects the failure message in the 503 body) fail. That test case is shared by every server implementation module, so those two would need the property set, or their expectations changed. Other server implementations, tutorials and remaining web modules were not run.
+  - With it off, an unhandled failure gives the status line and an empty body; the failure is still printed to `System.err`.
+- **Decision (Daniel, 2026-12-21): default off, local runs opt in.**
+- **Working tree (awaiting QA, not committed):** both defaults now `false` (`HttpServer` property default, `HttpServerSocketManagedObjectSource` field). `AbstractHttpServerImplementationTestCase`: `handleError` and `teamPressureOverload` set `http.include.stacktrace=true` (`SystemPropertiesRule`); new `handleErrorNotSendingStackTraceByDefault` (500 with empty body). Wide run of every module depending on officeserver (`-pl server/officeserver -amd`, stress skipped): 56 modules built and tested with 0 test failures (servers, servlet, web, WoOF, security, JWT, OpenAPI, Thymeleaf, polyglot, tutorials); the Kotlin module could not compile in the sandbox (its compiler writes under `~/.local/share/kotlin`), so its tests were not run.
+- **Local runs:** OfficeBuild runs an application locally through the Lambda handler (`FunctionRunner` → `OfficeCloudLambda`), which never sends stack traces, so nothing there needs to opt in. The opt-in (`-Dhttp.include.stacktrace=true` or the property) only concerns things run on the socket server directly.
 
-### 2.5 JSON escalation responder sends raw exception messages — `todo`
+### 2.5 JSON escalation responder sends raw exception messages — `in-progress`
 - **Where:** `web/officejson_default/src/main/java/net/officefloor/web/json/JacksonHttpObjectResponderFactory.java:90`. **Level:** Reproduced.
 - **Fix direction:** generic message for 5xx; log detail server-side.
 
@@ -488,3 +496,6 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-21 — 2.3 crash and count fixed in working tree, awaiting QA; order/case/empty-value questions open.
 - 2026-12-21 — 2.3 part 1 committed a33c2efa10; part 2 (order, case, empty values) in working tree, awaiting QA.
 - 2026-12-21 — 2.3 part 2 approved and committed 29a0b7bb69; 2.3 done. 2.4 started.
+- 2026-12-21 — 2.4 investigated; trial reverted; awaiting decision on the default.
+- 2026-12-21 — 2.4 default off in working tree; wide run clean apart from Kotlin (sandbox). Awaiting QA.
+- 2026-12-22 — 2.4 approved and committed c1274c3a1d; 2.4 done. 2.5 started.
