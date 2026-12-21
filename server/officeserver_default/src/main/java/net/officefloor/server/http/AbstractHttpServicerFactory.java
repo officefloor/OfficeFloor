@@ -318,8 +318,8 @@ public abstract class AbstractHttpServicerFactory
 
 				} catch (IOException ex) {
 					// Propagate as HTTP exception
-					throw new HttpException(
-							new HttpStatus(HttpStatus.INTERNAL_SERVER_ERROR.getStatusCode(), ex.getMessage()));
+					// (message of exception is not a status message, as may contain anything)
+					throw new HttpException(HttpStatus.INTERNAL_SERVER_ERROR, ex);
 				}
 			} catch (HttpException ex) {
 				// Send HTTP exception

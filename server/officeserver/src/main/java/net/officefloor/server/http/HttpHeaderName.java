@@ -55,8 +55,11 @@ public class HttpHeaderName {
 	 * 
 	 * @param name           {@link HttpHeaderName}.
 	 * @param isMaintainCase Whether to maintain {@link HttpHeaderName} case.
+	 * @throws IllegalArgumentException If the name contains characters not valid
+	 *                                  for a HTTP header name.
 	 */
-	public HttpHeaderName(String name, boolean isMaintainCase) {
+	public HttpHeaderName(String name, boolean isMaintainCase) throws IllegalArgumentException {
+		HttpContentValidator.validateToken(name, "HTTP header name");
 		this.name = isMaintainCase ? name : name.toLowerCase(); // case insensitive
 		this.encodedName = this.name.getBytes(ServerHttpConnection.HTTP_CHARSET);
 	}

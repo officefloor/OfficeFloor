@@ -216,8 +216,8 @@ public class WritableHttpCookie implements HttpResponseCookie {
 	 * @param context {@link ManagedObjectContext}.
 	 */
 	public WritableHttpCookie(String name, String value, ManagedObjectContext context) {
-		this.name = name;
-		this.value = value;
+		this.name = HttpContentValidator.validateToken(name, "HTTP cookie name");
+		this.value = HttpContentValidator.validateCookieValue(value, "HTTP cookie value");
 		this.context = context;
 	}
 
@@ -324,6 +324,7 @@ public class WritableHttpCookie implements HttpResponseCookie {
 
 	@Override
 	public HttpResponseCookie setValue(String value) {
+		HttpContentValidator.validateCookieValue(value, "HTTP cookie value");
 		return this.context.run(() -> {
 			this.value = value;
 			return this;
@@ -363,6 +364,7 @@ public class WritableHttpCookie implements HttpResponseCookie {
 
 	@Override
 	public HttpResponseCookie setDomain(String domain) {
+		HttpContentValidator.validateCookieValue(domain, "HTTP cookie domain");
 		return this.context.run(() -> {
 			this.domain = domain;
 			return this;
@@ -376,6 +378,7 @@ public class WritableHttpCookie implements HttpResponseCookie {
 
 	@Override
 	public HttpResponseCookie setPath(String path) {
+		HttpContentValidator.validateCookieValue(path, "HTTP cookie path");
 		return this.context.run(() -> {
 			this.path = path;
 			return this;
@@ -410,6 +413,7 @@ public class WritableHttpCookie implements HttpResponseCookie {
 
 	@Override
 	public HttpResponseCookie addExtension(String extension) {
+		HttpContentValidator.validateCookieValue(extension, "HTTP cookie extension");
 		return this.context.run(() -> {
 
 			// Lazy create the extension list
