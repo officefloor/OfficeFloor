@@ -1267,6 +1267,13 @@ public class SocketManager {
 				return SelectionKey.OP_READ;
 			}
 
+			// Do not read while waiting on the client to read the responses.
+			// (The socket is full, so responses to further requests would queue in
+			// memory. Reading resumes once the queued responses are written.)
+			if (this.writeOps != 0) {
+				return 0;
+			}
+
 			// Read only if not too many active requests
 			return (this.activeSocketRequests < this.socketListener.maxActiveSocketRequests) ? SelectionKey.OP_READ : 0;
 		}
@@ -1462,7 +1469,8 @@ public class SocketManager {
 					if (this.activeSocketRequests == (this.socketListener.maxActiveSocketRequests - 1)) {
 
 						// Gone just below threshold, so reactive reading
-						this.selectionKey.interestOps(this.writeOps | SelectionKey.OP_READ);
+						// (unless waiting on the client to read the responses)
+						this.selectionKey.interestOps(this.writeOps | this.readOps());
 					}
 				}
 
