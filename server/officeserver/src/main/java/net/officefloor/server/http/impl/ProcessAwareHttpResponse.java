@@ -25,6 +25,8 @@ import java.io.PrintWriter;
 import java.io.Serializable;
 import java.nio.charset.Charset;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import net.officefloor.frame.api.managedobject.ManagedObjectContext;
 import net.officefloor.frame.api.managedobject.ProcessSafeOperation;
@@ -60,6 +62,11 @@ import net.officefloor.server.stream.impl.ProcessAwareServerWriter;
  * @author Daniel Sagenschneider
  */
 public class ProcessAwareHttpResponse<B> implements HttpResponse, HttpExternalResponse, CloseHandler {
+
+	/**
+	 * {@link Logger}.
+	 */
+	private static final Logger LOGGER = Logger.getLogger(ProcessAwareHttpResponse.class.getName());
 
 	/**
 	 * <code>Server</code> {@link HttpHeaderName}.
@@ -263,6 +270,9 @@ public class ProcessAwareHttpResponse<B> implements HttpResponse, HttpExternalRe
 			// Provide status and headers
 			this.loadErrorStatusAndHeaders(escalation);
 
+			// Log the failure (as detail of it may not be sent in the response)
+			this.logEscalation(escalation);
+
 			// Determine if escalation handler
 			boolean isHandled = false;
 			if (this.escalationHandler != null) {
@@ -297,6 +307,9 @@ public class ProcessAwareHttpResponse<B> implements HttpResponse, HttpExternalRe
 
 					// Provide status and headers
 					this.loadErrorStatusAndHeaders(escalation);
+
+					// Log the failure in handling
+					this.logEscalation(escalation);
 				}
 
 				// Determine if external response from escalation handler
@@ -372,6 +385,35 @@ public class ProcessAwareHttpResponse<B> implements HttpResponse, HttpExternalRe
 		this.serverHttpConnection.httpResponseWriter.writeHttpResponse(this.version, this.status, httpHeaders,
 				this.cookies.getWritableHttpCookie(), contentLength, contentType,
 				this.bufferPoolOutputStream.getBuffers());
+	}
+
+	/**
+	 * <p>
+	 * Logs the {@link Escalation}.
+	 * <p>
+	 * Only failures of the server are logged. Errors of the client (4xx) are not
+	 * logged, so a client is not able to fill the log. Being overloaded is only
+	 * logged at {@link Level#FINE}, so as not to add the load of logging each
+	 * request turned away.
+	 * <p>
+	 * Must be called after loading the error status.
+	 * 
+	 * @param escalation {@link Escalation}.
+	 */
+	private void logEscalation(Throwable escalation) {
+
+		// Only log failures of the server
+		if (this.status.getStatusCode() < HttpStatus.INTERNAL_SERVER_ERROR.getStatusCode()) {
+			return;
+		}
+
+		// Log the failure
+		Level level = ((escalation instanceof RejectedExecutionException)
+				|| (escalation instanceof TeamOverloadException)) ? Level.FINE : Level.SEVERE;
+		if (LOGGER.isLoggable(level)) {
+			LOGGER.log(level, "Failed to service request (" + this.status.getStatusCode() + " "
+					+ this.status.getStatusMessage() + ")", escalation);
+		}
 	}
 
 	/**

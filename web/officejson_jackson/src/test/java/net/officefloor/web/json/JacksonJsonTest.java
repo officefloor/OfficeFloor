@@ -106,7 +106,8 @@ public class JacksonJsonTest extends OfficeFrameTestCase {
 	}
 
 	/**
-	 * Ensure can handle exception in JSON.
+	 * Ensure can handle exception in JSON (without sending the message of the
+	 * exception, as it describes the insides of the application).
 	 */
 	public void testJacksonException() throws Exception {
 
@@ -119,7 +120,7 @@ public class JacksonJsonTest extends OfficeFrameTestCase {
 		// Send the request
 		MockHttpResponse response = this.server
 				.send(MockHttpServer.mockRequest("/path").header("accept", "application/json"));
-		response.assertResponse(500, "{\"error\":\"ERROR with unsafe \\\" value\"}");
+		response.assertResponse(500, "{\"error\":\"Internal Server Error\"}");
 	}
 
 	public static class MockJacksonException {

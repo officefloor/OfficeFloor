@@ -30,6 +30,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.IOException;
+import java.util.logging.Logger;
+import java.util.logging.LogRecord;
+import java.util.logging.Level;
+import java.util.logging.Handler;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.List;
+import java.util.ArrayList;
 import java.io.InputStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -622,6 +629,133 @@ public class ProcessAwareHttpResponseTest implements HttpResponseWriter<ByteBuff
 		assertEquals("text/plain", this.contentType.getValue(), "Incorrect content-type");
 		assertEquals(expected, MockStreamBufferPool.getContent(this.contentHeadStreamBuffer,
 				ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET), "Incorrect content");
+	}
+
+	/**
+	 * Ensure the failure is logged, as it may not be sent to the client.
+	 */
+	@Test
+	public void logFailure() throws IOException {
+		final Exception escalation = new Exception("TEST");
+		List<LogRecord> records = this.captureLog(() -> this.response.flushResponseToHttpResponseWriter(escalation));
+		assertSame(HttpStatus.INTERNAL_SERVER_ERROR, this.status, "Incorrect status");
+		assertEquals(1, records.size(), "Should log the failure");
+		assertEquals(Level.SEVERE, records.get(0).getLevel(), "Incorrect level");
+		assertSame(escalation, records.get(0).getThrown(), "Should log the failure with its stack trace");
+	}
+
+	/**
+	 * Ensure the failure is logged when handled by the
+	 * {@link HttpEscalationHandler}.
+	 */
+	@Test
+	public void logFailureHandledByEscalationHandler() throws IOException {
+		final Exception escalation = new Exception("TEST");
+		this.response.setEscalationHandler((context) -> {
+			context.getServerHttpConnection().getResponse().getEntityWriter().write("handled");
+			return true;
+		});
+		List<LogRecord> records = this.captureLog(() -> this.response.flushResponseToHttpResponseWriter(escalation));
+		assertEquals(1, records.size(), "Should log the failure");
+		assertSame(escalation, records.get(0).getThrown(), "Should log the failure with its stack trace");
+	}
+
+	/**
+	 * Ensure {@link HttpException} for a server error is logged.
+	 */
+	@Test
+	public void logServerErrorHttpException() throws IOException {
+		final HttpException escalation = new HttpException(HttpStatus.BAD_GATEWAY, new Exception("TEST"));
+		List<LogRecord> records = this.captureLog(() -> this.response.flushResponseToHttpResponseWriter(escalation));
+		assertSame(HttpStatus.BAD_GATEWAY, this.status, "Incorrect status");
+		assertEquals(1, records.size(), "Should log the failure");
+		assertSame(escalation, records.get(0).getThrown(), "Should log the failure with its stack trace");
+	}
+
+	/**
+	 * Ensure the client is not able to fill the log, by sending requests in error.
+	 */
+	@Test
+	public void notLogClientError() throws IOException {
+		List<LogRecord> records = this.captureLog(
+				() -> this.response.flushResponseToHttpResponseWriter(new HttpException(HttpStatus.NOT_FOUND)));
+		assertSame(HttpStatus.NOT_FOUND, this.status, "Incorrect status");
+		assertEquals(0, records.size(), "Should not log client error");
+	}
+
+	/**
+	 * Ensure being overloaded does not add the load of logging each request turned
+	 * away.
+	 */
+	@Test
+	public void notLogOverload() throws IOException {
+		List<LogRecord> records = this.captureLog(
+				() -> this.response.flushResponseToHttpResponseWriter(new RejectedExecutionException("TEST")));
+		assertSame(HttpStatus.SERVICE_UNAVAILABLE, this.status, "Incorrect status");
+		assertEquals(0, records.size(), "Should not log each request turned away");
+	}
+
+	/**
+	 * Ensure failure of the {@link HttpEscalationHandler} is also logged.
+	 */
+	@Test
+	public void logEscalationHandlerFailure() throws IOException {
+		final Exception escalation = new Exception("UNHANDLED");
+		final RuntimeException failure = new RuntimeException("TEST");
+		this.response.setEscalationHandler((context) -> {
+			throw failure;
+		});
+		List<LogRecord> records = this.captureLog(() -> this.response.flushResponseToHttpResponseWriter(escalation));
+		assertEquals(2, records.size(), "Should log both failures");
+		assertSame(escalation, records.get(0).getThrown(), "Should log the failure in servicing");
+		assertSame(failure, records.get(1).getThrown(), "Should log the failure in handling");
+	}
+
+	/**
+	 * Logic to capture the log of.
+	 */
+	@FunctionalInterface
+	private static interface LoggedLogic {
+		void run() throws IOException;
+	}
+
+	/**
+	 * Captures the {@link LogRecord} instances of the {@link ProcessAwareHttpResponse}.
+	 * 
+	 * @param logic {@link LoggedLogic}.
+	 * @return {@link LogRecord} instances.
+	 * @throws IOException If logic fails.
+	 */
+	private List<LogRecord> captureLog(LoggedLogic logic) throws IOException {
+		List<LogRecord> records = new ArrayList<>();
+		Logger logger = Logger.getLogger(ProcessAwareHttpResponse.class.getName());
+		Handler handler = new Handler() {
+			@Override
+			public void publish(LogRecord record) {
+				records.add(record);
+			}
+
+			@Override
+			public void flush() {
+			}
+
+			@Override
+			public void close() {
+			}
+		};
+		Level level = logger.getLevel();
+		boolean isUseParentHandlers = logger.getUseParentHandlers();
+		logger.setLevel(Level.INFO);
+		logger.setUseParentHandlers(false);
+		logger.addHandler(handler);
+		try {
+			logic.run();
+		} finally {
+			logger.removeHandler(handler);
+			logger.setUseParentHandlers(isUseParentHandlers);
+			logger.setLevel(level);
+		}
+		return records;
 	}
 
 	/**
