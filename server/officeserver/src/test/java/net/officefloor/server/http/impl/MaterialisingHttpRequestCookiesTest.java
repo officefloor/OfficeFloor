@@ -86,6 +86,50 @@ public class MaterialisingHttpRequestCookiesTest extends OfficeFrameTestCase {
 	}
 
 	/**
+	 * Ensure a value of only an opening quote is the value. It is not quoted, as
+	 * there is no closing quote.
+	 */
+	public void testOnlyOpeningQuote() {
+		assertCookies("name=\"", "name", "\"");
+	}
+
+	/**
+	 * Ensure a value with only an opening quote is the value.
+	 */
+	public void testUnclosedQuote() {
+		assertCookies("name=\"value", "name", "\"value");
+	}
+
+	/**
+	 * Ensure a value with only a closing quote is the value.
+	 */
+	public void testOnlyClosingQuote() {
+		assertCookies("name=value\"", "name", "value\"");
+	}
+
+	/**
+	 * Ensure quoted empty value.
+	 */
+	public void testQuotedEmptyValue() {
+		assertCookies("name=\"\"", "name", "");
+	}
+
+	/**
+	 * Ensure the Cookie without a name is not counted.
+	 */
+	public void testNotCountCookieWithoutName() {
+		assertCookies("=ignored; name=value", "name", "value");
+	}
+
+	/**
+	 * Ensure malformed Cookie header does not stop the other Cookies being
+	 * obtained.
+	 */
+	public void testMalformedCookieAmongstCookies() {
+		assertCookies("one=1; bad=\"; =x; two=2", "two", "2", "bad", "\"", "one", "1");
+	}
+
+	/**
 	 * Asserts the Cookies.
 	 * 
 	 * @param cookieString

@@ -147,8 +147,12 @@ public class MaterialisingHttpRequestCookies implements HttpRequestCookies {
 				}
 
 				// Found value (so add cookie)
-				head = this.createCookie(content, nameStart, nameEnd, valueStart, i, head);
-				cookieCount++;
+				HttpRequestCookieImpl cookie = this.createCookie(content, nameStart, nameEnd, valueStart, i, head);
+				if (cookie != head) {
+					// Cookie added (not ignored)
+					head = cookie;
+					cookieCount++;
+				}
 
 				// Start new cookie
 				state = ParseState.NEW;
@@ -157,8 +161,13 @@ public class MaterialisingHttpRequestCookies implements HttpRequestCookies {
 
 		// Last value (with no terminating ;)
 		if (state == ParseState.VALUE) {
-			head = this.createCookie(content, nameStart, nameEnd, valueStart, content.length(), head);
-			cookieCount++;
+			HttpRequestCookieImpl cookie = this.createCookie(content, nameStart, nameEnd, valueStart, content.length(),
+					head);
+			if (cookie != head) {
+				// Cookie added (not ignored)
+				head = cookie;
+				cookieCount++;
+			}
 		}
 
 		// Return the head cookie
@@ -181,7 +190,8 @@ public class MaterialisingHttpRequestCookies implements HttpRequestCookies {
 	 *            End index of value.
 	 * @param next
 	 *            Next {@link HttpRequestCookieImpl}. May be <code>null</code>.
-	 * @return Created {@link HttpRequestCookieImpl}.
+	 * @return Created {@link HttpRequestCookieImpl}. Should the Cookie be ignored,
+	 *         the next {@link HttpRequestCookieImpl} is returned.
 	 */
 	private HttpRequestCookieImpl createCookie(String content, int nameStart, int nameEnd, int valueStart, int valueEnd,
 			HttpRequestCookieImpl next) {
@@ -199,15 +209,11 @@ public class MaterialisingHttpRequestCookies implements HttpRequestCookies {
 			valueEnd--;
 		}
 
-		// Determine if ignore quoted value
-		if ((content.charAt(valueStart) == '"') && (content.charAt(valueEnd - 1) == '"')) {
+		// Determine if quoted value (requires both the opening and closing quote)
+		if (((valueEnd - valueStart) >= 2) && (content.charAt(valueStart) == '"')
+				&& (content.charAt(valueEnd - 1) == '"')) {
 			valueStart++;
 			valueEnd--;
-		}
-
-		// Ensure value
-		if (valueEnd <= nameStart) {
-			return next; // no value, so no cookie
 		}
 
 		// Obtain the name and value
