@@ -68,12 +68,15 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 - **Done:** `toLong` takes a second factory and **fails** when all characters are digits but the value is beyond a long — it never alters the value (Daniel rejected saturating at `Long.MAX_VALUE`: the meaning of the header must never change). Invalid characters still take precedence (411). The parser passes one per-parser `exceptionEntityTooLarge` supplier for both beyond-long and `> maxEntityLength`, answering 413 with the existing message. `scanBytes` throws `IllegalArgumentException` on a negative count. Tests: `tooLong_ContentLengthBeyondLong`, `nonIntegerContentLengthValueBeyondLong` (parser, x3 buffer modes), `toMaxLong`, `toLongWithLeadingZeros`, `toLongBeyondLong`, `invalidLongBeyondLong` (byte sequence), `scanNegativeBytes` (scanner). Module `officeserver_default`: 498 tests pass.
 - **Noticed, not changed:** `toLong` passes the digit offset (`character - '0'`), not the character, to the exception factory; the only caller ignores it. `maxEntityLength` is a `long` but `scanBytes` casts to `int` for data in previous buffers, so a configured max above `Integer.MAX_VALUE` is unsafe.
 
-### 1.2 Pipelined request buffers released while an earlier request still reads them — `in-progress`
+### 1.2 Pipelined request buffers released while an earlier request still reads them — `done 20ccfcd2d4`
 - **Where:** `SD/SocketManager.java:1252-1259` (`unsafeWriteResponse`), with `1566-1570` and `1679`.
 - **Level:** Checked + Reproduced (`harness/socket/Srv.java` T1).
 - **Problem:** once the current read buffer fills it is attached to the next request that completes parsing, and released when that request's response is written — before the in-order check.
 - **Scenario:** one connection sends `POST /slow` (100-byte body, handled on another thread) then pipelined `GET /fast` with ~10KB headers. `/fast` answers synchronously, releasing the 8K buffer holding `/slow`'s headers and body; another connection's read reuses it. `/slow` echoed another connection's `Authorization` header. A parse-failure 400 releases the same way.
 - **Fix direction:** release `socketRequest.headRequestBuffer` only in the in-order compaction loop when `this.head` advances past that request (~line 1381), or reference-count buffers per request.
+- **Ownership rule (decided here; apply in 1.3 and 1.4):** a filled read buffer is pushed to `releaseRequestBuffers` when the next read starts a new buffer, and is attached to the *next* `SocketRequest` created. That request is at or after every request with bytes in the buffer (all requests wholly inside a buffer are handed over during that buffer's own `handleRead`, before it is pushed). So the buffer is free once that request **and all earlier requests** have written their response — i.e. when `head` advances past it in the in-order compaction loop.
+- **Done:** release loop moved from the top of `unsafeWriteResponse` into the compaction loop just before `this.head = this.head.next`. New test `PipelineRequestBufferSocketManagerTest.requestBuffersKeptUntilEarlierPipelinedRequestsRespond` (production `ThreadLocalStreamBufferPool`, 16-byte buffers, two connections): before the fix request 1 read `ZZZZ…` (the other connection's bytes) instead of `AAAA…`. Module `officeserver_default`: 499 tests pass, including the buffer-management tests that assert every buffer is returned.
+- **Not covered by this fix:** HTTPS (the parser reads the unwrap buffer, 1.3) and client disconnect (1.4). The early `return` at "no response yet" is 1.8.
 
 ### 1.3 HTTPS plaintext buffer released while the parser still references it — `todo`
 - **Where:** `SD/ssl/SslSocketServicerFactory.java:662-668`; related dead branch at 593 and 600 chains `currentAppToWrapBuffer` where `currentUnwrapToAppBuffer` is meant (becomes live once the release is removed).
@@ -356,3 +359,4 @@ Measure before and after each; none of these has a benchmark yet.
 
 - 2026-12-21 — review run; file created; branch `framework-review`; 1.1 started.
 - 2026-12-21 — 1.1 approved (413) and committed 6e932020a0; 1.2 started.
+- 2026-12-21 — 1.2 approved and committed 20ccfcd2d4 (test reworded: responses are always sent in request order; only the handlers' writes can be out of order). 1.3 next.
