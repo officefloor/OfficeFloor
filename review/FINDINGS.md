@@ -135,13 +135,21 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
   - Benchmarks (laptop with other load, indicative only): three runs each, requests/sec. bytesPipelining after 132K/147K/164K vs before 150K/174K/168K; bufferPipelining after 140K/128K/162K vs before 152K/155K/157K; rawPipelining after 254K/265K/293K vs before 262K/256K/282K. Ranges overlap; a small cost on bytes/buffer pipelining is possible and not resolved by these runs. **Re-measure on a quiet machine.**
   - Noticed, not changed: `fileHeavyLoad` stress test needs ~290s of its 300s limit on this laptop on unchanged code; a client that half-closes or never reads holds the halted connection until an idle timeout exists (1.7).
 
-### 1.7 No idle/header-read timeout; unbounded leading CRLFs retain read buffers — `todo`
+### 1.7 No idle/header-read timeout; unbounded leading CRLFs retain read buffers — `done 31944876f0`
 - **Where:** `SD/SocketManager.java:1566-1570` + `HttpRequestParser` LEADING_CRLF loop.
 - **Level:** By reading.
 - **Problem:** filled read buffers are only released via `handleRequest`; an endless stream of `\r\n` never yields a request, so every 8K buffer stays chained. No idle or header-read deadline anywhere in `SocketManager`.
 - **Fix direction:** cap leading CRLFs; release fully consumed buffers the parser no longer references; idle/read deadline sweep (the 50ms select tick exists).
+- **Decision (Daniel, 2026-12-21):** at most 16 blank lines before a request; idle timeout default 60 seconds (0 disables).
+- **Done:**
+  - `HttpRequestParser`: `MAX_LEADING_BLANK_LINES = 16`, counted per request (`leadingBlankLineCount`, kept across reads); the 17th → 400 "Too many blank lines before request", which closes the connection via the 1.5 path. This bounds the buffers held by blank lines, so no separate buffer release was needed.
+  - `SocketManager`: new constructor arguments `idleTimeout` (seconds) and `Clock<Long>` (seconds; the existing constructor disables the timeout). **Time comes from the framework `Clock` (Daniel, 2026-12-21), so tests set the time and do not wait.** Each listener reads the clock once per select (only when enabled); connections stamp `lastActivityTime` from that on data received, data sent, and a request writing its response. Data discarded after `closeConnectionAfterResponses` is not activity. `closeIdleConnections()` runs when the clock's second changes and terminates connections with no request awaiting its response (`head == null`) and no activity for the timeout.
+  - `HttpServerSocketManagedObjectSource`: clock from `mosContext.getClock`; system property `officefloor.socket.idle.timeout` (seconds), default `DEFAULT_IDLE_TIMEOUT` = 60. The socket manager is a singleton, so it uses the clock of the first HTTP source started. `createSocketManager(strategy, capture)` keeps working with a system clock.
+  - Covers: connection never sending; idle keep-alive; partial request; client not reading responses (1.6); client not closing after a parse failure (1.5). Never closes a connection with a request being serviced.
+  - Tests: `AbstractHttpRequestParserTestCase` `maximumLeadingBlankLines`, `tooManyLeadingBlankLines`, `onlyBlankLines` (latter two fail pre-fix); `IdleTimeoutSocketManagerTest` (7 tests, time controlled via `AbstractSocketManagerTester.currentTimeSeconds`, whole class about 0.6s); `HttpServerSocketManagedObjectSourceTest.closeIdleConnection` (`MockClockFactory`, 0.08s). Idle tests use new configuration, so have no pre-fix run. Module: 580 tests, 0 failures, 26 skipped.
+- **Not done:** no separate header-read deadline, so a client sending one byte just inside every idle period keeps its connection (bounded in size by the header and entity limits); a request that never responds keeps its connection (no request timeout here); other modules' tests not run against the new 60s default. The framework clock only advances with its monitor (see 6.9), so a connection may be closed up to that interval late.
 
-### 1.8 Early `return` skips the flush — `todo`
+### 1.8 Early `return` skips the flush — `in-progress`
 - **Where:** `SD/SocketManager.java:1284-1289`. **Level:** Reproduced (T6).
 - **Problem:** when the next pipelined request has no response yet, `return` bypasses `bulkFlushWrites` at 1393-1397. Pipelined `/async` then `/slow` (2s): first response byte after 2059ms.
 - **Fix direction:** `break` instead of `return` so the flush check runs.
@@ -412,3 +420,6 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-21 — 1.6 Part A in working tree awaiting QA; Part B design proposed (measured gap 177MB).
 - 2026-12-21 — 1.6 Part A approved and committed 50154e939d. Part B design approved, started.
 - 2026-12-21 — 1.6 Part B approved and committed f97036c28d; 1.6 done. Found and fixed pre-existing TLS pipelining corruption. 1.7 next.
+- 2026-12-21 — 1.7 implemented in working tree (blank line cap 16, idle timeout 60s), awaiting QA.
+- 2026-12-21 — 1.7 reworked to use the framework Clock (seconds) so tests control time; awaiting QA.
+- 2026-12-21 — 1.7 approved and committed 31944876f0; 1.7 done. 1.8 started.
