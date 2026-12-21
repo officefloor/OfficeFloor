@@ -102,11 +102,13 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
   - Tests: `TerminatedConnectionRequestBufferSocketManagerTest` (plain and TLS × production pool for the leak, mock pool for release once responded). Pre-fix: read `ZZZZ…` from the other connection; mock pool reported an unreleased buffer. Module: all pass.
 - **Half-close:** split out as 1.11 (Daniel, 2026-12-21).
 
-### 1.5 `Transfer-Encoding` ignored — request smuggling behind a proxy — `todo`
+### 1.5 `Transfer-Encoding` ignored — request smuggling behind a proxy — `in-progress`
 - **Where:** `SD/http/parse/HttpRequestParser.java` (HEADERS/ENTITY states).
 - **Level:** Checked (no `chunked`/`Transfer-Encoding` handling under `server/*/src/main`).
 - **Problem:** a chunked request is treated as zero-length; its chunk data is parsed as the next pipelined request (TE.CL desync). Duplicate `Content-Length` accepted (last wins); `Content-Length :` with space before the colon accepted via `headerName.trim()`.
-- **Fix direction:** implement chunked decoding, or reject any request with `Transfer-Encoding` (501/400 + close). Reject conflicting duplicate `Content-Length` and whitespace before the colon. **Ask Daniel which: implement or reject.**
+- **Decision (Daniel, 2026-12-21):** reject for now; implement chunked decoding later (recorded as 1.12).
+- **Part A — parser rejections. Done 05bdf168d1:** in `HttpRequestParser`: any `Transfer-Encoding` header → 501 "Transfer-Encoding is not supported"; a second `Content-Length` with a different value → 400 "Conflicting Content-Length headers" (same value repeated is accepted); white space or tab between a header name and its colon → 400 (was trimmed and accepted). Tests in `AbstractHttpRequestParserTestCase` (x3 buffer modes): `transferEncodingNotSupported`, `transferEncodingNotSupportedWithContentLength`, `conflictingContentLengths`, `conflictingZeroContentLength`, `repeatedSameContentLength`, `whiteSpaceBetweenHeaderNameAndColon`, `tabBetweenHeaderNameAndColon`. Module: 526 tests, 0 failures, 26 skipped.
+- **Part B — close the connection after a parse failure. `in-progress`, needed for Part A to actually stop smuggling:** by reading, `AbstractHttpServicerFactory.HttpServicer.service` answers a parse failure but neither closes the connection nor stops parsing. `parseFailure` stays set, so later bytes on the connection keep being parsed from a broken state and each "request" found is answered with the same error. Behind a proxy that is still a response-count mismatch (the chunk data of the rejected request produces extra error responses that the proxy hands to other clients' requests). Fix: after a parse failure, ignore further bytes, stop reading, send the responses of requests already accepted and the error response in order, then close. Needs a "close once responses are sent" operation on `RequestHandler`/`SocketManager` (today `closeConnection` terminates immediately and would drop the error response). Test at HTTP level: raw socket sends a chunked POST followed by a smuggled GET; expect exactly one 501 and then end-of-stream.
 
 ### 1.6 No write backpressure — `todo`
 - **Where:** `SD/SocketManager.java:1219-1221` (`readOps`), 1384-1389, 1442-1458.
@@ -143,6 +145,10 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 - **Problem:** a client that sends its request and then shuts down only its sending side (`shutdownOutput`, e.g. `printf ... | nc`) is terminated on read end-of-stream, exactly as a full close. If the handler answers later on another thread the response is discarded. A handler answering on the listener thread normally gets its response out first, though a response larger than the socket buffer is cut off.
 - **Fix direction:** treat end-of-stream as "stop reading": drop `OP_READ`, let requests being serviced respond, then close once the responses are written (or a write fails). Cost: a client that has really gone away is no longer cancelled until a write fails.
 - **Decision (Daniel, 2026-12-21):** separate finding, low priority, behaviour left alone for now. Before fixing, check whether the load balancer in front of OfficeAssistant deployments half-closes.
+
+### 1.12 Implement chunked request decoding — `todo` (after the rest of group 1)
+- **Decision (Daniel, 2026-12-21):** `Transfer-Encoding` is rejected with 501 for now (1.5); implement chunked decoding later.
+- **Scope when done:** decode `Transfer-Encoding: chunked` request bodies in `HttpRequestParser` (chunk-size line with hex overflow check, chunk extensions, trailers, total size against `maxEntityLength`); reject any other transfer coding with 501; reject `Transfer-Encoding` together with `Content-Length` (400); only for HTTP/1.1.
 
 ---
 
@@ -380,3 +386,5 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-21 — 1.2 approved and committed 20ccfcd2d4 (test reworded: responses are always sent in request order; only the handlers' writes can be out of order). 1.3 next.
 - 2026-12-21 — 1.3 approved and committed a17ced3f36. 1.4 started.
 - 2026-12-21 — 1.4 approved and committed 437e11eeb6; half-close recorded as 1.11 (low priority). 1.5 next: needs Daniel's choice between implementing chunked decoding and rejecting `Transfer-Encoding`.
+- 2026-12-21 — 1.5 decision: reject now, chunked decoding later (1.12). 1.5 Part A (parser rejections) in working tree awaiting QA; Part B (close after parse failure) proposed.
+- 2026-12-21 — 1.5 Part A approved and committed 05bdf168d1. Part B started.
