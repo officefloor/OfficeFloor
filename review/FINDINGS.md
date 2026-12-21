@@ -216,12 +216,22 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
   - Module `web/officeweb`: 474 tests, 0 failures.
 - **Moved to 2.7:** `GET /user/1/orders/x` still matches `/user/{id}` with `id="1/orders/x"`. Changing a parameter to stop at `/` would break the tested uses above unless there is an explicit rest-of-path form.
 
-### 2.2 Response header injection through headers, cookies and status message — `todo`
+### 2.2 Response header injection through headers, cookies and status message — `done 132e0bb08b`
 - **Where:** `SV/http/HttpHeaderValue.java:52`, `SV/http/HttpHeaderName.java:59`, `SV/http/WritableHttpCookie.java:232-267`, `SV/stream/StreamBuffer.java:187,307`, `SV/http/HttpStatus.java:493`. **Level:** Checked (header value) + Reproduced (`harness/http-api/Scratch.java`).
 - **Problem:** nothing rejects CR/LF. `addHeader("X-A", "v\r\nSet-Cookie: evil=1")` reaches the wire. Cookies are written with `(byte) char` truncation: `setCookie("n", "v\u010D\u010AX-Injected: 1")` emits CR LF even if the app strips `\r\n`. `;` in a cookie value unchecked. `AbstractHttpServicerFactory.java:282` feeds `IOException.getMessage()` into `new HttpStatus(code, msg)`.
 - **Fix direction:** validate in `HttpHeaderName`/`HttpHeaderValue`/`HttpStatus` constructors (reject < 0x20 except HTAB in values, and 0x7F; names RFC 7230 tokens); validate in `WritableHttpCookie` (ctor, `setValue`, `setDomain`, `setPath`, `addExtension`); in `StreamBuffer.write(CharSequence)`/`getAppendable` throw or substitute `?` for chars > 0x7F.
+- **Done:**
+  - New `SV/http/HttpContentValidator`: rejects with `IllegalArgumentException` (never strips or replaces; message gives the character code and index, not the text).
+    - Header name, cookie name: RFC token characters only, not empty.
+    - Header value, status message: visible US-ASCII, space and tab only.
+    - Cookie value, domain, path, extension: visible US-ASCII and space, except `;`. `null` domain/path still means unset.
+  - Applied in the constructors of `HttpHeaderName`, `HttpHeaderValue`, `HttpStatus` and in `WritableHttpCookie` (constructor, `setValue`, `setDomain`, `setPath`, `addExtension`). Being in the constructors, it covers every server implementation (socket, Lambda, servlet), not only the socket writer. `StreamBuffer.write(CharSequence)` left unchanged: everything that reaches it for the response head is now validated as US-ASCII.
+  - `AbstractHttpServicerFactory`: an `IOException` from servicing no longer puts its message in the status line (`new HttpException(INTERNAL_SERVER_ERROR, ex)`).
+  - Test `SV` `ResponseInjectionTest` (7 tests; the 5 rejection tests fail pre-fix, the 2 valid-content tests pass both ways).
+  - Modules: officeserver 195 / 0 failures / 18 skipped; officeserver_test 18 / 0; officeserver_default 598 / 0 / 26 skipped; web/officeweb 474 / 0. Other modules not run.
+- **Behaviour changes (approved by Daniel 2026-12-21):** (1) non-ASCII in a header value, status message or cookie is now an exception; before, a header value was sent with `?` in place of each such character and a cookie with the low byte of each character. (2) `;` in a cookie value is an exception. (3) Space, comma, quote and backslash in cookie values are still allowed although RFC 6265 excludes them; browsers accept them and they cannot inject.
 
-### 2.3 Malformed `Cookie` header throws on every cookie access — `todo`
+### 2.3 Malformed `Cookie` header throws on every cookie access — `in-progress`
 - **Where:** `SV/http/impl/MaterialisingHttpRequestCookies.java:203-215`. **Level:** Checked + Reproduced.
 - **Problem:** `Cookie: a="` throws `StringIndexOutOfBoundsException` (lone `"` matches as open and close; guard at :209 compares to `nameStart` not `valueStart`). `head` never cached so every call throws → 500 for every request from that browser.
 - **Fix direction:** strip quotes only when `valueEnd - valueStart >= 2`; guard `valueEnd < valueStart`.
@@ -470,3 +480,5 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-21 — Daniel: 1.11 and 1.12 deferred. Group 1 complete apart from those. Group 2 started.
 - 2026-12-21 — 2.1 performance fixed in working tree (rules unchanged), awaiting QA; single-segment question open.
 - 2026-12-21 — 2.1 approved and committed f2f18bc19f. 2.7 opened (single-segment path parameters). 2.2 next.
+- 2026-12-21 — 2.2 fixed in working tree, awaiting QA.
+- 2026-12-21 — 2.2 approved and committed 132e0bb08b. 2.3 started.
