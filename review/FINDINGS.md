@@ -263,12 +263,14 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
   - `JacksonHttpObjectResponderFactory`: `{"error":"<status message>"}`, never the exception message or class name. `MockWoofServer.assertJsonError` expects the same.
   - Tests: `ProcessAwareHttpResponseTest` (6 log tests), `DefaultJsonTest` (3 error tests), `JacksonJsonTest.testJacksonException` expectation changed.
 
-### 2.6 Malformed JWTs return 500; mixed key set rejects valid tokens — `in-progress`
+### 2.6 Malformed JWTs return 500; mixed key set rejects valid tokens — `done 72232dd16b`
 - **Where:** `web/officejwt/.../JwtHttpSecuritySource.java:420,435,450,461,467,488`. **Level:** Reproduced (`harness/web/JwtProbe.java`).
 - **Problem:** `Bearer hdr.%%%.sig` → "Illegal base64 character" 500; claims/header JSON `null` → NPE; `alg` `FOO` or `none` with signature → `valueOf` throws; `alg: HS256` vs RSA keys → validator ctor throws. With keys `[EC, RSA]` a valid RS256 token gets 500 (validator constructed outside the `try`); `[RSA, EC]` works.
 - **Fix direction:** catch `IllegalArgumentException` around both base64 decodes; null-check; `SignatureAlgorithm.forName` in a try; move validator construction inside the `try`; preferably restrict algorithm to the key's family. Design gaps (not bugs): token without `exp` accepted indefinitely; `aud`/`iss` not checked.
 
-### 2.7 Path parameter matches across `/` — `todo`
+- **Fix (committed):** `JwtHttpSecuritySource.authenticate`: null token, base64 decode failures (claims and header), JSON `null` claims/header, unknown algorithm (`SignatureAlgorithm.forName` in try) and validator construction (moved inside the `try`) all challenge with INVALID JWT. Tests: 9 added to `JwtHttpSecurityIntegrateTest` (all 9 failed before the fix, 8 of them with 500). Run: `-pl web/officejwt -amd` 7 modules, 142 tests, 0 failures. Not changed: design gaps (no `exp` accepted indefinitely; `aud`/`iss` not checked). Noticed: `multipleDecodeKeysActive` signs with key one both times, so never tested the second key (new `validWithKeysOfDifferentTypes` does).
+
+### 2.7 Path parameter matches across `/` — `in-progress`
 - **Where:** `WEB/route/ParameterWebRouteNode.java`, `WebRouterBuilder.java`. **Opened 2026-12-21 by Daniel from 2.1.**
 - **Problem:** `{param}` runs to the next literal character of the route and may cross `/`: `GET /user/1/orders/x` matches `/user/{id}` with `id="1/orders/x"`. Spring, JAX-RS, ASP.NET Core, Go, Express, Rails, Django, FastAPI and the prefix-tree routers all match a single segment by default and need an explicit form for the rest of the path. People reason about which handler and which security rule a URL reaches on that basis.
 - **Proposed direction (to confirm):** `{id}` stops at `/` (and `?`, `#`); keep parameters mixed within a segment (`{filename}.png`, `mix-{param}-in`); add an explicit rest-of-path form, for example `{*path}`, allowed only at the end.
@@ -509,3 +511,5 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-22 — 2.5 fix in working tree (log failures; JSON error only tells of the status). Awaiting wide run and QA.
 - 2026-12-22 — 2.5 wide run (`-pl server/officeserver -amd`, stress skipped): 56 modules, 2444 tests, 0 failures; Kotlin not compiled (sandbox). Awaiting QA.
 - 2026-12-22 — 2.5 approved and committed d183c19aed; 2.5 done. 2.6 started. Not verified: log output on Lambda. Possible new finding (not opened): `HttpException(status, message)` sends an empty body.
+- 2026-12-22 — 2.6 fix in working tree; awaiting QA.
+- 2026-12-22 — 2.6 approved and committed 72232dd16b; 2.6 done. 2.7 usage check started.
