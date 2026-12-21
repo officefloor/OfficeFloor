@@ -454,6 +454,31 @@ public abstract class AbstractHttpRequestParserTestCase {
 	}
 
 	/**
+	 * <p>
+	 * Ensures fails if Content-Length is beyond the range of a long.
+	 * <p>
+	 * Such a value must not wrap around to a negative (or small) entity length.
+	 * Otherwise, the parser moves backwards over the bytes of the request to
+	 * re-parse them as further requests.
+	 */
+	@Test
+	public void tooLong_ContentLengthBeyondLong() {
+		// 2^64 - 56, which wraps a long to -56
+		this.doInvalidMethodTest("POST /path HTTP/1.1\nContent-Length: 18446744073709551560\n\n",
+				HttpStatus.REQUEST_ENTITY_TOO_LARGE,
+				"Request entity must be less than maximum of " + MAX_ENTITY_LENGTH + " bytes");
+	}
+
+	/**
+	 * Ensures Content-Length beyond the range of a long must still be all digits.
+	 */
+	@Test
+	public void nonIntegerContentLengthValueBeyondLong() {
+		this.doInvalidMethodTest("POST /path HTTP/1.1\nContent-Length: 18446744073709551560X\n\nTEST",
+				HttpStatus.LENGTH_REQUIRED, "Content-Length header value must be an integer");
+	}
+
+	/**
 	 * Ensures the Content-Length contains a value.
 	 */
 	@Test

@@ -448,10 +448,17 @@ public class StreamBufferScanner {
 	/**
 	 * Scans a specific number of bytes.
 	 * 
-	 * @param numberOfBytes Number of bytes to scan.
+	 * @param numberOfBytes Number of bytes to scan. Must not be negative.
 	 * @return {@link StreamBufferByteSequence} to the scanned bytes.
+	 *         <code>null</code> if further bytes are required.
+	 * @throws IllegalArgumentException If negative number of bytes.
 	 */
 	public StreamBufferByteSequence scanBytes(long numberOfBytes) {
+
+		// Never scan backwards (would provide bytes already scanned)
+		if (numberOfBytes < 0) {
+			throw new IllegalArgumentException("Can not scan negative number of bytes (" + numberOfBytes + ")");
+		}
 
 		// Determine remaining bytes required
 		long requiredBytes = numberOfBytes - this.previousBuffersByteCount;

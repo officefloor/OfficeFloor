@@ -286,6 +286,12 @@ public class HttpRequestParser extends StreamBufferScanner {
 	private ByteSequence entity = null;
 
 	/**
+	 * Creates the {@link HttpException} for the entity being too large. This
+	 * includes the Content-Length being beyond the range of a <code>long</code>.
+	 */
+	private final Supplier<HttpException> exceptionEntityTooLarge;
+
+	/**
 	 * Initiate.
 	 * 
 	 * @param metaData
@@ -293,6 +299,9 @@ public class HttpRequestParser extends StreamBufferScanner {
 	 */
 	public HttpRequestParser(HttpRequestParserMetaData metaData) {
 		this.metaData = metaData;
+		this.exceptionEntityTooLarge = () -> new HttpException(
+				new HttpStatus(HttpStatus.REQUEST_ENTITY_TOO_LARGE.getStatusCode(),
+						"Request entity must be less than maximum of " + metaData.maxEntityLength + " bytes"));
 	}
 
 	/**
@@ -589,13 +598,13 @@ public class HttpRequestParser extends StreamBufferScanner {
 							throw new HttpException(new HttpStatus(HttpStatus.LENGTH_REQUIRED.getStatusCode(),
 									"Content-Length header value must be an integer"));
 						}
-						this.contentLength = headerValue.toLong(exceptionInvalidContentLengthValue);
+						// (beyond a long is always beyond the maximum entity length)
+						this.contentLength = headerValue.toLong(exceptionInvalidContentLengthValue,
+								this.exceptionEntityTooLarge);
 
 						// Determine if content length too long
 						if (this.contentLength > this.metaData.maxEntityLength) {
-							throw new HttpException(new HttpStatus(HttpStatus.REQUEST_ENTITY_TOO_LARGE.getStatusCode(),
-									"Request entity must be less than maximum of " + this.metaData.maxEntityLength
-											+ " bytes"));
+							throw this.exceptionEntityTooLarge.get();
 						}
 					}
 

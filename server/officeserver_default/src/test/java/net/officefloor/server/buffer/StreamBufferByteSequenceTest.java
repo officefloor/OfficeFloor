@@ -462,10 +462,43 @@ public class StreamBufferByteSequenceTest {
 	 */
 	@Test
 	public void toLong() throws IOException {
-		StreamBufferByteSequence sequence = this.writeContentToSequence("9876543210",
-				ServerHttpConnection.HTTP_CHARSET);
-		assertEquals(9876543210L, sequence.toLong((character) -> new IOException("Should not occur")),
-				"Incorrect long value");
+		assertEquals(9876543210L, this.toLong("9876543210"), "Incorrect long value");
+	}
+
+	/**
+	 * Ensure can obtain the maximum long value.
+	 */
+	@Test
+	public void toMaxLong() throws IOException {
+		assertEquals(Long.MAX_VALUE, this.toLong(String.valueOf(Long.MAX_VALUE)), "Incorrect long value");
+	}
+
+	/**
+	 * Ensure leading zeros do not make the value beyond a long.
+	 */
+	@Test
+	public void toLongWithLeadingZeros() throws IOException {
+		assertEquals(42L, this.toLong("000000000000000000000000000042"), "Incorrect long value");
+	}
+
+	/**
+	 * Ensure value beyond a long fails, rather than providing a value that is not
+	 * the value of the digits (such as wrapping around to a negative value).
+	 */
+	@Test
+	public void toLongBeyondLong() throws IOException {
+		for (String beyond : new String[] { "9223372036854775808", "18446744073709551560", "18446744073709551616",
+				"99999999999999999999999999999999" }) {
+			StreamBufferByteSequence sequence = this.writeContentToSequence(beyond,
+					ServerHttpConnection.HTTP_CHARSET);
+			Exception exception = new Exception("BEYOND");
+			try {
+				long value = sequence.toLong((character) -> new Exception("Should be all digits"), () -> exception);
+				fail("Should not be successful for " + beyond + " (value " + value + ")");
+			} catch (Exception ex) {
+				assertSame(exception, ex, "Incorrect cause for " + beyond);
+			}
+		}
 	}
 
 	/**
@@ -473,10 +506,40 @@ public class StreamBufferByteSequenceTest {
 	 */
 	@Test
 	public void invalidLong() throws IOException {
-		StreamBufferByteSequence sequence = this.writeContentToSequence("invalid", ServerHttpConnection.HTTP_CHARSET);
+		this.doInvalidLongTest("invalid");
+	}
+
+	/**
+	 * Ensure invalid long takes precedence over being beyond a long, as the value
+	 * is not a number.
+	 */
+	@Test
+	public void invalidLongBeyondLong() throws IOException {
+		this.doInvalidLongTest("18446744073709551560X");
+	}
+
+	/**
+	 * Obtains the long value, expecting it to be valid.
+	 * 
+	 * @param content Content of digits.
+	 * @return Long value.
+	 */
+	private long toLong(String content) throws IOException {
+		StreamBufferByteSequence sequence = this.writeContentToSequence(content, ServerHttpConnection.HTTP_CHARSET);
+		return sequence.toLong((character) -> new IOException("Should not be invalid digit"),
+				() -> new IOException("Should not be beyond long"));
+	}
+
+	/**
+	 * Undertakes test for content not being a long.
+	 * 
+	 * @param content Content that is not a long.
+	 */
+	private void doInvalidLongTest(String content) throws IOException {
+		StreamBufferByteSequence sequence = this.writeContentToSequence(content, ServerHttpConnection.HTTP_CHARSET);
 		Exception exception = new Exception("TEST");
 		try {
-			sequence.toLong((character) -> exception);
+			sequence.toLong((character) -> exception, () -> new Exception("Should be invalid digit"));
 			fail("Should not be successful");
 		} catch (Exception ex) {
 			assertSame(exception, ex, "Incorrect cause");

@@ -837,6 +837,32 @@ public class StreamBufferScannerTest {
 	}
 
 	/**
+	 * Ensure not able to scan a negative number of bytes, as doing so would move
+	 * backwards to bytes already scanned.
+	 */
+	@Test
+	public void scanNegativeBytes() {
+
+		// Create the scanner (and scan past first bytes)
+		StreamBufferScanner scanner = createScanner(1, 2, 3, 4, 5, 6);
+		scanner.scanBytes(3);
+
+		// Should not scan backwards
+		try {
+			scanner.scanBytes(-3);
+			fail("Should not be successful");
+		} catch (IllegalArgumentException ex) {
+			assertEquals("Can not scan negative number of bytes (-3)", ex.getMessage(), "Incorrect cause");
+		}
+
+		// Should continue from same position
+		StreamBufferByteSequence sequence = scanner.scanBytes(3);
+		for (int i = 0; i < 3; i++) {
+			assertEquals(i + 4, sequence.byteAt(i), "Incorrect byte");
+		}
+	}
+
+	/**
 	 * Ensure can scan in fixed set of bytes.
 	 */
 	@Test
