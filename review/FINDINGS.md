@@ -163,12 +163,20 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 - **Done:** `buffer.duplicate()` in `BufferPoolServerOutputStream.write(ByteBuffer)` (the one place a handler's buffer enters a response; `ServerWriter.write(ByteBuffer)` and the `ProcessAware*` wrappers delegate to it). Done there rather than at compaction so every server implementation is covered and the socket/TLS write paths (which also move the position) need no change. Tests: `BufferPoolServerOutputStreamTest.byteBufferNotChangedBySending` (officeserver) and `HttpServerSocketManagedObjectSourceTest.writeCachedByteBufferForManyResponses` (officeserver_default); both fail pre-fix (second response was 204 with no content). Modules: officeserver 188 tests / 0 failures / 18 skipped; officeserver_default 589 / 0 / 26 skipped.
 - **Cost:** one small object per `write(ByteBuffer)`. Callers that already duplicate now duplicate twice; harmless, their `duplicate()` can be removed later.
 
-### 1.10 Socket server low-severity items — `in-progress`
+### 1.10 Socket server low-severity items — `done 350c741dce`
 - `SD/SocketManager.java:487`: `this.socketSendBufferSize = socketReceiveBufferSize;` ignores the constructor argument. **Checked.**
 - `SD/SocketManager.java:1004-1026`: if `safelyHandleEvent` throws an uncaught type, the rest of the drained batch is dropped (other connections' queued responses lost). Plausible. Fix: per-event try/catch closing only the offending connection.
 - `SD/SocketManager.java` `terminate`/`unsafeWriteResponse`: file buffers dropped on close never get `callback.complete(file, false)` (file descriptor leak). By reading. (Response buffers arriving for a terminated connection are now released — fixed in 1.4.)
 - `SD/buffer/StreamBufferByteSequence.java:523`: `low > 10` should be `> 9`; `%3:` decodes as if `:` were a hex digit. By reading.
 - `SD/buffer/StreamBufferScanner.java:197`: `bufferLongByteCount < currentBufferScanStart` heuristic misfires for a keep-alive request at non-zero offset with first read < 8 bytes; results still correct in fuzz. By reading.
+- **Done** — all five confirmed with a failing test first:
+  - Send buffer: `SocketManager` now uses the `socketSendBufferSize` argument. No change with defaults (send defaults to the receive size). Test `ConnectionFailureSocketManagerTest.sendBufferSizeAsConfigured`.
+  - Dropped batch: a `ResponseHeaderWriter` throwing a `RuntimeException` was caught by the key loop against the *pipe's* key, which is ignored silently: the remaining queued responses (other connections) were lost and the failing connection was left open. Now each event is handled in its own try/catch; safe-write and flush handlers close only the offending connection. Test `responseFailureDoesNotLoseResponsesOfOtherConnections`.
+  - File callbacks: new `StreamBufferUtil.releaseUnwritten(head)` (officeserver) notifies `complete(file, false)` then releases; used in `SocketManager.terminate`, the response-after-terminated path, and the TLS servicer (`release()` and response-after-terminated). TLS `release()` also now releases `currentAppToWrapBuffer` (responses queued for encryption were never released). Plain `complete(file, true)` now runs after the buffer is moved off the write list, so a throwing callback cannot be notified twice. Tests `notifyFileNotWritten…` (4, plain and TLS).
+  - `%3:`: `low > 9`. Test `StreamBufferByteSequenceTest.onlyHexadecimalDigitsInUriEncoding` (every printable character in both digit positions).
+  - **Scanner `buildLong` — was a real bug, not low severity.** With bytes of the long already built, and the long not at the start of the buffer, a later call read the long from the scan start and skipped the built bytes. A keep-alive request after another request, whose first read had fewer than 8 bytes, was serviced with a different method: `GEGET /x` was serviced as `GET /x`. Fix: read directly only when no bytes are built (`bufferLongByteCount == 0`); otherwise append as before. Tests `StreamBufferScannerTest.buildLongOverMultipleReadsIntoSameBufferNotAtStart` and new `FragmentedFollowingRequestHttpRequestParserTest`.
+  - Modules: officeserver 188 tests / 0 failures / 18 skipped; officeserver_default 598 / 0 / 26 skipped. Stress set not run.
+- **Noticed, not changed:** TLS encrypts a whole file response into memory regardless of how fast the client reads (and calls `complete(file, true)` once encrypted, not once sent), so a large file to a slow TLS client is held in memory — the 1.6 write backpressure does not cover it. TLS `complete(file, true)` is still called before the buffer is moved on, so a throwing callback there could be notified twice. `StreamBufferScanner.skipBytes` of fewer bytes than are built leaves `currentBufferScanStart` before the remaining built bytes; the parser never does this, not tested.
 
 ### 1.11 Half-closed client gets no response for a request still being serviced — `todo` (low priority)
 - **Where:** `SD/SocketManager.java` read loop (`bytesRead < 0` → `terminteSelectionKey`).
@@ -431,3 +439,5 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-21 — 1.8 approved and committed 4e72a8be81. 1.9 started.
 - 2026-12-21 — 1.9 fixed in working tree, awaiting QA.
 - 2026-12-21 — 1.9 approved and committed 684ecc1a7f. 1.10 started.
+- 2026-12-21 — 1.10 (all five items) fixed in working tree, awaiting QA. Scanner item was a real method-misparse bug.
+- 2026-12-21 — 1.10 approved and committed 350c741dce. 1.11 started.
