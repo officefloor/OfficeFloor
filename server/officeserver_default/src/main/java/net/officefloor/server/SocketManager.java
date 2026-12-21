@@ -1142,8 +1142,8 @@ public class SocketManager {
 		private boolean isGoingToFlush = false;
 
 		/**
-		 * Request {@link StreamBuffer} instances to be released with the current
-		 * request.
+		 * Filled request {@link StreamBuffer} instances to be released with the next
+		 * {@link SocketRequest}. See {@link SocketRequest#headRequestBuffer}.
 		 */
 		private StreamBuffer<ByteBuffer> releaseRequestBuffers = null;
 
@@ -1249,14 +1249,9 @@ public class SocketManager {
 			socketRequest.responseHeaderWriter = responseHeaderWriter;
 			socketRequest.headResponseBuffer = headResponseBuffer;
 
-			// Response written (so release all request buffers)
-			while (socketRequest.headRequestBuffer != null) {
-				StreamBuffer<ByteBuffer> release = socketRequest.headRequestBuffer;
-				socketRequest.headRequestBuffer = socketRequest.headRequestBuffer.next;
-
-				// Must release buffer after released from chain
-				release.release();
-			}
+			// Request buffers are not released here, as they may also contain the
+			// bytes of earlier pipelined requests that are yet to write a response.
+			// They are released below once all earlier requests have responded.
 
 			// Prepare the pooled response buffers
 			StreamBuffer<ByteBuffer> prepareBuffer = headResponseBuffer;
@@ -1375,6 +1370,16 @@ public class SocketManager {
 						if (isReleaseStreamBuffer) {
 							streamBuffer.release();
 						}
+					}
+
+					// Head request and all requests before it have now responded.
+					// Therefore, no request is using the head's request buffers.
+					while (this.head.headRequestBuffer != null) {
+						StreamBuffer<ByteBuffer> release = this.head.headRequestBuffer;
+						this.head.headRequestBuffer = this.head.headRequestBuffer.next;
+
+						// Must release buffer after released from chain
+						release.release();
 					}
 
 					// Compacted head response, so move onto next request
@@ -1910,8 +1915,16 @@ public class SocketManager {
 		private final AcceptedSocketServicer<R> acceptedSocket;
 
 		/**
+		 * <p>
 		 * Head request {@link StreamBuffer} of the linked list of {@link StreamBuffer}
 		 * instances.
+		 * <p>
+		 * These are the read {@link StreamBuffer} instances filled since the previous
+		 * {@link SocketRequest}. They contain bytes of this {@link SocketRequest} and
+		 * possibly bytes of earlier pipelined {@link SocketRequest} instances, but
+		 * never bytes of a later {@link SocketRequest}. Therefore, they are only
+		 * released once this and all earlier {@link SocketRequest} instances have
+		 * written their response.
 		 */
 		private StreamBuffer<ByteBuffer> headRequestBuffer;
 
