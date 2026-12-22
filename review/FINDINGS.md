@@ -294,12 +294,12 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 
 - **Decision (Daniel, 2026-12-22):** roll back. In `ManagedFunctionContainerImpl.FlowCompletionImpl.flowComplete`, when the flow failed, disregard governance that is active but not required by the calling function, before running the callback. Governance the calling function itself requires is left alone. The escalation-handler case is finding 3.15.
 
-### 3.2 Process completes twice on an unhandled failure — `in-progress`
+### 3.2 Process completes twice on an unhandled failure — `done 12d4b91b47`
 - **Where:** `EX/thread/ThreadStateImpl.java:660-689`, `EX/process/ProcessStateImpl.java:387`. **Level:** Checked + Reproduced (`harness/threading/DoubleCallbackTest.java`, `DoubleCompleteTest.java`).
 - **Problem:** `handleEscalation` chains `this.complete()` before `spawnThreadState(..., true)`; failing thread leaves `activeThreads` so the process completes, then the escalation thread joins the completed process and completes it again. Process `FlowCallback`, `Executive.processComplete`, `ThreadLocalAwareExecutor.processComplete`, profiler all fire twice; process-scoped managed objects unload before the escalation handler runs.
 - **Fix direction:** register the escalation thread state before completing the failing thread; add an already-complete guard in `ProcessStateImpl.threadComplete`.
 
-### 3.3 `StackOverflowError` cancelling a flow with a pending spawn — `todo`
+### 3.3 `StackOverflowError` cancelling a flow with a pending spawn — `in-progress`
 - **Where:** `EX/flow/FlowImpl.java:503`. **Level:** Checked + Reproduced (`SpawnThenThrowTest.java`).
 - **Problem:** `FunctionLogicFunctionState.cancel()` returns `FlowImpl.this.cancel()`, which cancels each active function including itself. A function that calls `doFlow` on a spawn-thread flow and then throws gets `StackOverflowError`.
 - **Fix direction:** `cancel()` returns an operation removing itself from `activeFunctions` and completing the flow if last. Must not return null until 3.4 is fixed — do 3.4 first.
@@ -533,3 +533,6 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-22 — 3.1 decision: roll back for the `FlowCallback` case; 3.15 opened for the escalation-handler case. 3.1 started.
 - 2026-12-22 — 3.1 fix in working tree (`ManagedFunctionContainerImpl.FlowCompletionImpl.flowComplete`; test `DisregardGovernanceOnFlowFailureTest`, 1 of 4 failed before). Run: officeframe, officecompiler, officegovern, officeweb_configuration, officejdbc, officejpa: 2978 tests, 0 failures, 23 skipped. Manually managed governance unaffected (`requiredGovernance` is null). Not run: other modules, stress. Awaiting QA.
 - 2026-12-22 — 3.1 approved and committed 035b8c4e21; 3.1 done. 3.2 started.
+- 2026-12-22 — 3.2 fix in working tree: `ThreadStateImpl.handleEscalation` starts the OfficeFloor escalation thread state before completing the failing thread state; `ProcessStateImpl.threadComplete` completes only once (`isComplete`). Test `ProcessCompleteOnceOnFailureTest` (2, both failed before). Run: officeframe, officecompiler, officegovern, officeserver, officeserver_test, officeserver_default, officeweb, officeweb_security, woof, officejdbc, officejpa: 4270 tests, 0 failures, 67 skipped. Not run: other modules, stress. Awaiting QA.
+- 2026-12-22 — 3.1/3.2 checked against ~/OfficeSpring (Daniel asked): copy of the repository in scratch (not edited), tests run with this branch's compiled classes of officeframe, officeserver, officeserver_default, officeweb, officejson_default in place of the installed 4.1.0 jars (surefire `maven.test.dependency.excludes` + `maven.test.additionalClasspath`). Spring Integration 16, Spring Data Integration 9 (`SpringDataTest`), REST Spring Boot Starter Tests 306 (incl. `OfficeFloorGovernanceTest` 3, `OfficeFloorDataJpaTest` 31, `OfficeFloorEscalationTest` 4), Spring REST Governance tutorial 2: 0 failures. Mockito needed `-javaagent` in the sandbox (self-attach blocked). Rest of OfficeSpring not run.
+- 2026-12-22 — 3.2 approved and committed 12d4b91b47; 3.2 done. 3.3 started.
