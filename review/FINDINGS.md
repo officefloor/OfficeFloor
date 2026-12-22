@@ -299,7 +299,7 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 - **Problem:** `handleEscalation` chains `this.complete()` before `spawnThreadState(..., true)`; failing thread leaves `activeThreads` so the process completes, then the escalation thread joins the completed process and completes it again. Process `FlowCallback`, `Executive.processComplete`, `ThreadLocalAwareExecutor.processComplete`, profiler all fire twice; process-scoped managed objects unload before the escalation handler runs.
 - **Fix direction:** register the escalation thread state before completing the failing thread; add an already-complete guard in `ProcessStateImpl.threadComplete`.
 
-### 3.3 `StackOverflowError` cancelling a flow with a pending spawn — `in-progress`
+### 3.3 `StackOverflowError` cancelling a flow with a pending spawn — `done 657d6e7211`
 - **Where:** `EX/flow/FlowImpl.java:503`. **Level:** Checked + Reproduced (`SpawnThenThrowTest.java`).
 - **Problem:** `FunctionLogicFunctionState.cancel()` returns `FlowImpl.this.cancel()`, which cancels each active function including itself. A function that calls `doFlow` on a spawn-thread flow and then throws gets `StackOverflowError`.
 - **Fix direction:** `cancel()` returns an operation removing itself from `activeFunctions` and completing the flow if last. Must not return null until 3.4 is fixed — do 3.4 first.
@@ -310,7 +310,7 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 - **Real trigger (by reading):** `flow.cancel()` returns null for an empty flow; during thread-level escalation an empty flow in `activeFlows` makes cancel of other flows partial, so their function-bound managed objects are never unloaded.
 - **Fix direction:** assign in the loop at 135; return `nextPreviousFunction` at 244; return a new promise for the head rather than executing inline.
 
-### 3.5 Default timeout of 0 fails any asynchronously sourced managed object — `todo`
+### 3.5 Default timeout of 0 fails any asynchronously sourced managed object — `in-progress`
 - **Where:** `EX/managedobject/ManagedObjectContainerImpl.java:332, 1121`; defaults at `ManagedObjectBuilderImpl:102`, compiler `ManagedObjectSourceNodeImpl:154`. **Level:** Checked + Reproduced (`ZeroTimeoutTest.java`).
 - **Fix direction:** treat 0 as no timeout (`timeout > 0 && idleTime > timeout`) at both sites, or a sane default. Interacts with 6.x early-timeout clock finding.
 
@@ -538,3 +538,5 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-22 — 3.2 approved and committed 12d4b91b47; 3.2 done. 3.3 started.
 - 2026-12-22 — 3.4 taken before 3.3 (3.3 depends on it). Fix in working tree: `LinkedListSetPromise` assigns the translate in the head loop, returns the previous chain when remaining entries have nothing, and returns a new promise after the previous chain so the head is executed indicating its own thread state/team. Test `LinkedListSetPromiseTest` (7; 3 failed before). Awaiting QA. Note: a `-pl` run must include `core/officeframe`, else other modules use the installed jar.
 - 2026-12-22 — 3.4 approved and committed ede1bd661b; 3.4 done. Back to 3.3.
+- 2026-12-22 — 3.3 fix in working tree: `FlowImpl.FunctionLogicFunctionState.cancel()` cancels only itself (removes from active functions via `managedFunctionComplete`, completing the flow if last); `isComplete` guards execute after cancel and cancel after execute. Test `FailAfterSpawnThreadStateTest` (3; all `StackOverflowError` before). Awaiting QA.
+- 2026-12-22 — 3.3 approved and committed 657d6e7211; 3.3 done. 3.5 started.
