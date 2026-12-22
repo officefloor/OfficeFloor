@@ -1058,6 +1058,27 @@ public class ManagedFunctionContainerImpl<M extends ManagedFunctionLogicMetaData
 						}
 					}
 
+					// Disregard governance of the failed flow.
+					// (The failure being handled by the callback must not result in
+					// the governance later being enforced, for example a transaction
+					// committing work that failed part way. Governance required by
+					// this function is kept, as this function is then recovering
+					// from the failure within its governance.)
+					if ((escalation != null) && (container.requiredGovernance != null)) {
+						ThreadState threadState = container.flow.getThreadState();
+						FunctionState disregardGovernance = null;
+						for (int i = 0; i < container.requiredGovernance.length; i++) {
+							if ((!container.requiredGovernance[i]) && (threadState.isGovernanceActive(i))) {
+								disregardGovernance = Promise.then(disregardGovernance,
+										threadState.getGovernanceContainer(i).disregardGovernance());
+							}
+						}
+						if (disregardGovernance != null) {
+							// Disregard, then return to undertake the callback
+							return Promise.then(disregardGovernance, this);
+						}
+					}
+
 					// Remove callback
 					container.awaitingFlowCompletions.removeEntry(FlowCompletionImpl.this);
 
