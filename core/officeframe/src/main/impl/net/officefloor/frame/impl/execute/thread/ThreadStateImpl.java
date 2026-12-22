@@ -628,6 +628,13 @@ public class ThreadStateImpl extends AbstractLinkedListSetEntry<ThreadState, Pro
 		cleanUpFunctions = Promise.then(cleanUpFunctions,
 				LinkedListSetPromise.all(this.activeFlows, (flow) -> flow.cancel()));
 
+		// Completion of this thread state.
+		// (Undertaken after starting the handling by OfficeFloor, as otherwise this
+		// being the last thread state completes the process before the failure is
+		// handled. The thread state handling the failure would then complete the
+		// process again.)
+		FunctionState completeFunction = null;
+
 		// Handle based on escalation level
 		switch (this.escalationLevel) {
 		case OFFICE:
@@ -659,7 +666,7 @@ public class ThreadStateImpl extends AbstractLinkedListSetEntry<ThreadState, Pro
 
 			// Complete the thread (as thread escalation)
 			this.escalationLevel = EscalationLevel.OFFICE_FLOOR;
-			cleanUpFunctions = Promise.then(cleanUpFunctions, this.complete());
+			completeFunction = this.complete();
 
 			// Capture the escalation for the thread
 			// (all further escalations are for clean up of thread state)
@@ -669,7 +676,7 @@ public class ThreadStateImpl extends AbstractLinkedListSetEntry<ThreadState, Pro
 
 				// Determine if completion (as handles thread escalation)
 				if (this.completion != null) {
-					return cleanUpFunctions;
+					return Promise.then(cleanUpFunctions, completeFunction);
 				}
 			}
 
@@ -684,8 +691,11 @@ public class ThreadStateImpl extends AbstractLinkedListSetEntry<ThreadState, Pro
 				// Escalation threads can not spawn further escalations threads
 				if (!this.isEscalationHandling) {
 					// Spawn escalation thread state to handle
-					return Promise.then(cleanUpFunctions, this.processState
-							.spawnThreadState(escalationFlow.getManagedFunctionMetaData(), escalation, null, true));
+					// (registers the thread state with the process before completing this
+					// thread state, so the process stays active for handling the failure)
+					FunctionState handleFunction = this.processState
+							.spawnThreadState(escalationFlow.getManagedFunctionMetaData(), escalation, null, true);
+					return Promise.then(cleanUpFunctions, Promise.then(handleFunction, completeFunction));
 				}
 			}
 
@@ -694,7 +704,7 @@ public class ThreadStateImpl extends AbstractLinkedListSetEntry<ThreadState, Pro
 		}
 
 		// Logged error
-		return cleanUpFunctions;
+		return Promise.then(cleanUpFunctions, completeFunction);
 	}
 
 	@Override

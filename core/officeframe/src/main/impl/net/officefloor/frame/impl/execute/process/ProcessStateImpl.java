@@ -152,6 +152,13 @@ public class ProcessStateImpl implements ProcessState {
 	private boolean isCancelled = false;
 
 	/**
+	 * Indicates if this {@link ProcessState} is complete. Only accessed under the
+	 * main {@link ThreadState} safety (as is the active {@link ThreadState}
+	 * listing).
+	 */
+	private boolean isComplete = false;
+
+	/**
 	 * Initiate.
 	 * 
 	 * @param processMetaData          {@link ProcessMetaData} for this
@@ -385,6 +392,14 @@ public class ProcessStateImpl implements ProcessState {
 
 				// Remove thread from active thread listing
 				if (process.activeThreads.removeEntry(thread)) {
+
+					// Only complete the process once.
+					// (A thread state started after the process completed must not
+					// complete the process again.)
+					if (process.isComplete) {
+						return null;
+					}
+					process.isComplete = true;
 
 					// Clean up process
 					FunctionState cleanUpFunctions = null;
