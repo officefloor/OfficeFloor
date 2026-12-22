@@ -447,6 +447,12 @@ public class FlowImpl extends AbstractLinkedListSetEntry<Flow, ThreadState> impl
         private final FunctionLogic functionLogic;
 
         /**
+         * Indicates if executed or cancelled. Once either, this is no longer an active
+         * function of the {@link Flow}.
+         */
+        private boolean isComplete = false;
+
+        /**
          * Instantiate.
          *
          * @param functionLogic {@link FunctionLogic}.
@@ -494,13 +500,41 @@ public class FlowImpl extends AbstractLinkedListSetEntry<Flow, ThreadState> impl
 
         @Override
         public FunctionState execute(FunctionStateContext context) throws Throwable {
+
+            // Do nothing if cancelled
+            if (this.isComplete) {
+                return null;
+            }
+            this.isComplete = true;
+
+            // Undertake the function logic
             FlowImpl.this.activeFunctions.removeEntry(this);
             return this.functionLogic.execute(FlowImpl.this);
         }
 
         @Override
         public FunctionState cancel() {
-            return FlowImpl.this.cancel();
+            // Only cancel this function.
+            // (Cancelling the flow cancels each of its active functions. Therefore,
+            // cancelling the flow from here would have the flow cancel this function
+            // again, without end.)
+            return new FlowOperation() {
+                @Override
+                public FunctionState execute(FunctionStateContext context) throws Throwable {
+
+                    // Easy access to function
+                    FunctionLogicFunctionState function = FunctionLogicFunctionState.this;
+
+                    // Do nothing if already executed or cancelled
+                    if (function.isComplete) {
+                        return null;
+                    }
+                    function.isComplete = true;
+
+                    // No longer active function (completes the flow, if last function)
+                    return FlowImpl.this.managedFunctionComplete(function, null, null);
+                }
+            };
         }
 
         @Override
