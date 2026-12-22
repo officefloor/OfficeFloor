@@ -287,12 +287,14 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 
 ## Group 3 — Transactions and the execution core
 
-### 3.1 Transaction commits when a governed function fails and a `FlowCallback` handles it — `needs-decision`
+### 3.1 Transaction commits when a governed function fails and a `FlowCallback` handles it — `done 035b8c4e21`
 - **Where:** `EX/flow/FlowImpl.java:345-375`, `EX/function/ManagedFunctionContainerImpl.java:~1031`; only disregard-on-failure is `EX/thread/ThreadStateImpl.java:652-658`. **Level:** Reproduced (`harness/managed-objects/CallbackGovTest.java`).
 - **Scenario:** A (not governed) calls `doFlow(B, callback)` same thread; B governed, throws; callback swallows. Result `enforced=true, disregarded=false`. Same flow with a spawned thread state → `disregarded=true`. No existing test pins either.
 - **Decision needed from Daniel:** should a failure swallowed by a `FlowCallback` roll back? Related: an escalation handler function requiring the same governance keeps the transaction alive and it later commits.
 
-### 3.2 Process completes twice on an unhandled failure — `todo`
+- **Decision (Daniel, 2026-12-22):** roll back. In `ManagedFunctionContainerImpl.FlowCompletionImpl.flowComplete`, when the flow failed, disregard governance that is active but not required by the calling function, before running the callback. Governance the calling function itself requires is left alone. The escalation-handler case is finding 3.15.
+
+### 3.2 Process completes twice on an unhandled failure — `in-progress`
 - **Where:** `EX/thread/ThreadStateImpl.java:660-689`, `EX/process/ProcessStateImpl.java:387`. **Level:** Checked + Reproduced (`harness/threading/DoubleCallbackTest.java`, `DoubleCompleteTest.java`).
 - **Problem:** `handleEscalation` chains `this.complete()` before `spawnThreadState(..., true)`; failing thread leaves `activeThreads` so the process completes, then the escalation thread joins the completed process and completes it again. Process `FlowCallback`, `Executive.processComplete`, `ThreadLocalAwareExecutor.processComplete`, profiler all fire twice; process-scoped managed objects unload before the escalation handler runs.
 - **Fix direction:** register the escalation thread state before completing the failing thread; add an already-complete guard in `ProcessStateImpl.threadComplete`.
@@ -353,6 +355,11 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 - `EX/clock/ClockFactoryImpl.java:83-86`: `clock.run()` reschedules itself then :86 schedules again — two update chains per clock (by reading; verify).
 
 ---
+
+### 3.15 Escalation handler requiring the same governance commits the failed transaction — `todo`
+- **Opened 2026-12-22 by Daniel from 3.1.** **Where:** `EX/thread/ThreadStateImpl.handleEscalation` (`OFFICE` case), `ManagedFunctionContainerImpl` governance set up (~386-417). **Level:** read, not reproduced.
+- **Problem:** an office escalation handler function is created with `isEnforceGovernance=false`, so governance it does not require is disregarded when it starts. If the handler requires the same governance, the governance of the failed function stays active and later commits with the handler's work.
+- **Fix direction (to confirm):** disregard active governance before the handler function starts, so the handler gets a fresh one. Report which existing tests rely on the current behaviour before changing.
 
 ## Group 4 — Configuration that compiles but is wrong (matters most for AI-written YAML)
 
@@ -523,3 +530,6 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-22 — 2.7 decision (Daniel): single-segment matching with explicit `{*path}` for the rest of the path. Fix in working tree, awaiting QA: `HttpInputPathSegment.isRestOfPath`, `WebRouterBuilder` (parses `{*name}`, must end the route, `REST_OF_PATH` choice after parameter choice), new `RestOfPathWebRouteNode`, `ParameterWebRouteNode` stops at `/`, `HttpInputPathImpl.isMatchPath` the same; tests in `AbstractWebRouterTest`; `{path}` in `AbstractWebArchitectVerification` now `{*path}`; docs/yaml-endpoint-configuration.md. Open points raised with Daniel: `*` is not allowed in Windows file names (REST route files); OpenAPI path key would contain `{*path}`.
 - 2026-12-22 — 2.7 form changed (Daniel) from `{*path}` to `{path+}` (`*` is not allowed in Windows file names; `+` is, and is the AWS API Gateway form). OpenAPI lists it as `{path}` (`OpenApiEmployer`, `DefaultOpenApiOperationBuilder`; tests `testRestOfPathParameter`, `testRestOfPathHttpParameters`). Awaiting QA.
 - 2026-12-22 — 2.7 approved and committed 0cd5948aa1; 2.7 done. Group 2 complete. Left open: OfficeBuild `RequestRecorder` does not know `{path+}`; deployed applications not checked; `{path+}` file name not tried on Windows. Group 3 next (3.1 needs Daniel's design decision).
+- 2026-12-22 — 3.1 decision: roll back for the `FlowCallback` case; 3.15 opened for the escalation-handler case. 3.1 started.
+- 2026-12-22 — 3.1 fix in working tree (`ManagedFunctionContainerImpl.FlowCompletionImpl.flowComplete`; test `DisregardGovernanceOnFlowFailureTest`, 1 of 4 failed before). Run: officeframe, officecompiler, officegovern, officeweb_configuration, officejdbc, officejpa: 2978 tests, 0 failures, 23 skipped. Manually managed governance unaffected (`requiredGovernance` is null). Not run: other modules, stress. Awaiting QA.
+- 2026-12-22 — 3.1 approved and committed 035b8c4e21; 3.1 done. 3.2 started.
