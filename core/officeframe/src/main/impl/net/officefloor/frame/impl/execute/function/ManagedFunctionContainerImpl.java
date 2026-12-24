@@ -580,6 +580,29 @@ public class ManagedFunctionContainerImpl<M extends ManagedFunctionLogicMetaData
 		}
 	}
 
+	/**
+	 * Determines if the {@link Governance} is required by a function awaiting on
+	 * this function. That is a function in progress that invoked this function
+	 * (or a previous function to this function) and continues once it completes.
+	 * 
+	 * @param governanceIndex Index of the {@link Governance}.
+	 * @return <code>true</code> if a function awaiting on this function requires
+	 *         the {@link Governance}.
+	 */
+	private boolean isGovernanceRequiredByOwner(int governanceIndex) {
+		BlockState owner = this.parallelOwner;
+		while (owner != null) {
+			if (owner instanceof ManagedFunctionContainerImpl) {
+				boolean[] ownerRequiredGovernance = ((ManagedFunctionContainerImpl<?>) owner).requiredGovernance;
+				if ((ownerRequiredGovernance != null) && (ownerRequiredGovernance[governanceIndex])) {
+					return true;
+				}
+			}
+			owner = owner.getParallelOwner();
+		}
+		return false;
+	}
+
 	@Override
 	public FunctionState handleEscalation(Throwable escalation, EscalationCompletion completion) {
 
@@ -608,6 +631,22 @@ public class ManagedFunctionContainerImpl<M extends ManagedFunctionLogicMetaData
 
 				// Complete this flow (handling escalating)
 				handleFunctions = Promise.then(handleFunctions, this.complete(null, null));
+
+				// Disregard the active governance, as it is of the failed function.
+				// (Handler requiring the same governance is to be under new governance.
+				// Otherwise, the changes of the failed function are enforced with it.
+				// Governance required by a function awaiting on this function is kept,
+				// as that function continues on within its governance.)
+				if (this.requiredGovernance != null) {
+					for (int i = 0; i < this.requiredGovernance.length; i++) {
+						if ((threadState.isGovernanceActive(i)) && (!this.isGovernanceRequiredByOwner(i))) {
+							handleFunctions = Promise.then(handleFunctions,
+									threadState.getGovernanceContainer(i).disregardGovernance());
+						}
+					}
+				}
+
+				// Handle the escalation
 				handleFunctions = Promise.then(handleFunctions, escalationFunction);
 
 			} else {

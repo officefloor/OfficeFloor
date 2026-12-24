@@ -647,6 +647,16 @@ public class ThreadStateImpl extends AbstractLinkedListSetEntry<ThreadState, Pro
 				// Escalation complete on flow completion
 				escalationCompletion = null;
 
+				// Disregard the active governance, as it is of the failed functions.
+				// (Handler requiring the same governance is to be under new governance.
+				// Otherwise, the changes of the failed functions are enforced with it.)
+				for (int i = 0; i < this.governanceContainers.length; i++) {
+					GovernanceContainer<?> container = this.governanceContainers[i];
+					if ((container != null) && (container.isGovernanceActive())) {
+						cleanUpFunctions = Promise.then(cleanUpFunctions, container.disregardGovernance());
+					}
+				}
+
 				// Next escalation will be flow completion
 				this.escalationLevel = EscalationLevel.FLOW_COMPLETION;
 				return Promise.then(cleanUpFunctions, flow.createManagedFunction(escalation,
