@@ -415,14 +415,28 @@ public class ManagedObjectContainerImpl implements ManagedObjectContainer, Asset
 				// Determine if loaded managed object
 				if (container.managedObject == null) {
 
-					// Require thread state safety to load managed object
+					// Not loaded by this thread, so another thread is to provide the managed
+					// object. That thread is not controlled, so may provide the managed object
+					// (or failure) at any time. Therefore, lock the thread state before
+					// determining whether to wait. Otherwise, the other thread may provide
+					// the managed object while this thread is setting up to wait on it.
 					container.isRequireThreadStateSafety = true;
+					container.responsibleThreadState.lockThreadState();
 
-					// Record time that attempted to source the managed object
-					container.asynchronousStartTime = container.metaData.getMonitorClock().currentTimeMillis();
+					// Determine if other thread has since failed to provide managed object
+					if (container.failure != null) {
+						return new FailManagedObjectOperation(container.failure, this.managedFunction);
+					}
 
-					// Register on sourcing latch to proceed
-					return container.sourcingLatch.awaitOnAsset(this);
+					// Determine if other thread has since provided the managed object
+					if (container.managedObject == null) {
+
+						// Record time that attempted to source the managed object
+						container.asynchronousStartTime = container.metaData.getMonitorClock().currentTimeMillis();
+
+						// Register on sourcing latch to proceed
+						return container.sourcingLatch.awaitOnAsset(this);
+					}
 				}
 
 			case LOADING:
