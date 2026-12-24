@@ -505,8 +505,13 @@ public class ManagedObjectContainerImpl implements ManagedObjectContainer, Asset
 				// Identify the applicable governance for this managed object
 				ManagedObjectGovernanceMetaData<?>[] governanceMetaDatas = container.metaData.getGovernanceMetaData();
 
-				// Iterate over governance and govern by active governance
-				ThreadState managedFunctionThreadState = this.managedFunction.getThreadState();
+				// Iterate over governance and govern by governance of responsible thread state.
+				// (Governance is specific to the thread state. Therefore, managed object
+				// bound to the process state is only governed by the main thread state.
+				// This is regardless of which thread state loads the managed object.
+				// Other thread states use the managed object within the governance of the
+				// main thread state.)
+				ThreadState governanceThreadState = container.responsibleThreadState;
 				FunctionState governanceFunctions = null;
 				NEXT_GOVERNANCE: for (int i = 0; i < governanceMetaDatas.length; i++) {
 					ManagedObjectGovernanceMetaData<?> governanceMetaData = governanceMetaDatas[i];
@@ -519,7 +524,7 @@ public class ManagedObjectContainerImpl implements ManagedObjectContainer, Asset
 
 					// Obtain the governance container
 					int governanceIndex = governanceMetaData.getGovernanceIndex();
-					GovernanceContainer governance = managedFunctionThreadState.getGovernanceContainer(governanceIndex);
+					GovernanceContainer governance = governanceThreadState.getGovernanceContainer(governanceIndex);
 
 					// Obtain the extension interface
 					ManagedObjectExtensionExtractor extractor = governanceMetaData.getExtensionInterfaceExtractor();
