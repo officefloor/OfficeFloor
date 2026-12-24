@@ -314,11 +314,11 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 - **Where:** `EX/managedobject/ManagedObjectContainerImpl.java:332, 1121`; defaults at `ManagedObjectBuilderImpl:102`, compiler `ManagedObjectSourceNodeImpl:154`. **Level:** Checked + Reproduced (`ZeroTimeoutTest.java`).
 - **Fix direction:** treat 0 as no timeout (`timeout > 0 && idleTime > timeout`) at both sites, or a sane default. Interacts with 6.x early-timeout clock finding.
 
-### 3.6 `ThreadLocalAwareExecutorImpl` leaks one map entry per process — `in-progress`
+### 3.6 `ThreadLocalAwareExecutorImpl` leaks one map entry per process — `done f51bbb5907`
 - **Where:** `EX/officefloor/ThreadLocalAwareExecutorImpl.java:113` (put at :76 with `getProcessIdentifier()`, remove with `processState`). **Level:** Checked (found by two reviewers).
 - **Also :92-96:** `execute(Job)` NPEs for processes never registered through `runInContext` (startup, recycle) if assigned to the thread-local-aware team.
 
-### 3.7 Process-bound managed object governed only by the first thread state — `todo`
+### 3.7 Process-bound managed object governed only by the first thread state — `in-progress`
 - **Where:** `EX/managedobject/ManagedObjectContainerImpl.java:511-533`. **Level:** Reproduced (`SpawnGovTest.java`: enforce received 0 extensions, expected 1).
 - **Fix direction:** track registrations per (governance, thread state) and register with the requesting thread's container at `OBJECT_AVAILABLE`; or reject at build time. Design-sensitive — discuss with Daniel alongside 3.1.
 
@@ -542,3 +542,5 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-22 — 3.3 approved and committed 657d6e7211; 3.3 done. 3.5 started.
 - 2026-12-22 — 3.5 fix in working tree: `RawManagedObjectMetaData.createManagedObjectMetaData` takes the office default asynchronous flow timeout (10s unless configured) and uses it when the managed object timeout is not positive; execution sites unchanged. `AsynchronousManagedObject` still requires an explicit timeout. Test `_timeout_DefaultDelayedSourceManagedObjectTest` (5; all failed before). Awaiting QA. Daniel to confirm default-timeout over no-timeout.
 - 2026-12-24 — 3.5 approved (office default timeout) and committed 2e2f2e5288; 3.5 done. 3.6 started.
+- 2026-12-24 — 3.6 fix in working tree: `ThreadLocalAwareExecutorImpl.processComplete` removes by process identifier (was the `ProcessState`, so never removed); `execute(Job)` runs the job with the invoking thread when the process was not run in context (was NPE). Tests `ThreadLocalAwareExecutorImplTest` (2) and `ThreadLocalAwareTeamTest.testStartupFunctionWithThreadLocalAwareness`; all 3 failed before. Awaiting QA.
+- 2026-12-24 — 3.6 approved and committed f51bbb5907; 3.6 done. 3.7 started.
