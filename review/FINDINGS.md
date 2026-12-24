@@ -332,11 +332,11 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 - **Problem:** `currentThreadContext` builds `new ActiveThreadState(fallbackThreadState, null)` so `createFunction` always takes the active branch; the `runThreadSafeOperation` fallback is unreachable.
 - **Fix direction:** leave `threadState` null in the temporary context, or check `isAttachedToThread()`.
 
-### 3.10 Unbounded recursion when the default team rejects a job — `in-progress`
+### 3.10 Unbounded recursion when the default team rejects a job — `done 7da075ffaf`
 - **Where:** `EX/job/FunctionLoopImpl.java:119-133`, `EX/thread/ThreadStateImpl.java:1512-1536`. **Level:** Reproduced (`DefaultTeamOverloadTest.java`).
 - **Fix direction:** when the rejecting team is (or the handler resolves to) the default team, run the handler on the current thread with `new SafeLoop(handler, teamId).run()`.
 
-### 3.11 Failed `AsynchronousFlow` with a pending `doFlow` callback loses the real exception — `todo`
+### 3.11 Failed `AsynchronousFlow` with a pending `doFlow` callback loses the real exception — `in-progress`
 - **Where:** `EX/function/ManagedFunctionContainerImpl.java` `handleEscalation` → `cancel(false)`, `FlowCompletionImpl`. **Level:** Reproduced (`AsyncFailTest.java`).
 - **Problem:** callback invoked with null as if `b` succeeded (it never ran); process fails with `IllegalStateException: Should not attempt to execute ManagedFunctionContainer when in failed state`.
 
@@ -550,3 +550,5 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-24 — 3.8 approved and committed 4fe793ac78; 3.8 done. 3.9 started.
 - 2026-12-24 — 3.9 fix in working tree: `ThreadStateImpl.ActiveThreadState.createFunction` no longer creates the flow when called; it returns a function (requiring thread state safety) that creates the flow, logic function and flow completion when executed, so `activeFlows` is only changed under the lock. The unreachable `runThreadSafeOperation` branch is removed. Test `AsynchronousContextByExternalThreadTest` (2; both failed before; reads private `lock`/`activeFlows` by reflection). Observation not changed: when called from a thread attached to a different thread state, the operation still runs under that active thread state, not the managed object's responsible thread state. Awaiting QA.
 - 2026-12-24 — 3.9 approved and committed 871163d4a8; 3.9 done. 3.10 started.
+- 2026-12-24 — 3.10 fix in working tree: `FunctionLoopImpl.delegateFunction`, when the overload handler resolves to the same team that rejected (null → default team), runs the handler on the current thread with `new SafeLoop(handler, teamId).run()`; otherwise delegates as before. Test `BackPressureDefaultTeamTest` (1; before the fix `flow.complete` never returned — observed as a hang for the 10s join, not a StackOverflowError). Awaiting QA.
+- 2026-12-25 — 3.10 approved and committed 7da075ffaf; 3.10 done. 3.11 started.
