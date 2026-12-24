@@ -327,12 +327,12 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 - **Problem:** source thread calls `setManagedObject` after loop thread read `managedObject == null` but before it writes `asynchronousStartTime` → NPE on null `operationsLatch` (or timeout for an async MO).
 - **Fix direction:** `lockThreadState()` before `sourceManagedObject` (as `createAsynchronousFlow` does), or set `asynchronousStartTime`/`isRequireThreadStateSafety` before calling the source.
 
-### 3.9 `AsynchronousContext.start/complete` from an unmanaged thread mutates `activeFlows` unlocked — `in-progress`
+### 3.9 `AsynchronousContext.start/complete` from an unmanaged thread mutates `activeFlows` unlocked — `done 871163d4a8`
 - **Where:** `EX/thread/ThreadStateImpl.java:194-206, 1064-1093`; called from `ManagedObjectContainerImpl.java:801-815`. **Level:** Reproduced (`AsyncCtxUnlockedTest.java`).
 - **Problem:** `currentThreadContext` builds `new ActiveThreadState(fallbackThreadState, null)` so `createFunction` always takes the active branch; the `runThreadSafeOperation` fallback is unreachable.
 - **Fix direction:** leave `threadState` null in the temporary context, or check `isAttachedToThread()`.
 
-### 3.10 Unbounded recursion when the default team rejects a job — `todo`
+### 3.10 Unbounded recursion when the default team rejects a job — `in-progress`
 - **Where:** `EX/job/FunctionLoopImpl.java:119-133`, `EX/thread/ThreadStateImpl.java:1512-1536`. **Level:** Reproduced (`DefaultTeamOverloadTest.java`).
 - **Fix direction:** when the rejecting team is (or the handler resolves to) the default team, run the handler on the current thread with `new SafeLoop(handler, teamId).run()`.
 
@@ -548,3 +548,5 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-24 — 3.7 approved and committed f3482ae016; 3.7 done. 3.8 started.
 - 2026-12-24 — 3.8 fix in working tree: `ManagedObjectContainerImpl` load, when the source did not provide the object on the sourcing thread, takes `responsibleThreadState.lockThreadState()` then re-checks failure and managed object before recording the start time and waiting. Synchronous sources take no lock. Test `SourceManagedObjectByAnotherThreadTest` (2; managed object case NPE before, failure case passed before). Not closed: the unlocked first read of `managedObject` can still see a value written by the other thread (no lock on that path). Awaiting QA.
 - 2026-12-24 — 3.8 approved and committed 4fe793ac78; 3.8 done. 3.9 started.
+- 2026-12-24 — 3.9 fix in working tree: `ThreadStateImpl.ActiveThreadState.createFunction` no longer creates the flow when called; it returns a function (requiring thread state safety) that creates the flow, logic function and flow completion when executed, so `activeFlows` is only changed under the lock. The unreachable `runThreadSafeOperation` branch is removed. Test `AsynchronousContextByExternalThreadTest` (2; both failed before; reads private `lock`/`activeFlows` by reflection). Observation not changed: when called from a thread attached to a different thread state, the operation still runs under that active thread state, not the managed object's responsible thread state. Awaiting QA.
+- 2026-12-24 — 3.9 approved and committed 871163d4a8; 3.9 done. 3.10 started.
