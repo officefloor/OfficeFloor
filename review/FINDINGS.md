@@ -347,7 +347,7 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 ### 3.13 Spawn failure leaves a thread state registered forever — `done 6da87d44ad`
 - **Where:** `EX/process/ProcessStateImpl.java:316-347`. **Level:** By reading.
 
-### 3.14 Lower-severity execution items — `in-progress`
+### 3.14 Lower-severity execution items — `done 67d7d6d1fb`
 - Governance extension extracted from the pool wrapper not the sourced object: `ManagedObjectContainerImpl.java:526` (Reproduced `PoolGovTest.java`; latent — no in-repo wrapping pool).
 - Manual enforce/disregard of inactive governance NPEs: `EX/governance/GovernanceContainerImpl.java:363-365, 383-385` (Reproduced `AdminGovTest.java`); `activateGovernance()` twice re-governs every object (:335-345).
 - Timeout on the load path can prevent rollback: `ManagedObjectContainerImpl.java:332-346` + `FailManagedObjectOperation` :1176-1192 does not reset `asynchronousStartTime`; `checkReady` :862-865 (plausible, not run).
@@ -370,6 +370,13 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 - **Opened 2026-12-25 by Daniel from 3.14 part D.** **Where:** `web/officeweb_executive/.../WebThreadAffinityExecutive.startManaging` (~187), `schedule` (~230, ~264). **Level:** by reading, not reproduced.
 - **Problem:** `startManaging` ignores `ExecutiveStartContext.getDefaultOfficeManagers()`, so `OfficeManager.runAssetChecks()` is never scheduled (`DefaultExecutive` is the only caller in the repo). With this executive no office is monitored: no time out of managed object sourcing, asynchronous operations or asynchronous flows found by monitoring, and the monitor clock is not updated by it (see 6.9). Its two `schedule` methods also give bare runnables to the `ScheduledExecutorService`, so their failures are kept silently (fixed for `DefaultExecutive` in 3.14 part D).
 - **Fix direction (to confirm):** schedule the monitoring of each default office as `DefaultExecutive` does, with failures logged and not propagated; consider sharing that code so every `Executive` gets it. First reproduce with a managed object time out under this executive. Check `RequestScopedExecutive` (stress test) and executives outside this repo.
+
+### 3.18 Clock lower-severity items — `todo`
+- **Opened 2026-12-25 by Daniel from 3.14 part E.** **Where:** `EX/clock/ClockFactoryImpl.java`. **Level:** by reading, not reproduced.
+- A translator that throws in `ClockImpl.run` ends that clock's updates (the reschedule follows the translate), leaving its time stale for good.
+- After the OfficeFloor closes the clock keeps its last time (never cleared), so a clock used after close — or until a re-open runs it again — gives a stale time rather than computing it.
+- A clock created after `startBackgroundScheduling` is never scheduled: correct (computes the time on each call) but never cached.
+- `clocks` is an unsynchronised `LinkedList` added to by `createClock` and iterated by `startBackgroundScheduling`.
 
 ## Group 4 — Configuration that compiles but is wrong (matters most for AI-written YAML)
 
@@ -576,3 +583,5 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-25 — 3.14 part C approved and committed c71b3801c5. **Wide run still owed** (eleven modules; held for the other session's end to end stages) — run it before or with part D's. 3.16 opened from it. Part D started.
 - 2026-12-25 — 3.14 part D fix in working tree (wide run pending, as for part C): `DefaultExecutive` wraps what it gives its scheduler (`safe(...)`) — a failure is logged at SEVERE to the framework logger and not propagated. So a failure of `runAssetChecks` no longer cancels the monitoring of the office, and a failure of a scheduled `Runnable` (both `schedule` methods) is no longer kept silently by the `ScheduledExecutorService`. Test `DefaultExecutiveFailureTest` (3; all failed before). Run: officeframe packages officefloor, clock, function.asynchronous, managedobject and `*Executive*Test`, 83 classes 223 tests, 0 failures. Possible new finding (not opened): `WebThreadAffinityExecutive.startManaging` never schedules `runAssetChecks`, so with that executive no office is monitored (no time outs, monitor clock not updated); its `schedule` also keeps failures silently. Awaiting QA.
 - 2026-12-25 — 3.14 part D approved and committed a37b6df3cb. **Wide run still owed** for parts C and D. 3.17 opened from it. Part E started.
+- 2026-12-25 — 3.14 part E fix in working tree (wide run pending, as for parts C and D): confirmed — `ClockFactoryImpl.startBackgroundScheduling` ran each clock (which schedules its next update) and then scheduled it again, so every clock had two update chains for the life of the OfficeFloor. The second `schedule` is removed. Test `ClockFactoryTest.scheduleEachClockOnlyOnce` (4 scheduled for 2 clocks before). Run: officeframe clock, officefloor, construct.source packages and `DefaultExecutiveFailureTest`, 8 classes 42 tests, 0 failures. Noticed, not changed: (a) a translator that throws in `ClockImpl.run` ends that clock's updates, leaving its time stale for good; (b) after the OfficeFloor closes the clock keeps its last time, as the time is never cleared; (c) a clock created after background scheduling starts is never scheduled (it computes the time on each call, so is correct but not cached); (d) `clocks` is an unsynchronised `LinkedList`. Awaiting QA.
+- 2026-12-25 — 3.14 part E approved and committed 67d7d6d1fb; 3.14 done (parts A 960672c2ce, B 537dea6ccc, C c71b3801c5, D a37b6df3cb, E 67d7d6d1fb). **Wide run still owed** for parts C, D and E. 3.18 opened from it. 3.15 started.
