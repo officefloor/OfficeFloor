@@ -1212,6 +1212,11 @@ public class ManagedObjectContainerImpl implements ManagedObjectContainer, Asset
 				container.failure = this.failure;
 			}
 
+			// Failed, so no longer waiting on sourcing or asynchronous operation.
+			// (Otherwise, checking the managed object is ready waits on the failed
+			// latch. This fails the check, such as failing the governance clean up.)
+			container.asynchronousStartTime = NO_ASYNC_OPERATION;
+
 			// Permanently fail latched functions
 			container.sourcingLatch.failFunctions(this.failure, true);
 			if (container.operationsLatch != null) {
