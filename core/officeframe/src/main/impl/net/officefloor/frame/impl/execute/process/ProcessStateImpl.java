@@ -322,36 +322,48 @@ public class ProcessStateImpl implements ProcessState {
 				// Register as active thread
 				process.activeThreads.addEntry(threadState);
 
-				// Create the function for spawned thread state
-				Flow flow = threadState.createFlow(null, null);
-				FunctionState function = flow.createManagedFunction(parameter, managedFunctionMetaData, true, null);
+				// Spawn the thread state.
+				// (As registered, the thread state must complete for the process to
+				// complete. Therefore, failure to spawn it must be handled.)
+				try {
 
-				// Ensure register profiling
-				FunctionState registerThreadProfiler = threadState.registerThreadProfiler();
-				function = Promise.then(registerThreadProfiler, function);
+					// Create the function for spawned thread state
+					Flow flow = threadState.createFlow(null, null);
+					FunctionState function = flow.createManagedFunction(parameter, managedFunctionMetaData, true, null);
 
-				// Spawn the thread state
-				FunctionLoop loop = process.officeMetaData.getFunctionLoop();
+					// Ensure register profiling
+					FunctionState registerThreadProfiler = threadState.registerThreadProfiler();
+					function = Promise.then(registerThreadProfiler, function);
 
-				// Execute on another thread (to avoid stack overflow)
-				if (isEscalationHandlingThreadState) {
-					// Continue on to handle escalation on current thread
-					loop.delegateFunction(function);
+					// Spawn the thread state
+					FunctionLoop loop = process.officeMetaData.getFunctionLoop();
 
-				} else {
-					// Spawn new thread for new thread state
-					// New thread to avoid recursive thread states filling thread stack
-					FunctionState finalFunction = function;
-					ManagedExecution<Error> execution = process.officeMetaData.getManagedExecutionFactory()
-							.createManagedExecution(process.officeMetaData.getExecutive(), () -> {
+					// Execute on another thread (to avoid stack overflow)
+					if (isEscalationHandlingThreadState) {
+						// Continue on to handle escalation on current thread
+						loop.delegateFunction(function);
 
-								// Undertake spawned thread on managed thread
-								loop.delegateFunction(finalFunction);
+					} else {
+						// Spawn new thread for new thread state
+						// New thread to avoid recursive thread states filling thread stack
+						FunctionState finalFunction = function;
+						ManagedExecution<Error> execution = process.officeMetaData.getManagedExecutionFactory()
+								.createManagedExecution(process.officeMetaData.getExecutive(), () -> {
 
-								// No process management over thread
-								return null;
-							});
-					process.getExecutor().execute(() -> execution.managedExecute());
+									// Undertake spawned thread on managed thread
+									loop.delegateFunction(finalFunction);
+
+									// No process management over thread
+									return null;
+								});
+						process.getExecutor().execute(() -> execution.managedExecute());
+					}
+
+				} catch (Throwable ex) {
+					// Failed to spawn, so is failure of the spawned thread state.
+					// (Completes the thread state, allowing the process to complete. The
+					// failure is provided to the callback of the spawned thread state.)
+					return threadState.handleEscalation(ex, null);
 				}
 
 				// Thread state spawned
