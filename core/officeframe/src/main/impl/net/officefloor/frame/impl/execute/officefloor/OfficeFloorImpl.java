@@ -116,6 +116,12 @@ public class OfficeFloorImpl implements OfficeFloor {
 	private Map<String, Office> offices = null;
 
 	/**
+	 * Indicates if require closing. This is <code>true</code> from attempting to
+	 * open the {@link OfficeFloor} until it is closed.
+	 */
+	private boolean isRequireClose = false;
+
+	/**
 	 * {@link ManagedObjectExecuteStart} instances.
 	 */
 	private ManagedObjectExecuteStart<?>[][] executeStartups = null;
@@ -152,9 +158,12 @@ public class OfficeFloorImpl implements OfficeFloor {
 		}
 
 		// Ensure clean up if not opened successfully
-		boolean isNotifyClose = false;
 		boolean isOpened = false;
 		try {
+
+			// As starting, must now close to stop what gets started.
+			// (Includes failing to open before the offices are available.)
+			this.isRequireClose = true;
 
 			// Capture open start time
 			long openStartTime = System.currentTimeMillis();
@@ -366,9 +375,6 @@ public class OfficeFloorImpl implements OfficeFloor {
 			// Flag the initiation complete
 			this.executive.processComplete(initiateProcessIdentifier);
 
-			// Need to notify if close now that notifying open
-			isNotifyClose = true;
-
 			// Notify the OfficeFloor is open
 			for (OfficeFloorListener listener : this.listeners) {
 				listener.officeFloorOpened(new OfficeFloorEvent() {
@@ -386,7 +392,7 @@ public class OfficeFloorImpl implements OfficeFloor {
 			// Clean up if not successfully opened
 			try {
 				if (!isOpened) {
-					this.close(isNotifyClose);
+					this.close();
 				}
 			} catch (Throwable ex) {
 				// Allow open failure to propagate
@@ -482,86 +488,126 @@ public class OfficeFloorImpl implements OfficeFloor {
 
 	@Override
 	public synchronized void close() throws Exception {
-		this.close(true);
-	}
 
-	/**
-	 * Closes the {@link OfficeFloor}.
-	 * 
-	 * @param isNotifyOfficeFloorClosed Indicates if notify to
-	 *                                  {@link OfficeFloorListener} instances that
-	 *                                  closing.
-	 * @throws Exception If fails to close.
-	 */
-	private void close(boolean isNotifyOfficeFloorClosed) throws Exception {
-
-		// Ensure open to be closed
-		if (this.offices == null) {
-			// Not open, so do nothing
+		// Ensure something to be closed
+		if (!this.isRequireClose) {
+			// Not open (nor attempted to be opened), so do nothing
 			return;
 		}
 
-		try {
-			// Stop the services (in reverse order of start up - with possible not started)
-			if (this.executeStartups != null) {
-				for (int groupIndex = this.executeStartups.length - 1; groupIndex >= 0; groupIndex--) {
-					ManagedObjectExecuteStart<?>[] startGroup = this.executeStartups[groupIndex];
-					if (startGroup != null) {
-						for (int itemIndex = startGroup.length - 1; itemIndex >= 0; itemIndex--) {
-							ManagedObjectExecuteStart<?> startItem = startGroup[itemIndex];
-							if (startItem != null) {
-								ManagedObjectService<?>[] services = startItem.getServices();
-								for (int serviceIndex = services.length - 1; serviceIndex >= 0; serviceIndex--) {
-									services[serviceIndex].stopServicing();
-								}
+		// Attempt all steps of closing.
+		// (A failure in a step must not stop the remaining steps. Otherwise, for
+		// example, threads of the teams and executive are left running.)
+		Throwable failure = null;
+
+		// Stop the services (in reverse order of start up - with possible not started)
+		if (this.executeStartups != null) {
+			for (int groupIndex = this.executeStartups.length - 1; groupIndex >= 0; groupIndex--) {
+				ManagedObjectExecuteStart<?>[] startGroup = this.executeStartups[groupIndex];
+				if (startGroup != null) {
+					for (int itemIndex = startGroup.length - 1; itemIndex >= 0; itemIndex--) {
+						ManagedObjectExecuteStart<?> startItem = startGroup[itemIndex];
+						if (startItem != null) {
+							ManagedObjectService<?>[] services = startItem.getServices();
+							for (int serviceIndex = services.length - 1; serviceIndex >= 0; serviceIndex--) {
+								ManagedObjectService<?> service = services[serviceIndex];
+								failure = closeStep(failure, () -> service.stopServicing());
 							}
 						}
 					}
 				}
 			}
+		}
 
-			// Stop the managed object sources (in reverse order of start up)
-			ManagedObjectSourceInstance<?>[][] mosInstances = this.officeFloorMetaData
-					.getManagedObjectSourceInstances();
-			for (int groupIndex = mosInstances.length - 1; groupIndex >= 0; groupIndex--) {
-				for (int itemIndex = mosInstances[groupIndex].length - 1; itemIndex >= 0; itemIndex--) {
-					mosInstances[groupIndex][itemIndex].getManagedObjectSource().stop();
-				}
-			}
-
-			// Stop the teams working as closing
-			for (TeamManagement teamManagement : this.officeFloorMetaData.getTeams()) {
-				teamManagement.getTeam().stopWorking();
-			}
-
-			// Stop managing the OfficeFloor
-			this.executive.stopManaging();
-
-			// Empty the managed object pools (in reverse order of start up)
-			for (int groupIndex = mosInstances.length - 1; groupIndex >= 0; groupIndex--) {
-				for (int itemIndex = mosInstances[groupIndex].length - 1; itemIndex >= 0; itemIndex--) {
-					ManagedObjectPool pool = mosInstances[groupIndex][itemIndex].getManagedObjectPool();
-					if (pool != null) {
-						pool.empty();
-					}
-				}
-			}
-
-		} finally {
-			// Flag that no longer open
-			this.offices = null;
-			this.executeStartups = null;
-
-			// Notify the OfficeFloor is closed
-			for (OfficeFloorListener listener : this.listeners) {
-				listener.officeFloorClosed(new OfficeFloorEvent() {
-					@Override
-					public OfficeFloor getOfficeFloor() {
-						return OfficeFloorImpl.this;
-					}
-				});
+		// Stop the managed object sources (in reverse order of start up)
+		ManagedObjectSourceInstance<?>[][] mosInstances = this.officeFloorMetaData.getManagedObjectSourceInstances();
+		for (int groupIndex = mosInstances.length - 1; groupIndex >= 0; groupIndex--) {
+			for (int itemIndex = mosInstances[groupIndex].length - 1; itemIndex >= 0; itemIndex--) {
+				ManagedObjectSource<?, ?> mos = mosInstances[groupIndex][itemIndex].getManagedObjectSource();
+				failure = closeStep(failure, () -> mos.stop());
 			}
 		}
+
+		// Stop the teams working as closing
+		for (TeamManagement teamManagement : this.officeFloorMetaData.getTeams()) {
+			Team team = teamManagement.getTeam();
+			failure = closeStep(failure, () -> team.stopWorking());
+		}
+
+		// Stop managing the OfficeFloor
+		failure = closeStep(failure, () -> this.executive.stopManaging());
+
+		// Empty the managed object pools (in reverse order of start up)
+		for (int groupIndex = mosInstances.length - 1; groupIndex >= 0; groupIndex--) {
+			for (int itemIndex = mosInstances[groupIndex].length - 1; itemIndex >= 0; itemIndex--) {
+				ManagedObjectPool pool = mosInstances[groupIndex][itemIndex].getManagedObjectPool();
+				if (pool != null) {
+					failure = closeStep(failure, () -> pool.empty());
+				}
+			}
+		}
+
+		// Flag that no longer open
+		this.isRequireClose = false;
+		this.offices = null;
+		this.executeStartups = null;
+
+		// Notify the OfficeFloor is closed.
+		// (Always notified, even if failed to open. Listeners release resources
+		// created in compiling the OfficeFloor.)
+		OfficeFloorEvent event = new OfficeFloorEvent() {
+			@Override
+			public OfficeFloor getOfficeFloor() {
+				return OfficeFloorImpl.this;
+			}
+		};
+		for (OfficeFloorListener listener : this.listeners) {
+			failure = closeStep(failure, () -> listener.officeFloorClosed(event));
+		}
+
+		// Propagate the failure (further failures are suppressed on it)
+		if (failure instanceof Exception) {
+			throw (Exception) failure;
+		} else if (failure instanceof Error) {
+			throw (Error) failure;
+		} else if (failure != null) {
+			throw new Exception(failure);
+		}
+	}
+
+	/**
+	 * Step in closing the {@link OfficeFloor}.
+	 */
+	@FunctionalInterface
+	private static interface CloseStep {
+
+		/**
+		 * Undertakes the step.
+		 * 
+		 * @throws Throwable If step fails.
+		 */
+		void close() throws Throwable;
+	}
+
+	/**
+	 * Undertakes the {@link CloseStep}, capturing its possible failure.
+	 * 
+	 * @param failure Failure of previous {@link CloseStep} instances. May be
+	 *                <code>null</code>.
+	 * @param step    {@link CloseStep}.
+	 * @return First failure in closing (further failures are suppressed on it).
+	 *         <code>null</code> if no failure.
+	 */
+	private static Throwable closeStep(Throwable failure, CloseStep step) {
+		try {
+			step.close();
+		} catch (Throwable ex) {
+			if (failure == null) {
+				return ex;
+			}
+			failure.addSuppressed(ex);
+		}
+		return failure;
 	}
 
 	@Override
