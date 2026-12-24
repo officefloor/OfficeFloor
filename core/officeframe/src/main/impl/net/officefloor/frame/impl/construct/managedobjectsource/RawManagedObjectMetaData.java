@@ -285,6 +285,9 @@ public class RawManagedObjectMetaData<O extends Enum<O>, F extends Enum<F>> {
 	 *                              {@link ManagedObject}.
 	 * @param assetManagerRegistry  {@link AssetManagerRegistry} of the
 	 *                              {@link Office} using the {@link ManagedObject}.
+	 * @param defaultTimeout        Default timeout of the {@link Office} using the
+	 *                              {@link ManagedObject}. Used when no timeout is
+	 *                              configured for the {@link ManagedObject}.
 	 * @param issues                {@link OfficeFloorIssues}.
 	 * @return {@link ManagedObjectMetaData}.
 	 */
@@ -292,7 +295,7 @@ public class RawManagedObjectMetaData<O extends Enum<O>, F extends Enum<F>> {
 			RawBoundManagedObjectMetaData boundMetaData, int instanceIndex,
 			RawBoundManagedObjectInstanceMetaData<O> boundInstanceMetaData, ManagedObjectIndex[] dependencyMappings,
 			ManagedObjectGovernanceMetaData<?>[] governanceMetaData, AssetManagerRegistry assetManagerRegistry,
-			OfficeFloorIssues issues) {
+			long defaultTimeout, OfficeFloorIssues issues) {
 
 		// Obtain the bound name and scope
 		String boundName = boundMetaData.getBoundManagedObjectName();
@@ -317,11 +320,17 @@ public class RawManagedObjectMetaData<O extends Enum<O>, F extends Enum<F>> {
 		// Create the logger
 		Logger logger = OfficeFrame.getLogger(boundName);
 
+		// Obtain the timeout
+		// (Without a configured timeout, the default timeout of the office is used.
+		// Otherwise, a timeout of zero fails sourcing the managed object on the
+		// first check, should the managed object not be sourced immediately.)
+		long timeout = (this.timeout > 0) ? this.timeout : defaultTimeout;
+
 		// Create the managed object meta-data
 		ManagedObjectMetaDataImpl<O> moMetaData = new ManagedObjectMetaDataImpl<>(boundName, this.objectType,
 				instanceIndex, this.managedObjectSource, this.managedObjectPool, this.isContextAware,
 				sourcingAssetManagerReference, this.isAsynchronous, operationsAssetManagerReference, this.isCoordinating,
-				dependencyMappings, this.timeout, governanceMetaData, logger);
+				dependencyMappings, timeout, governanceMetaData, logger);
 
 		// Return the managed object meta-data
 		return moMetaData;

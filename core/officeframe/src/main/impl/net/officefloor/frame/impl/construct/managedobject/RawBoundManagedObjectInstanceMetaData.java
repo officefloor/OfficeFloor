@@ -384,7 +384,7 @@ public class RawBoundManagedObjectInstanceMetaData<O extends Enum<O>> {
 		// Create and specify the managed object meta-data
 		this.managedObjectMetaData = this.rawMoMetaData.createManagedObjectMetaData(assetType, assetName,
 				this.rawBoundMetaData, this.instanceIndex, this, dependencyMappings, this.governanceMetaData,
-				assetManagerRegistry, issues);
+				assetManagerRegistry, defaultAsynchronousFlowTimeout, issues);
 
 		// Manage by the office
 		this.rawMoMetaData.getRawManagingOfficeMetaData().manageManagedObject(this, assetManagerRegistry,

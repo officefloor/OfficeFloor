@@ -85,6 +85,12 @@ import net.officefloor.frame.test.OfficeFrameTestCase;
 public class RawManagedObjectMetaDataTest extends OfficeFrameTestCase {
 
 	/**
+	 * Default timeout of the {@link Office}.
+	 */
+	private static final long DEFAULT_TIMEOUT = 10 * 1000;
+
+
+	/**
 	 * Name of the {@link ManagedObjectSource}.
 	 */
 	private final String MANAGED_OBJECT_NAME = "MANAGED OBJECT NAME";
@@ -767,7 +773,7 @@ public class RawManagedObjectMetaDataTest extends OfficeFrameTestCase {
 		ManagedObjectMetaData<?> moMetaData = rawMetaData.createManagedObjectMetaData(AssetType.FUNCTION,
 				"testFunction", boundMetaData.build(), INSTANCE_INDEX, boundInstanceMetaData.build(),
 				new ManagedObjectIndex[0], new ManagedObjectGovernanceMetaData[0], this.assetManagerRegistry,
-				this.issues);
+				DEFAULT_TIMEOUT, this.issues);
 		this.verifyMockObjects();
 
 		// Verify the content of the raw meta data
@@ -788,7 +794,7 @@ public class RawManagedObjectMetaDataTest extends OfficeFrameTestCase {
 				(moMetaData.getManagedObjectSource() instanceof MockManagedObjectSource));
 		assertEquals("Incorrect object type", Object.class, moMetaData.getObjectType());
 		assertEquals("Incorrect instance index", INSTANCE_INDEX, moMetaData.getInstanceIndex());
-		assertEquals("Incorrect timeout", 0, moMetaData.getTimeout());
+		assertEquals("Should default timeout, as not configured", DEFAULT_TIMEOUT, moMetaData.getTimeout());
 		assertFalse("Should not be context aware", moMetaData.isContextAwareManagedObject());
 		assertFalse("Should not be asynchronous", moMetaData.isManagedObjectAsynchronous());
 		assertFalse("Should not be coordinating", moMetaData.isCoordinatingManagedObject());
@@ -843,7 +849,7 @@ public class RawManagedObjectMetaDataTest extends OfficeFrameTestCase {
 		ManagedObjectMetaData<?> moMetaData = rawMetaData.createManagedObjectMetaData(AssetType.FUNCTION,
 				"testFunction", boundMetaData.build(), INSTANCE_INDEX, boundInstanceMetaData.build(),
 				new ManagedObjectIndex[0], new ManagedObjectGovernanceMetaData[0], this.assetManagerRegistry,
-				this.issues);
+				DEFAULT_TIMEOUT, this.issues);
 		this.verifyMockObjects();
 
 		// Verify is context aware
@@ -880,7 +886,7 @@ public class RawManagedObjectMetaDataTest extends OfficeFrameTestCase {
 		ManagedObjectMetaData<?> moMetaData = rawMetaData.createManagedObjectMetaData(AssetType.FUNCTION,
 				"testFunction", boundMetaData.build(), INSTANCE_INDEX, boundInstanceMetaData.build(),
 				new ManagedObjectIndex[0], new ManagedObjectGovernanceMetaData[0], this.assetManagerRegistry,
-				this.issues);
+				DEFAULT_TIMEOUT, this.issues);
 		this.verifyMockObjects();
 
 		// Verify different index
@@ -925,7 +931,7 @@ public class RawManagedObjectMetaDataTest extends OfficeFrameTestCase {
 		ManagedObjectMetaData<?> moMetaData = rawMetaData.createManagedObjectMetaData(AssetType.FUNCTION,
 				"testFunction", boundMetaData.build(), INSTANCE_INDEX, boundInstanceMetaData.build(),
 				new ManagedObjectIndex[0], new ManagedObjectGovernanceMetaData[0], this.assetManagerRegistry,
-				this.issues);
+				DEFAULT_TIMEOUT, this.issues);
 		this.verifyMockObjects();
 
 		// Verify flagged as coordinating
