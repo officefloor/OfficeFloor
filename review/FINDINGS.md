@@ -322,12 +322,12 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 - **Where:** `EX/managedobject/ManagedObjectContainerImpl.java:511-533`. **Level:** Reproduced (`SpawnGovTest.java`: enforce received 0 extensions, expected 1).
 - **Fix direction:** track registrations per (governance, thread state) and register with the requesting thread's container at `OBJECT_AVAILABLE`; or reject at build time. Design-sensitive — discuss with Daniel alongside 3.1.
 
-### 3.8 Managed object sourcing races with the unlocked initial loop — `in-progress`
+### 3.8 Managed object sourcing races with the unlocked initial loop — `done 4fe793ac78`
 - **Where:** `EX/managedobject/ManagedObjectContainerImpl.java:400-425`, reached from `UnsafeLoop` in `EX/job/FunctionLoopImpl.java`. **Level:** Reproduced with forced interleaving (`UnsafeSourceRaceTest` — source not saved; re-create).
 - **Problem:** source thread calls `setManagedObject` after loop thread read `managedObject == null` but before it writes `asynchronousStartTime` → NPE on null `operationsLatch` (or timeout for an async MO).
 - **Fix direction:** `lockThreadState()` before `sourceManagedObject` (as `createAsynchronousFlow` does), or set `asynchronousStartTime`/`isRequireThreadStateSafety` before calling the source.
 
-### 3.9 `AsynchronousContext.start/complete` from an unmanaged thread mutates `activeFlows` unlocked — `todo`
+### 3.9 `AsynchronousContext.start/complete` from an unmanaged thread mutates `activeFlows` unlocked — `in-progress`
 - **Where:** `EX/thread/ThreadStateImpl.java:194-206, 1064-1093`; called from `ManagedObjectContainerImpl.java:801-815`. **Level:** Reproduced (`AsyncCtxUnlockedTest.java`).
 - **Problem:** `currentThreadContext` builds `new ActiveThreadState(fallbackThreadState, null)` so `createFunction` always takes the active branch; the `runThreadSafeOperation` fallback is unreachable.
 - **Fix direction:** leave `threadState` null in the temporary context, or check `isAttachedToThread()`.
@@ -546,3 +546,5 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-24 — 3.6 approved and committed f51bbb5907; 3.6 done. 3.7 started.
 - 2026-12-24 — 3.7: Daniel decided (after discussion) that a process-bound managed object is governed ONLY by the main thread state; other thread states use it within that governance and their own governance does not govern it. Per-thread registration was implemented then dropped. Fix in working tree: `ManagedObjectContainerImpl` registers with `responsibleThreadState` governance (main thread state for process-bound) instead of the loading function's thread state. Test `GovernProcessManagedObjectByMainThreadStateTest` (3; 1 failed before, 2 pin the rule). Javadoc on `DependencyMappingBuilder.mapGovernance`. Accepted consequences: spawned function's own governance gets no process-bound objects (silent, documented); governance ends when the main thread state completes. Awaiting QA.
 - 2026-12-24 — 3.7 approved and committed f3482ae016; 3.7 done. 3.8 started.
+- 2026-12-24 — 3.8 fix in working tree: `ManagedObjectContainerImpl` load, when the source did not provide the object on the sourcing thread, takes `responsibleThreadState.lockThreadState()` then re-checks failure and managed object before recording the start time and waiting. Synchronous sources take no lock. Test `SourceManagedObjectByAnotherThreadTest` (2; managed object case NPE before, failure case passed before). Not closed: the unlocked first read of `managedObject` can still see a value written by the other thread (no lock on that path). Awaiting QA.
+- 2026-12-24 — 3.8 approved and committed 4fe793ac78; 3.8 done. 3.9 started.
