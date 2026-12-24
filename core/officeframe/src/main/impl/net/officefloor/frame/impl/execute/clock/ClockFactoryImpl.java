@@ -79,11 +79,9 @@ public class ClockFactoryImpl implements ClockFactory, BackgroundScheduling {
 		// Undertake time updates
 		for (ClockImpl<?> clock : this.clocks) {
 
-			// Set time immediately
+			// Set time immediately.
+			// (This also schedules the clock for its further updates to time)
 			clock.run();
-
-			// Start scheduling updates to time
-			scheduler.schedule(1000, clock);
 		}
 	}
 

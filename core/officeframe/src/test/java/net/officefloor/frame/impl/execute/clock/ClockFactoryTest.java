@@ -25,6 +25,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.LinkedList;
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -73,6 +76,43 @@ public class ClockFactoryTest {
 		// Validate the clock
 		assertTimes.accept(1000L);
 		assertTimes.accept(Instant.now().getEpochSecond());
+	}
+
+	/**
+	 * Ensure each {@link Clock} is scheduled only once for its next update of
+	 * time.
+	 */
+	@Test
+	public void scheduleEachClockOnlyOnce() {
+
+		// Create the clocks
+		MockClockFactory clockFactory = new MockClockFactory();
+		clockFactory.currentTimeSeconds = 1000;
+		Clock<Long> one = clockFactory.createClock((time) -> time);
+		Clock<Long> two = clockFactory.createClock((time) -> time + 1);
+
+		// Start the background scheduling (capturing what is scheduled)
+		List<Runnable> scheduled = new LinkedList<>();
+		clockFactory.startBackgroundScheduling((delay, runnable) -> {
+			assertEquals(1000, delay, "Should update time each second");
+			scheduled.add(runnable);
+		});
+		assertEquals(Long.valueOf(1000), one.getTime(), "Should have time on starting");
+		assertEquals(Long.valueOf(1001), two.getTime(), "Should have translated time on starting");
+		assertEquals(2, scheduled.size(), "Each clock should be scheduled once on starting");
+
+		// Undertake updates of time (each clock continues to be scheduled only once)
+		for (int i = 1; i <= 3; i++) {
+			clockFactory.currentTimeSeconds = 1000 + i;
+			List<Runnable> updates = new ArrayList<>(scheduled);
+			scheduled.clear();
+			for (Runnable update : updates) {
+				update.run();
+			}
+			assertEquals(Long.valueOf(1000 + i), one.getTime(), "Should update time");
+			assertEquals(Long.valueOf(1001 + i), two.getTime(), "Should update translated time");
+			assertEquals(2, scheduled.size(), "Each clock should be scheduled once for update " + i);
+		}
 	}
 
 	/**
