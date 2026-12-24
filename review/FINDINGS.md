@@ -344,10 +344,10 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 - **Where:** `EX/officefloor/OfficeFloorImpl.java:504-548`. **Level:** By reading.
 - **Also:** `isNotifyOfficeFloorClosed` (:496) never read; if open fails between :189 and :233 `close` returns early at :499 and the executive is never stopped.
 
-### 3.13 Spawn failure leaves a thread state registered forever — `in-progress`
+### 3.13 Spawn failure leaves a thread state registered forever — `done 6da87d44ad`
 - **Where:** `EX/process/ProcessStateImpl.java:316-347`. **Level:** By reading.
 
-### 3.14 Lower-severity execution items — `todo`
+### 3.14 Lower-severity execution items — `in-progress`
 - Governance extension extracted from the pool wrapper not the sourced object: `ManagedObjectContainerImpl.java:526` (Reproduced `PoolGovTest.java`; latent — no in-repo wrapping pool).
 - Manual enforce/disregard of inactive governance NPEs: `EX/governance/GovernanceContainerImpl.java:363-365, 383-385` (Reproduced `AdminGovTest.java`); `activateGovernance()` twice re-governs every object (:335-345).
 - Timeout on the load path can prevent rollback: `ManagedObjectContainerImpl.java:332-346` + `FailManagedObjectOperation` :1176-1192 does not reset `asynchronousStartTime`; `checkReady` :862-865 (plausible, not run).
@@ -556,3 +556,5 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-25 — 3.11 approved and committed 1045e00038 (eleven modules 4,300 tests, 0 failures, 67 skipped); 3.11 done. 3.12 started.
 - 2026-12-25 — 3.12 fix in working tree (wide run pending): `OfficeFloorImpl.close` attempts every step (services, sources, teams, executive, pools, listeners), throws the first failure with later ones suppressed; new `isRequireClose` field set at the start of open so a failure before `offices` is set still stops the executive and notifies listeners. Unused `isNotifyOfficeFloorClosed` parameter removed rather than honoured: listeners must be told of close even when open fails (`SupplierNodeImpl` terminates its supplier there, `OfficeFloorMain` waits on it). Test `CloseOfficeFloorTest` (2; both failed before). Awaiting QA.
 - 2026-12-25 — 3.12 approved and committed 53a410e262 (eleven modules 4,302 tests, 0 failures, 67 skipped); 3.12 done. 3.13 started.
+- 2026-12-25 — 3.13 fix in working tree (wide run pending): `ProcessStateImpl.spawnThreadState` wraps everything after registering the thread state in try/catch; on failure returns `threadState.handleEscalation(ex, null)` so the spawned thread state fails as any spawned thread state does (callback given the failure, else OfficeFloor escalation handler), completes, and the process can complete. Before: failure went to the main thread state and the process never completed (main callback never invoked). Test `FailSpawnThreadStateTest` (2, executive whose executor rejects; both failed before). Awaiting QA.
+- 2026-12-25 — 3.13 approved and committed 6da87d44ad (eleven modules 4,304 tests, 0 failures, 67 skipped); 3.13 done. 3.14 started.
