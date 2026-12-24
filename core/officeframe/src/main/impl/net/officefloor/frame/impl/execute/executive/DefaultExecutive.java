@@ -28,6 +28,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.logging.Level;
 
 import net.officefloor.frame.api.executive.BackgroundScheduler;
 import net.officefloor.frame.api.executive.ExecutionStrategy;
@@ -38,6 +39,7 @@ import net.officefloor.frame.api.executive.source.ExecutiveSource;
 import net.officefloor.frame.api.executive.source.ExecutiveSourceContext;
 import net.officefloor.frame.api.executive.source.impl.AbstractExecutiveSource;
 import net.officefloor.frame.impl.execute.execution.ThreadFactoryManufacturer;
+import net.officefloor.frame.impl.execute.officefloor.OfficeFloorImpl;
 import net.officefloor.frame.internal.structure.OfficeManager;
 
 /**
@@ -67,6 +69,26 @@ public class DefaultExecutive extends AbstractExecutiveSource
 	 * {@link ThreadFactory} instances.
 	 */
 	private ThreadFactory[] threadFactories;
+
+	/**
+	 * Wraps the {@link Runnable} to log its failure.
+	 * <p>
+	 * The {@link ScheduledExecutorService} otherwise keeps the failure silently.
+	 * For repeating functionality, it also stops repeating the functionality.
+	 * 
+	 * @param failureMessage Message to log with the failure.
+	 * @param runnable       {@link Runnable}.
+	 * @return {@link Runnable} that logs failure rather than propagating it.
+	 */
+	private static Runnable safe(String failureMessage, Runnable runnable) {
+		return () -> {
+			try {
+				runnable.run();
+			} catch (Throwable ex) {
+				OfficeFloorImpl.getFrameworkLogger().log(Level.SEVERE, failureMessage, ex);
+			}
+		};
+	}
 
 	/**
 	 * Default construct to be used as {@link ExecutiveSource}.
@@ -136,8 +158,11 @@ public class DefaultExecutive extends AbstractExecutiveSource
 
 			// Determine if monitor the office
 			if (monitorInterval > 0) {
-				this.scheduler.scheduleWithFixedDelay(() -> finalOfficeManager.runAssetChecks(), monitorInterval,
-						monitorInterval, TimeUnit.MILLISECONDS);
+				// (Must not propagate failure, as doing so stops all further monitoring)
+				this.scheduler.scheduleWithFixedDelay(
+						safe("Failed monitoring Office (monitoring continues)",
+								() -> finalOfficeManager.runAssetChecks()),
+						monitorInterval, monitorInterval, TimeUnit.MILLISECONDS);
 			}
 		}
 	}
@@ -149,7 +174,7 @@ public class DefaultExecutive extends AbstractExecutiveSource
 
 	@Override
 	public void schedule(ProcessIdentifier processIdentifier, long delay, Runnable runnable) {
-		this.scheduler.schedule(runnable, delay, TimeUnit.MILLISECONDS);
+		this.scheduler.schedule(safe("Failed scheduled functionality", runnable), delay, TimeUnit.MILLISECONDS);
 	}
 
 	@Override
@@ -170,7 +195,7 @@ public class DefaultExecutive extends AbstractExecutiveSource
 
 	@Override
 	public void schedule(long delay, Runnable runnable) {
-		this.scheduler.schedule(runnable, delay, TimeUnit.MILLISECONDS);
+		this.scheduler.schedule(safe("Failed scheduled functionality", runnable), delay, TimeUnit.MILLISECONDS);
 	}
 
 	/*
