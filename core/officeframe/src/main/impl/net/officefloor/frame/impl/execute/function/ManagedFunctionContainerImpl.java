@@ -208,6 +208,13 @@ public class ManagedFunctionContainerImpl<M extends ManagedFunctionLogicMetaData
 	private boolean isSequentialFunctionInvoked = false;
 
 	/**
+	 * Flag indicating if this {@link ManagedFunctionContainer} is cancelled. Once
+	 * cancelled, no {@link FlowCallback} is undertaken (as the {@link Flow}
+	 * instances are cancelled, rather than completed).
+	 */
+	private boolean isCancelled = false;
+
+	/**
 	 * Parameter for the next {@link ManagedFunction}.
 	 */
 	private Object nextManagedFunctionParameter;
@@ -634,6 +641,13 @@ public class ManagedFunctionContainerImpl<M extends ManagedFunctionLogicMetaData
 				// Easy access to container
 				final ManagedFunctionContainerImpl<M> container = ManagedFunctionContainerImpl.this;
 
+				// Flag cancelled (if cancelling this function).
+				// (Cancelling the down stream functions completes their flows. This
+				// must not undertake the callbacks, as the flows did not complete.)
+				if (isCancelThis) {
+					container.isCancelled = true;
+				}
+
 				// Create string of clean up functions
 				FunctionState cleanUpFunctions = null;
 
@@ -1035,6 +1049,16 @@ public class ManagedFunctionContainerImpl<M extends ManagedFunctionLogicMetaData
 
 					// Easy access to container
 					ManagedFunctionContainerImpl<M> container = ManagedFunctionContainerImpl.this;
+
+					// Do not undertake callback if function failed or cancelled.
+					// (Flow is complete due to being cancelled by the failure. Undertaking
+					// the callback would report the flow as successful and then attempt to
+					// continue this function, losing the failure.)
+					if (container.isCancelled || (container.containerState == ManagedFunctionState.FAILED)
+							|| (container.containerState == ManagedFunctionState.COMPLETED)) {
+						container.awaitingFlowCompletions.removeEntry(FlowCompletionImpl.this);
+						return null;
+					}
 
 					// Check whether managed objects are ready
 					if (container.requiredManagedObjects != null) {
