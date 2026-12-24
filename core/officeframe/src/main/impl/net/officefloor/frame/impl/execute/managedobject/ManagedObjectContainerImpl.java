@@ -540,9 +540,18 @@ public class ManagedObjectContainerImpl implements ManagedObjectContainer, Asset
 					int governanceIndex = governanceMetaData.getGovernanceIndex();
 					GovernanceContainer governance = governanceThreadState.getGovernanceContainer(governanceIndex);
 
+					// Obtain the source managed object.
+					// (Pool may wrap the managed object, however the extension is of the
+					// managed object from the managed object source.)
+					ManagedObject sourceManagedObject = container.managedObject;
+					ManagedObjectPool pool = container.metaData.getManagedObjectPool();
+					if (pool != null) {
+						sourceManagedObject = pool.getSourcedManagedObject(sourceManagedObject);
+					}
+
 					// Obtain the extension interface
 					ManagedObjectExtensionExtractor extractor = governanceMetaData.getExtensionInterfaceExtractor();
-					Object extensionInterface = extractor.extractExtension(container.managedObject, container.metaData);
+					Object extensionInterface = extractor.extractExtension(sourceManagedObject, container.metaData);
 
 					// Register the governance for the managed object
 					registeredGovernance = governance.registerManagedObject(extensionInterface, container,
