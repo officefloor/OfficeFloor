@@ -1073,34 +1073,36 @@ public class ThreadStateImpl extends AbstractLinkedListSetEntry<ThreadState, Pro
 		@Override
 		public FunctionState createFunction(FunctionLogic logic, ThreadState fallbackThreadState) {
 
-			// Determine if active thread state
-			if (this.threadState != null) {
-				// Create function on active thread state
-				Flow flow = this.threadState.createFlow(null, null);
-				FunctionState logicFunction = flow.createFunction(logic);
-				FunctionState completeFlow = new AbstractFunctionState(this.threadState) {
-					@Override
-					public FunctionState execute(FunctionStateContext context) throws Throwable {
-						return ActiveThreadState.this.threadState.flowComplete(flow, null, null);
-					}
-				};
-				return Promise.then(logicFunction, completeFlow);
+			// Use the active thread state (otherwise the fall back thread state)
+			final ThreadState functionThreadState = (this.threadState != null) ? this.threadState
+					: fallbackThreadState;
 
-			} else {
-				// External thread, so use fall back thread state
-				return fallbackThreadState.runThreadSafeOperation(() -> {
-					Flow flow = fallbackThreadState.createFlow(null, null);
+			// Create the flow only on executing the function.
+			// (This may be invoked by a thread not having the thread state locked.
+			// For example, an external thread using the asynchronous context of a
+			// managed object. Creating the flow changes the thread state, so must only
+			// be undertaken with the thread state locked. Functions are only executed
+			// with the required thread state safety.)
+			return new AbstractFunctionState(functionThreadState) {
+
+				@Override
+				public boolean isRequireThreadStateSafety() {
+					return true;
+				}
+
+				@Override
+				public FunctionState execute(FunctionStateContext context) throws Throwable {
+					Flow flow = functionThreadState.createFlow(null, null);
 					FunctionState logicFunction = flow.createFunction(logic);
-					FunctionState completeFlow = new AbstractFunctionState(fallbackThreadState) {
-
+					FunctionState completeFlow = new AbstractFunctionState(functionThreadState) {
 						@Override
 						public FunctionState execute(FunctionStateContext context) throws Throwable {
-							return fallbackThreadState.flowComplete(flow, null, null);
+							return functionThreadState.flowComplete(flow, null, null);
 						}
 					};
 					return Promise.then(logicFunction, completeFlow);
-				});
-			}
+				}
+			};
 		}
 
 		@Override
