@@ -336,11 +336,11 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 - **Where:** `EX/job/FunctionLoopImpl.java:119-133`, `EX/thread/ThreadStateImpl.java:1512-1536`. **Level:** Reproduced (`DefaultTeamOverloadTest.java`).
 - **Fix direction:** when the rejecting team is (or the handler resolves to) the default team, run the handler on the current thread with `new SafeLoop(handler, teamId).run()`.
 
-### 3.11 Failed `AsynchronousFlow` with a pending `doFlow` callback loses the real exception — `in-progress`
+### 3.11 Failed `AsynchronousFlow` with a pending `doFlow` callback loses the real exception — `done 1045e00038`
 - **Where:** `EX/function/ManagedFunctionContainerImpl.java` `handleEscalation` → `cancel(false)`, `FlowCompletionImpl`. **Level:** Reproduced (`AsyncFailTest.java`).
 - **Problem:** callback invoked with null as if `b` succeeded (it never ran); process fails with `IllegalStateException: Should not attempt to execute ManagedFunctionContainer when in failed state`.
 
-### 3.12 `OfficeFloorImpl.close` stops at the first exception — `todo`
+### 3.12 `OfficeFloorImpl.close` stops at the first exception — `in-progress`
 - **Where:** `EX/officefloor/OfficeFloorImpl.java:504-548`. **Level:** By reading.
 - **Also:** `isNotifyOfficeFloorClosed` (:496) never read; if open fails between :189 and :233 `close` returns early at :499 and the executive is never stopped.
 
@@ -552,3 +552,5 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-24 — 3.9 approved and committed 871163d4a8; 3.9 done. 3.10 started.
 - 2026-12-24 — 3.10 fix in working tree: `FunctionLoopImpl.delegateFunction`, when the overload handler resolves to the same team that rejected (null → default team), runs the handler on the current thread with `new SafeLoop(handler, teamId).run()`; otherwise delegates as before. Test `BackPressureDefaultTeamTest` (1; before the fix `flow.complete` never returned — observed as a hang for the 10s join, not a StackOverflowError). Awaiting QA.
 - 2026-12-25 — 3.10 approved and committed 7da075ffaf; 3.10 done. 3.11 started.
+- 2026-12-25 — 3.11 fix in working tree (wide run pending): `ManagedFunctionContainerImpl` — new `isCancelled` flag set by `cancel(true)`; `FlowCompletionImpl.flowComplete` operation removes its entry and returns without the callback when the function is cancelled, FAILED or COMPLETED. Wider than the finding: also happens when the function itself throws after `doFlow` with callback, and (callback run as success, no ISE) when a thread-level failure such as governance enforce cancels a waiting function. Test `FailWithPendingFlowCallbackTest` (4; 3 failed before). Note, not fixed: an escalation delivered to the callback of an already failed function (e.g. from a spawned thread state finishing later) is now dropped rather than causing the ISE. Awaiting QA.
+- 2026-12-25 — 3.11 approved and committed 1045e00038 (eleven modules 4,300 tests, 0 failures, 67 skipped); 3.11 done. 3.12 started.
