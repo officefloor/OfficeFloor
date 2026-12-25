@@ -63,6 +63,7 @@ import net.officefloor.frame.test.MockClockFactory;
 import net.officefloor.frame.impl.spi.team.ThreadLocalAwareTeamSource;
 import net.officefloor.server.http.impl.HttpServerLocationImpl;
 import net.officefloor.server.ssl.OfficeFloorDefaultSslContextSource;
+import net.officefloor.test.StressTest;
 
 /**
  * Tests the {@link HttpServerSocketManagedObjectSource}.
@@ -523,6 +524,101 @@ public class HttpServerSocketManagedObjectSourceTest {
 		assertEquals((long) REQUEST_COUNT * MockLargeResponseSection.RESPONSE_SIZE, entityBytes,
 				"Incorrect entity bytes of responses");
 		assertEquals(REQUEST_COUNT, MockLargeResponseSection.servicedCount.get(), "Should service all requests");
+	}
+
+	/**
+	 * Measures the memory allocated (by all threads, including the client of this
+	 * test) to service a secure request. This reports the measure (line starting
+	 * <code>MEASURE</code>) and only asserts the responses.
+	 */
+	@StressTest
+	public void measureSecureRequests() throws Exception {
+
+		// Start secure server
+		this.startServer((httpMos, deployer) -> {
+			httpMos.addProperty(HttpServerLocation.PROPERTY_HTTPS_PORT, String.valueOf(7979));
+			httpMos.addProperty(HttpServerSocketManagedObjectSource.PROPERTY_SECURE, String.valueOf(true));
+			deployer.link(httpMos.getOfficeFloorManagedObjectTeam(HttpServerSocketManagedObjectSource.SSL_TEAM_NAME),
+					deployer.addTeam("TEAM", ExecutorCachedTeamSource.class.getName()));
+		}, null, MockGetSection.class);
+
+		// Measure
+		try (Socket socket = OfficeFloorDefaultSslContextSource.createClientSslContext(null).getSocketFactory()
+				.createSocket("localhost", 7979)) {
+			this.doMeasureRequests("secure request", socket);
+		}
+	}
+
+	/**
+	 * Measures the memory allocated (by all threads, including the client of this
+	 * test) to service a request. This reports the measure (line starting
+	 * <code>MEASURE</code>) and only asserts the responses.
+	 */
+	@StressTest
+	public void measureRequests() throws Exception {
+
+		// Start non-secure server
+		this.startServer((httpMos, deployer) -> {
+			httpMos.addProperty(HttpServerLocation.PROPERTY_HTTP_PORT, String.valueOf(7878));
+		}, null, MockGetSection.class);
+
+		// Measure
+		try (Socket socket = new Socket("localhost", 7878)) {
+			this.doMeasureRequests("request", socket);
+		}
+	}
+
+	/**
+	 * Undertakes measuring requests.
+	 */
+	private void doMeasureRequests(String description, Socket socket) throws Exception {
+
+		final int REQUEST_COUNT = Integer.getInteger("officefloor.measure.request.count", 20_000);
+		final byte[] REQUEST = UsAsciiUtil.convertToHttp("GET / HTTP/1.1\n\n");
+		final byte[] END_OF_RESPONSE = UsAsciiUtil.convertToHttp("\n\n");
+		com.sun.management.ThreadMXBean threads = (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory
+				.getThreadMXBean();
+
+		{
+			socket.setSoTimeout(5000);
+			java.io.OutputStream output = socket.getOutputStream();
+			InputStream input = socket.getInputStream();
+			byte[] buffer = new byte[1024];
+			long bytes = 0;
+			long nanos = 0;
+			for (int run = 0; run < 2; run++) { // first run to warm up
+				long startBytes = 0;
+				for (long threadBytes : threads.getThreadAllocatedBytes(threads.getAllThreadIds())) {
+					startBytes += Math.max(0, threadBytes);
+				}
+				long startTime = System.nanoTime();
+				for (int i = 0; i < REQUEST_COUNT; i++) {
+
+					// Send the request
+					output.write(REQUEST);
+					output.flush();
+
+					// Read the response (no entity)
+					int endMatch = 0;
+					while (endMatch < END_OF_RESPONSE.length) {
+						int bytesRead = input.read(buffer);
+						assertTrue(bytesRead > 0, "Should receive response " + i);
+						for (int b = 0; b < bytesRead; b++) {
+							endMatch = (buffer[b] == END_OF_RESPONSE[endMatch]) ? (endMatch + 1)
+									: ((buffer[b] == END_OF_RESPONSE[0]) ? 1 : 0);
+						}
+					}
+				}
+				nanos = System.nanoTime() - startTime;
+				long endBytes = 0;
+				for (long threadBytes : threads.getThreadAllocatedBytes(threads.getAllThreadIds())) {
+					endBytes += Math.max(0, threadBytes);
+				}
+				bytes = endBytes - startBytes;
+			}
+			System.out.println("MEASURE " + description + ": " + (bytes / REQUEST_COUNT) + " bytes allocated, "
+					+ (nanos / REQUEST_COUNT) + " ns per request (all threads, including the client)");
+		}
 	}
 
 	/**

@@ -24,6 +24,7 @@ import java.io.IOException;
 import java.net.Socket;
 import java.nio.ByteBuffer;
 import java.nio.channels.ClosedChannelException;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.LinkedList;
@@ -103,6 +104,34 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 		this.delegateSocketServicerFactory = delegateSocketServicerFactory;
 		this.delegateRequestServicerFactory = delegateRequestServicerFactory;
 		this.executor = executor;
+	}
+
+	/**
+	 * Maximum number of pooled buffers to copy a packet into. A packet requiring
+	 * more (very small pooled buffers) is provided its own buffer.
+	 */
+	private static final int MAX_POOLED_BUFFERS_PER_PACKET = 4;
+
+	/**
+	 * Scratch {@link ByteBuffer} of the {@link Thread} to wrap a packet. It is only
+	 * used within a wrap (the packet is copied out before the next wrap).
+	 */
+	private static final ThreadLocal<ByteBuffer> WRAP_SCRATCH_BUFFER = new ThreadLocal<>();
+
+	/**
+	 * Obtains the scratch {@link ByteBuffer} to wrap a packet.
+	 * 
+	 * @param packetBufferSize Size of the largest packet.
+	 * @return Scratch {@link ByteBuffer} ready to wrap a packet.
+	 */
+	private static ByteBuffer getWrapScratchBuffer(int packetBufferSize) {
+		ByteBuffer scratch = WRAP_SCRATCH_BUFFER.get();
+		if ((scratch == null) || (scratch.capacity() < packetBufferSize)) {
+			scratch = ByteBuffer.allocate(packetBufferSize);
+			WRAP_SCRATCH_BUFFER.set(scratch);
+		}
+		BufferJvmFix.clear(scratch);
+		return scratch;
 	}
 
 	/*
@@ -859,8 +888,35 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 										: this.currentAppToWrapBuffer.unpooledByteBuffer;
 							}
 
-							// Wrap the written data
-							sslEngineResult = this.engine.wrap(appToWrapBuffer, wrapToResponseBuffer.pooledBuffer);
+							// Wrap the written data.
+							// The engine only wraps into a buffer with space for its largest packet
+							// (about 16.7KB, where pooled buffers are 8KB by default). When the pooled
+							// buffer is smaller, wrap into the scratch buffer of the thread and copy
+							// the packet to pooled buffers. Otherwise, the wrap fails for lack of space
+							// and is undertaken again with a newly allocated buffer for every packet.
+							int packetBufferSize = session.getPacketBufferSize();
+							if (wrapToResponseBuffer.pooledBuffer.remaining() >= packetBufferSize) {
+								// Wrap straight into the pooled buffer
+								sslEngineResult = this.engine.wrap(appToWrapBuffer, wrapToResponseBuffer.pooledBuffer);
+							} else {
+								// Wrap via the scratch buffer
+								ByteBuffer scratch = getWrapScratchBuffer(packetBufferSize);
+								sslEngineResult = this.engine.wrap(appToWrapBuffer, scratch);
+								int packetLength = BufferJvmFix.position(scratch);
+								if (packetLength > 0) {
+									int pooledBufferSize = wrapToResponseBuffer.pooledBuffer.remaining();
+									if (packetLength <= (pooledBufferSize * MAX_POOLED_BUFFERS_PER_PACKET)) {
+										// Copy the packet to pooled buffers
+										StreamBuffer.write(scratch.array(), 0, packetLength, wrapToResponseBuffer,
+												this.bufferPool);
+									} else {
+										// Pooled buffers too small for the packet, so use buffer of packet size
+										wrapToResponseBuffer.release();
+										wrapToResponseBuffer = this.bufferPool.getUnpooledStreamBuffer(
+												ByteBuffer.wrap(Arrays.copyOf(scratch.array(), packetLength)));
+									}
+								}
+							}
 
 							// Handle underflow / overflow
 							status = sslEngineResult.getStatus();
@@ -870,10 +926,9 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 								// Not enough space on buffer, so release it
 								wrapToResponseBuffer.release();
 
-								// Create buffer with enough space
-								int packetBufferSize = session.getPacketBufferSize();
-								wrapToResponseBuffer = this.bufferPool
-										.getUnpooledStreamBuffer(ByteBuffer.allocate(packetBufferSize));
+								// Create buffer with enough space (packet size may have changed)
+								wrapToResponseBuffer = this.bufferPool.getUnpooledStreamBuffer(
+										ByteBuffer.allocate(this.engine.getSession().getPacketBufferSize()));
 
 								// Wrap the data
 								sslEngineResult = this.engine.wrap(appToWrapBuffer,
@@ -923,6 +978,10 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 									// Append
 									responseTail.next = wrapToResponseBuffer;
 									responseTail = wrapToResponseBuffer;
+								}
+								// (packet may be over multiple pooled buffers)
+								while (responseTail.next != null) {
+									responseTail = responseTail.next;
 								}
 								break;
 
