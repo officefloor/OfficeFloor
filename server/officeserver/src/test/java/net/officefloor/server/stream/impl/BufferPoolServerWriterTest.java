@@ -104,6 +104,48 @@ public class BufferPoolServerWriterTest {
 	}
 
 	/**
+	 * Ensure text is in the order written when also writing directly to the
+	 * {@link BufferPoolServerOutputStream}.
+	 */
+	@Test
+	public void textThenOutputStream() throws IOException {
+		Charset charset = ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET;
+		this.writer.write("one-");
+		this.outputStream.write("two-".getBytes(charset));
+		this.writer.write("three-");
+		this.outputStream.write(ByteBuffer.wrap("four-".getBytes(charset)));
+		this.writer.write("five-");
+		this.outputStream.write('6');
+		this.writer.flush();
+		assertEquals("one-two-three-four-five-6", this.getContent(), "Incorrect order of written data");
+	}
+
+	/**
+	 * Ensure text is in the order written across {@link ServerWriter} instances.
+	 */
+	@Test
+	public void textAcrossWriters() throws IOException {
+		ServerWriter another = this.outputStream.getServerWriter(ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET);
+		this.writer.write("one-");
+		another.write("two-");
+		this.writer.write("three");
+		this.writer.flush();
+		another.flush();
+		assertEquals("one-two-three", this.getContent(), "Incorrect order of written data");
+	}
+
+	/**
+	 * Ensure text not yet flushed is discarded on clear.
+	 */
+	@Test
+	public void clearDiscardsTextNotFlushed() throws IOException {
+		this.writer.write("discarded");
+		this.outputStream.clear();
+		this.outputStream.write("kept".getBytes(ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET));
+		assertEquals("kept", this.getContent(), "Text before clear should be discarded");
+	}
+
+	/**
 	 * Ensure can write simple text output.
 	 */
 	@Test

@@ -68,6 +68,13 @@ public class BufferPoolServerOutputStream<B> extends ServerOutputStream {
 	private long contentLength = 0;
 
 	/**
+	 * {@link BufferPoolServerWriter} that has text yet to be written to the
+	 * {@link StreamBuffer} instances. The text is written before any further
+	 * content, so that content stays in the order it was written.
+	 */
+	private BufferPoolServerWriter pendingWriter = null;
+
+	/**
 	 * Instantiate.
 	 * 
 	 * @param bufferPool   {@link StreamBufferPool}.
@@ -156,8 +163,9 @@ public class BufferPoolServerOutputStream<B> extends ServerOutputStream {
 		}
 		this.tail = null;
 
-		// No content
+		// No content (text yet to be written is also discarded)
 		this.contentLength = 0;
+		this.pendingWriter = null;
 	}
 
 	/**
@@ -171,6 +179,21 @@ public class BufferPoolServerOutputStream<B> extends ServerOutputStream {
 		}
 	}
 
+	/**
+	 * Writes out the text of the pending {@link BufferPoolServerWriter} (if there
+	 * is one), so the content following is after it.
+	 * 
+	 * @throws IOException If fails to write the text.
+	 */
+	private final void flushPendingWriter() throws IOException {
+		BufferPoolServerWriter writer = this.pendingWriter;
+		if (writer != null) {
+			// Clear first, as flush writes back through this output stream
+			this.pendingWriter = null;
+			writer.delegate.flush();
+		}
+	}
+
 	/*
 	 * ===================== ServerOutputStream ======================
 	 */
@@ -178,6 +201,7 @@ public class BufferPoolServerOutputStream<B> extends ServerOutputStream {
 	@Override
 	public void write(ByteBuffer buffer) throws IOException {
 		this.ensureOpen();
+		this.flushPendingWriter();
 
 		// Capture bytes being added
 		// (implementation may copy out bytes to stream buffer)
@@ -204,6 +228,7 @@ public class BufferPoolServerOutputStream<B> extends ServerOutputStream {
 	@Override
 	public void write(FileChannel file, long position, long count, FileCompleteCallback callback) throws IOException {
 		this.ensureOpen();
+		this.flushPendingWriter();
 
 		// Add the file buffer
 		StreamBuffer<B> fileBuffer = this.bufferPool.getFileStreamBuffer(file, position, count, callback);
@@ -229,6 +254,7 @@ public class BufferPoolServerOutputStream<B> extends ServerOutputStream {
 	@Override
 	public void write(int b) throws IOException {
 		this.ensureOpen();
+		this.flushPendingWriter();
 
 		// Ensure have current pooled buffer
 		if (this.tail == null) {
@@ -267,6 +293,7 @@ public class BufferPoolServerOutputStream<B> extends ServerOutputStream {
 	@Override
 	public void write(byte[] bytes, int off, int len) throws IOException {
 		this.ensureOpen();
+		this.flushPendingWriter();
 
 		// All mutation of values
 		int offset = off;
@@ -346,6 +373,20 @@ public class BufferPoolServerOutputStream<B> extends ServerOutputStream {
 			this.delegate = new OutputStreamWriter(BufferPoolServerOutputStream.this, charset);
 		}
 
+		/**
+		 * Flags that this has text to be written before any further content.
+		 * 
+		 * @throws IOException If fails to write the text of another
+		 *                     {@link ServerWriter}.
+		 */
+		private void pending() throws IOException {
+			if (BufferPoolServerOutputStream.this.pendingWriter != this) {
+				// Text of another writer is before the text of this writer
+				BufferPoolServerOutputStream.this.flushPendingWriter();
+				BufferPoolServerOutputStream.this.pendingWriter = this;
+			}
+		}
+
 		/*
 		 * ============= ServerWriter =====================
 		 */
@@ -397,44 +438,52 @@ public class BufferPoolServerOutputStream<B> extends ServerOutputStream {
 
 		@Override
 		public void write(int c) throws IOException {
+			this.pending();
 			this.delegate.write(c);
 		}
 
 		@Override
 		public void write(char[] cbuf) throws IOException {
+			this.pending();
 			this.delegate.write(cbuf);
 		}
 
 		@Override
 		public void write(String str) throws IOException {
+			this.pending();
 			this.delegate.write(str);
 		}
 
 		@Override
 		public void write(String str, int off, int len) throws IOException {
+			this.pending();
 			this.delegate.write(str, off, len);
 		}
 
 		@Override
 		public Writer append(CharSequence csq) throws IOException {
+			this.pending();
 			this.delegate.append(csq);
 			return this;
 		}
 
 		@Override
 		public Writer append(CharSequence csq, int start, int end) throws IOException {
+			this.pending();
 			this.delegate.append(csq, start, end);
 			return this;
 		}
 
 		@Override
 		public Writer append(char c) throws IOException {
+			this.pending();
 			this.delegate.append(c);
 			return this;
 		}
 
 		@Override
 		public void write(char[] cbuf, int off, int len) throws IOException {
+			this.pending();
 			this.delegate.write(cbuf, off, len);
 		}
 

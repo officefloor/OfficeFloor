@@ -628,6 +628,20 @@ public class ProcessAwareHttpResponseTest implements HttpResponseWriter<ByteBuff
 	}
 
 	/**
+	 * Ensure the entity is in the order written when using both the
+	 * {@link ServerWriter} and {@link ServerOutputStream}.
+	 */
+	@Test
+	public void entityInOrderOfWriterAndOutputStream() throws IOException {
+		this.response.getEntityWriter().write("one-");
+		this.response.getEntity().write("two-".getBytes(ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET));
+		this.response.getEntityWriter().write("three");
+		this.response.flushResponseToHttpResponseWriter(null);
+		assertEquals("one-two-three", MockStreamBufferPool.getContent(this.contentHeadStreamBuffer,
+				ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET), "Incorrect order of entity");
+	}
+
+	/**
 	 * Ensure <code>null</code> unsets the <code>Content-Type</code>.
 	 */
 	@Test
