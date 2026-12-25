@@ -117,7 +117,7 @@ public class SafeManagedObjectService<F extends Enum<F>> implements ManagedObjec
 						}
 
 					} finally {
-						safe.notify(); // allow blocked poll to proceed
+						safe.notifyAll(); // allow blocked polls to proceed
 					}
 				}
 			}
@@ -126,7 +126,7 @@ public class SafeManagedObjectService<F extends Enum<F>> implements ManagedObjec
 			public void stopServicing() {
 				synchronized (safe) {
 					safe.isStopServicing = true;
-					safe.notify(); // allow immediate clean up
+					safe.notifyAll(); // allow immediate clean up
 				}
 			}
 		});
@@ -142,24 +142,33 @@ public class SafeManagedObjectService<F extends Enum<F>> implements ManagedObjec
 	 * @throws T                    {@link SafeServicer} possible failure.
 	 * @throws InterruptedException If failed to waiting for servicing.
 	 */
-	public synchronized <T extends Exception> boolean service(SafeServicer<F, T> servicer)
-			throws T, InterruptedException {
-		for (;;) {
+	public <T extends Exception> boolean service(SafeServicer<F, T> servicer) throws T, InterruptedException {
 
-			// Determine if stop servicing
-			if (this.isStopServicing) {
-				return false; // no further servicing, so no further polling
+		// Obtain the service context (waiting until servicing started).
+		// Monitor is only held to obtain the context, so servicing is not serialised.
+		ManagedObjectServiceContext<F> context;
+		synchronized (this) {
+			for (;;) {
+
+				// Determine if stop servicing
+				if (this.isStopServicing) {
+					return false; // no further servicing, so no further polling
+				}
+
+				// Determine if have service context
+				context = this.serviceContext;
+				if (context != null) {
+					break; // servicing started
+				}
+
+				// Wait some time for service context
+				this.wait(10);
 			}
-
-			// Poll if have service context
-			if (this.serviceContext != null) {
-				servicer.service(this.serviceContext);
-				return true; // invoked
-			}
-
-			// Wait some time for service context
-			this.wait(10);
 		}
+
+		// Undertake servicing (outside monitor)
+		servicer.service(context);
+		return true; // invoked
 	}
 
 	/**
