@@ -292,6 +292,19 @@ public abstract class AbstractWebRouterTest extends OfficeFrameTestCase {
 	}
 
 	/**
+	 * Ensure the trailing slash is not part of the parameter value when followed
+	 * by the query string (or fragment).
+	 */
+	public void testParameterWithTrailingSlashThenQuery() {
+		this.route("/path/value/?query=1", T("/path/{param}", "param", "value"));
+		this.route("/path/value/#fragment", T("/path/{param}", "param", "value"));
+		this.route("/path/value?query=1", T("/path/{param}", "param", "value"));
+		this.route("/path/value#fragment", T("/path/{param}", "param", "value"));
+		this.route("/path/one/two/?query=1", T("/path/{one}/{two}", "one", "one", "two", "two"));
+		this.route("/value/?query=1", T("/{param}", "param", "value"));
+	}
+
+	/**
 	 * Ensure the parameter value is decoded as UTF-8.
 	 */
 	public void testDecodeUtf8ParameterValue() {
