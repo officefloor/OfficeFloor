@@ -525,6 +525,9 @@ public class RawOfficeMetaDataFactory {
 			officeEscalations[i] = new EscalationFlowImpl(typeOfCause, escalationFunctionMetaData);
 		}
 
+		// Sort so the most specific escalation handles the failure
+		EscalationFlowFactory.sortSpecificToGeneric(officeEscalations);
+
 		// Create the office manager hirer and default office manager
 		OfficeManagerHirerImpl officeManagerHirer = new OfficeManagerHirerImpl(monitorClockImpl, monitorOfficeInterval,
 				functionLoop);
