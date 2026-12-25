@@ -20,6 +20,8 @@
 
 package net.officefloor.server.http;
 
+import java.util.Locale;
+
 import net.officefloor.server.stream.StreamBuffer;
 import net.officefloor.server.stream.StreamBufferPool;
 
@@ -60,7 +62,7 @@ public class HttpHeaderName {
 	 */
 	public HttpHeaderName(String name, boolean isMaintainCase) throws IllegalArgumentException {
 		HttpContentValidator.validateToken(name, "HTTP header name");
-		this.name = isMaintainCase ? name : name.toLowerCase(); // case insensitive
+		this.name = isMaintainCase ? name : name.toLowerCase(Locale.ROOT); // case insensitive
 		this.encodedName = this.name.getBytes(ServerHttpConnection.HTTP_CHARSET);
 	}
 
