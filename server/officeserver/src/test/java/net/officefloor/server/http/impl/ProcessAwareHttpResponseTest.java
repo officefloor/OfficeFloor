@@ -742,6 +742,7 @@ public class ProcessAwareHttpResponseTest implements HttpResponseWriter<ByteBuff
 		assertEquals("value", this.httpHeader.getValue(), "Incorrect header value");
 		assertNull(this.httpHeader.next, "Should be no further headers");
 		assertNull(this.httpCookie, "Should be no cookies");
+		assertEquals("text/plain", this.contentType.getValue(), "Entity of exception is text");
 		assertEquals("content", MockStreamBufferPool.getContent(this.contentHeadStreamBuffer,
 				ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET), "Incorrect content");
 	}

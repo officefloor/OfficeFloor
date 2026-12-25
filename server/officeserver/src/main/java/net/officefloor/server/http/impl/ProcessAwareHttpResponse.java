@@ -344,6 +344,7 @@ public class ProcessAwareHttpResponse<B> implements HttpResponse, HttpExternalRe
 					HttpException httpEscalation = (HttpException) escalation;
 					String entity = httpEscalation.getEntity();
 					if (entity != null) {
+						this.contentType = TEXT_CONTENT;
 						PrintWriter writer = new PrintWriter(this.bufferPoolOutputStream
 								.getServerWriter(ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET));
 						writer.write(entity);
