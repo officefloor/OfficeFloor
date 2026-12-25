@@ -29,6 +29,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.logging.Level;
 
 import net.officefloor.frame.api.executive.BackgroundScheduler;
 import net.officefloor.frame.api.executive.ExecutionStrategy;
@@ -44,7 +45,9 @@ import net.officefloor.frame.api.manage.ProcessManager;
 import net.officefloor.frame.api.team.Job;
 import net.officefloor.frame.api.team.Team;
 import net.officefloor.frame.api.team.source.TeamSourceContext;
+import net.officefloor.frame.impl.execute.officefloor.OfficeFloorImpl;
 import net.officefloor.frame.internal.structure.Execution;
+import net.officefloor.frame.internal.structure.OfficeManager;
 import net.officefloor.frame.internal.structure.ProcessState;
 import net.officefloor.web.executive.CpuCore.LogicalCpu;
 import net.openhft.affinity.Affinity;
@@ -55,6 +58,26 @@ import net.openhft.affinity.Affinity;
  * @author Daniel Sagenschneider
  */
 public class WebThreadAffinityExecutive implements Executive, BackgroundScheduler, ExecutionStrategy, TeamOversight {
+
+	/**
+	 * Wraps the {@link Runnable} to log its failure.
+	 * <p>
+	 * The {@link ScheduledExecutorService} otherwise keeps the failure silently.
+	 * For repeating functionality, it also stops repeating the functionality.
+	 * 
+	 * @param failureMessage Message to log with the failure.
+	 * @param runnable       {@link Runnable}.
+	 * @return {@link Runnable} that logs failure rather than propagating it.
+	 */
+	private static Runnable safe(String failureMessage, Runnable runnable) {
+		return () -> {
+			try {
+				runnable.run();
+			} catch (Throwable ex) {
+				OfficeFloorImpl.getFrameworkLogger().log(Level.SEVERE, failureMessage, ex);
+			}
+		};
+	}
 
 	/**
 	 * Bound {@link CpuAffinity}.
@@ -193,6 +216,21 @@ public class WebThreadAffinityExecutive implements Executive, BackgroundSchedule
 			this.executors[i] = Executors.newCachedThreadPool(this.threadFactories[i]);
 			this.scheduledExecutors[i] = Executors.newScheduledThreadPool(1, this.threadFactories[i]);
 		}
+
+		// Monitor all the default Offices
+		for (OfficeManager officeManager : context.getDefaultOfficeManagers()) {
+			final OfficeManager finalOfficeManager = officeManager;
+			long monitorInterval = officeManager.getMonitorInterval();
+
+			// Determine if monitor the office
+			if (monitorInterval > 0) {
+				// (Must not propagate failure, as doing so stops all further monitoring)
+				this.scheduledExecutors[0].scheduleWithFixedDelay(
+						safe("Failed monitoring Office (monitoring continues)",
+								() -> finalOfficeManager.runAssetChecks()),
+						monitorInterval, monitorInterval, TimeUnit.MILLISECONDS);
+			}
+		}
 	}
 
 	@Override
@@ -235,21 +273,24 @@ public class WebThreadAffinityExecutive implements Executive, BackgroundSchedule
 
 		// Schedule on core scheduler
 		ScheduledExecutorService scheduler = this.scheduledExecutors[coreIndex];
-		scheduler.schedule(runnable, delay, TimeUnit.MILLISECONDS);
+		scheduler.schedule(safe("Failed scheduled functionality", runnable), delay, TimeUnit.MILLISECONDS);
 	}
 
 	@Override
 	public void stopManaging() throws Exception {
 
-		// Stop the executors
+		// Shutdown any servicing first
 		for (ExecutorService executor : this.executors) {
 			executor.shutdown();
 		}
-		for (ScheduledExecutorService scheduler : this.scheduledExecutors) {
-			scheduler.shutdown();
-		}
 		for (ExecutorService executor : this.executors) {
 			executor.awaitTermination(10, TimeUnit.SECONDS);
+		}
+
+		// Now servicing stopped, stop any monitoring/polling
+		// (Not run what is yet to run, as it can no longer schedule further)
+		for (ScheduledExecutorService scheduler : this.scheduledExecutors) {
+			scheduler.shutdownNow();
 		}
 		for (ScheduledExecutorService scheduler : this.scheduledExecutors) {
 			scheduler.awaitTermination(10, TimeUnit.SECONDS);
@@ -262,7 +303,8 @@ public class WebThreadAffinityExecutive implements Executive, BackgroundSchedule
 
 	@Override
 	public void schedule(long delay, Runnable runnable) {
-		this.scheduledExecutors[0].schedule(runnable, delay, TimeUnit.MILLISECONDS);
+		this.scheduledExecutors[0].schedule(safe("Failed scheduled functionality", runnable), delay,
+				TimeUnit.MILLISECONDS);
 	}
 
 	/*
