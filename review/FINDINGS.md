@@ -432,10 +432,10 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 ### 5.1 `=` inside a query or form value corrupts the parameter — `done d15a1c822f`
 - `WEB/tokenise/HttpRequestTokeniser.java:137-143, 249-254`. Checked + Reproduced. Fix: `=` separates only while `name == null`.
 
-### 5.2 Valueless query parameter → 500 — `in-progress`
+### 5.2 Valueless query parameter → 500 — `done 4ce3bc7718`
 - `HttpRequestTokeniser.java:156`; `WEB/value/load/RootStatelessValueLoader.java:72`. Reproduced. `?flag&param=x` NPEs; `&`/`;` in the path emits a null-named argument.
 
-### 5.3 Percent-decoding is byte-to-char, not UTF-8; `+` → space in path parameters — `todo`
+### 5.3 Percent-decoding is byte-to-char, not UTF-8; `+` → space in path parameters — `in-progress`
 - `HttpRequestTokeniser.java:378, 352`; via `ParameterWebRouteNode.java:130`. Checked + Reproduced.
 
 ### 5.4 Form body ignored unless Content-Type is exactly `application/x-www-form-urlencoded` — `todo`
@@ -638,3 +638,5 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-25 — Wide run done for 4.12 (whole build, `verify`, stress skipped; nothing run alongside): 106 of 106 modules; 5662 tests, 0 failures, 0 errors — BUILD SUCCESS. No existing governance or administration declares a flow it does not link. **No wide run is owed now.** 5.1 in progress (Daniel: include the path check).
 - 2026-12-25 — 5.1 fix in working tree (awaiting QA, not committed). `HttpRequestTokeniser`: `=` separates name from value only while no name has been read — in the query string and in the form entity — so further `=` stay in the value; and in the URI only once the path has ended (Daniel agreed), so `=` in the path is not a parameter name. Tests in `HttpRequestTokeniserTest`: `testGetValueContainingEquals` (`?token=a=b&other=c==`), `testPostValueContainingEquals`, `testGetPathContainingEqualsWithoutQuery` (`/a=b` loaded a parameter `/a` = `b`) — failed before; `testGetPathContainingEquals` (`/a=b?x=1`) passed before and pins that the name-only fix did not break it. Run: officeweb `net.officefloor.web.**`: 506 tests, 0 failures. Not run: the modules that depend on officeweb (no wide run yet).
 - 2026-12-25 — 5.1 approved and committed d15a1c822f; 5.1 done. **Wide run owed for 5.1** (dependants of officeweb not run; to be covered with 5.2–5.4, same file). 5.2 next.
+- 2026-12-25 — 5.2 fix in working tree (awaiting QA, not committed). `HttpRequestTokeniser`: a parameter with no `=` (`?flag`, `flag&param=x`, also last and before a fragment, and in the form entity) was loaded with a null name (`NullPointerException` in `RootStatelessValueLoader`) or, when last, dropped; it is now loaded as name with the empty value (**my choice** — the usual reading of `?flag`; the alternative is to reject with 400). An empty parameter (`&&`, trailing `&`) loads nothing. `&` and `;` within the path no longer end a parameter. Tests in `HttpRequestTokeniserTest`: `testGetValuelessParameters`, `testGetValuelessParameterWithFragment`, `testGetEmptyParameters`, `testGetPathContainingSeparators`, `testGetPathContainingSeparatorsWithoutQuery`, `testPostValuelessParameters` — all failed before. Run: officeweb `net.officefloor.web.**`: 512 tests, 0 failures. `RootStatelessValueLoader` not changed (it is no longer given a null name by the tokeniser). Wide run still owed for 5.1 and now 5.2.
+- 2026-12-25 — 5.2 approved (valueless parameter loaded as the empty value) and committed 4ce3bc7718; 5.2 done. **Wide run owed for 5.1 and 5.2.** 5.3 next.
