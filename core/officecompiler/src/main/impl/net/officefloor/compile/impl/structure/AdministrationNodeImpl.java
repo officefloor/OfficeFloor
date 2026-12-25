@@ -319,9 +319,9 @@ public class AdministrationNodeImpl implements AdministrationNode {
 		}
 
 		// Determine if auto wire the team
-		AutoWireLink<AdministrationNode, LinkTeamNode>[] links = autoWirer.findAutoWireLinks(this, sourceAutoWires);
-		if (links.length == 1) {
-			LinkUtil.linkTeamNode(this, links[0].getTargetNode(this.officeNode), this.context.getCompilerIssues(),
+		AutoWireLink<AdministrationNode, LinkTeamNode> teamLink = autoWirer.findAutoWireLink(this, sourceAutoWires);
+		if (teamLink != null) {
+			LinkUtil.linkTeamNode(this, teamLink.getTargetNode(this.officeNode), this.context.getCompilerIssues(),
 					(link) -> this.linkTeamNode(link));
 		}
 	}

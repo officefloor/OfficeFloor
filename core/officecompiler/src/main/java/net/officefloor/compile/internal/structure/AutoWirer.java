@@ -75,6 +75,20 @@ public interface AutoWirer<N extends Node> {
 	<S extends Node> AutoWireLink<S, N>[] getAutoWireLinks(S sourceNode, AutoWire... sourceAutoWires);
 
 	/**
+	 * Selects the appropriate {@link AutoWireLink}, and does not flag issue if no
+	 * matching {@link AutoWireLink} is found. More than one matching target is
+	 * however flagged as an issue, as there is no means to choose between them.
+	 * 
+	 * @param                 <S> Source {@link Node} type.
+	 * @param sourceNode      Source {@link Node} to link target.
+	 * @param sourceAutoWires Source {@link AutoWire} instances to match against
+	 *                        target {@link AutoWire} instances.
+	 * @return Matching {@link AutoWireLink} or <code>null</code> if no link (or
+	 *         issue).
+	 */
+	<S extends Node> AutoWireLink<S, N> findAutoWireLink(S sourceNode, AutoWire... sourceAutoWires);
+
+	/**
 	 * Selects the appropriate {@link AutoWireLink} instances, and does not flag
 	 * issue if no matching {@link AutoWireLink} is found.
 	 * 
