@@ -22,8 +22,6 @@ package net.officefloor.server.http;
 
 import java.net.Socket;
 import java.time.Instant;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
@@ -250,8 +248,7 @@ public class HttpServer {
 		if (isDateHttpHeader) {
 			// Create date header clock
 			this.dateHttpHeaderClock = new DateHttpHeaderCockImpl(context.getClock((time) -> {
-				String now = DateTimeFormatter.RFC_1123_DATE_TIME
-						.format(Instant.ofEpochSecond(time).atZone(ZoneOffset.UTC));
+				String now = HttpDateFormat.FORMATTER.format(Instant.ofEpochSecond(time));
 				return new HttpHeaderValue(now);
 			}));
 		} else {

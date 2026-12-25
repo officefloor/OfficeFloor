@@ -23,6 +23,7 @@ package net.officefloor.server.http;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoField;
 import java.time.temporal.TemporalAccessor;
 import java.util.ArrayList;
 import java.util.List;
@@ -69,8 +70,7 @@ public class WritableHttpCookie implements HttpResponseCookie {
 	 * {@link Instant#now()} (and derived {@link TemporalAccessor} instances) to be
 	 * formatted.
 	 */
-	private static final DateTimeFormatter EXPIRE_FORMATTER = DateTimeFormatter.RFC_1123_DATE_TIME
-			.withZone(ZoneId.of("GMT"));
+	private static final DateTimeFormatter EXPIRE_FORMATTER = HttpDateFormat.FORMATTER;
 
 	/**
 	 * <code>Max-Age</code> prefix.
@@ -338,6 +338,14 @@ public class WritableHttpCookie implements HttpResponseCookie {
 
 	@Override
 	public HttpResponseCookie setExpires(TemporalAccessor expires) {
+
+		// Must be an instant, to be able to provide in GMT
+		if ((expires != null) && (!expires.isSupported(ChronoField.INSTANT_SECONDS))) {
+			throw new IllegalArgumentException(
+					"Expires must be an instant in time (such as Instant or ZonedDateTime), but was "
+							+ expires.getClass().getName());
+		}
+
 		return this.context.run(() -> {
 			this.expires = expires;
 			return this;
