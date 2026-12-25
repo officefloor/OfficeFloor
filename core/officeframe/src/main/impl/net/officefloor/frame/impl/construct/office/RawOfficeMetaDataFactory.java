@@ -218,12 +218,10 @@ public class RawOfficeMetaDataFactory {
 		}
 
 		// Create the office details
-		MonitorClockImpl monitorClockImpl = null;
 		MonitorClock monitorClock = configuration.getMonitorClock();
 		if (monitorClock == null) {
 			// Default the office clock
-			monitorClockImpl = new MonitorClockImpl();
-			monitorClock = monitorClockImpl;
+			monitorClock = new MonitorClockImpl();
 		}
 		FunctionLoop functionLoop = new FunctionLoopImpl(defaultTeam);
 
@@ -529,8 +527,7 @@ public class RawOfficeMetaDataFactory {
 		EscalationFlowFactory.sortSpecificToGeneric(officeEscalations);
 
 		// Create the office manager hirer and default office manager
-		OfficeManagerHirerImpl officeManagerHirer = new OfficeManagerHirerImpl(monitorClockImpl, monitorOfficeInterval,
-				functionLoop);
+		OfficeManagerHirerImpl officeManagerHirer = new OfficeManagerHirerImpl(monitorOfficeInterval, functionLoop);
 
 		// Obtain the managed execution factory
 		ManagedExecutionFactory managedExecutionFactory = this.rawOfficeFloorMetaData.getManagedExecutionFactory();

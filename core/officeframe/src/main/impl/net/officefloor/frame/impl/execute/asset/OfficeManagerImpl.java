@@ -25,7 +25,6 @@ import net.officefloor.frame.internal.structure.Asset;
 import net.officefloor.frame.internal.structure.AssetManager;
 import net.officefloor.frame.internal.structure.AssetManagerReference;
 import net.officefloor.frame.internal.structure.FunctionLoop;
-import net.officefloor.frame.internal.structure.MonitorClock;
 import net.officefloor.frame.internal.structure.OfficeManager;
 
 /**
@@ -34,11 +33,6 @@ import net.officefloor.frame.internal.structure.OfficeManager;
  * @author Daniel Sagenschneider
  */
 public class OfficeManagerImpl implements OfficeManager {
-
-	/**
-	 * {@link MonitorClockImpl}.
-	 */
-	private final MonitorClockImpl monitorClock;
 
 	/**
 	 * Interval to monitor the {@link Asset} instances.
@@ -58,14 +52,11 @@ public class OfficeManagerImpl implements OfficeManager {
 	/**
 	 * Initiate.
 	 * 
-	 * @param monitorClock    {@link MonitorClock} for the {@link Office}.
 	 * @param monitorInterval Interval to monitor the {@link Asset} instances.
 	 * @param functionLoop    {@link FunctionLoop} for the {@link Office}.
 	 * @param assetManagers   {@link AssetManager} instances.
 	 */
-	public OfficeManagerImpl(MonitorClockImpl monitorClock, long monitorInterval, FunctionLoop functionLoop,
-			AssetManager[] assetManagers) {
-		this.monitorClock = monitorClock;
+	public OfficeManagerImpl(long monitorInterval, FunctionLoop functionLoop, AssetManager[] assetManagers) {
 		this.monitorInterval = monitorInterval;
 		this.functionLoop = functionLoop;
 		this.assetManagers = assetManagers;
@@ -87,11 +78,6 @@ public class OfficeManagerImpl implements OfficeManager {
 
 	@Override
 	public void runAssetChecks() {
-
-		// Update the approximate time for the office
-		if (this.monitorClock != null) {
-			this.monitorClock.updateTime();
-		}
 
 		// Trigger the monitoring of the office
 		for (int i = 0; i < this.assetManagers.length; i++) {
