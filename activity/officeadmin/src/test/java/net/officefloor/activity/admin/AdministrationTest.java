@@ -42,6 +42,7 @@ import net.officefloor.plugin.governance.clazz.Enforce;
 import net.officefloor.plugin.governance.clazz.Govern;
 import net.officefloor.plugin.section.clazz.Parameter;
 import net.officefloor.plugin.clazz.Property;
+import net.officefloor.frame.api.administration.GovernanceManager;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -56,11 +57,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 public class AdministrationTest {
 
-    // TODO handle flows by compiler
-    private static boolean isSupportFlows = false;
+    private static final boolean isSupportFlows = true;
 
-    // TODO handle governance by compiler
-    private static boolean isSupportGovernance = false;
+    private static final boolean isSupportGovernance = true;
 
     @Test
     public void simple() throws Throwable {
@@ -137,11 +136,22 @@ public class AdministrationTest {
     @Test
     public void handleException() throws Throwable {
         ComplexAdministrationSource.exceptionToThrow = new IOException("TEST");
+        HandleIOException.exception = null;
         this.doTest((admin, properties) ->
                 Map.of("complex", admin.addAdministration("complex", "officefloor/admin/complex.yml", properties)));
         if (isSupportFlows) {
             assertSame(ComplexAdministrationSource.exceptionToThrow, HandleIOException.exception, "Should handle escalation");
         }
+    }
+
+    /**
+     * Governance not known must be reported.
+     */
+    @Test
+    public void unknownGovernance() {
+        Throwable failure = assertThrows(Throwable.class, () -> this.doTest((admin, properties) ->
+                Map.of("complex", admin.addAdministration("complex", "officefloor/invalid/unknown-governance.yml", properties))));
+        assertTrue(failure.getMessage().contains("Unknown governance missing"), "Incorrect failure: " + failure.getMessage());
     }
 
     public static enum FlowKeys {
@@ -192,7 +202,9 @@ public class AdministrationTest {
                 context.doFlow(FlowKeys.HANDLE_FLOW, "TEST", null);
             }
             if (isSupportGovernance) {
-                context.getGovernance(GovernanceKeys.GOVERNANCE).enforceGovernance();
+                GovernanceManager governance = context.getGovernance(GovernanceKeys.GOVERNANCE);
+                governance.activateGovernance();
+                governance.enforceGovernance();
             }
             if (isSupportFlows) {
                 if (exceptionToThrow != null) {
@@ -222,6 +234,7 @@ public class AdministrationTest {
         ComplexAdministrationSource.requiredProperty = null;
         ComplexAdministrationSource.managedObjects = null;
         HandleFlowService.parameter = null;
+        ComplexAdministrationSource.exceptionToThrow = null;
         this.doTest((admin, properties) ->
                 admin.addAdministrations("officefloor/admin", properties));
         assertNotNull(MockSimple.managedObjects, "Should have administered managed objects");
@@ -271,6 +284,10 @@ public class AdministrationTest {
 
             // Configure pre-administration
             office.getOfficeArchitect().addManagedFunctionAugmentor((augmentContext) -> {
+                // Only administer the service (not the handlers of the administration)
+                if (!"service.service".equals(augmentContext.getManagedFunctionName())) {
+                    return;
+                }
                 for (OfficeAdministration admin : admins) {
                     augmentContext.addPreAdministration(admin);
                 }

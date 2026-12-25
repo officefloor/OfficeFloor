@@ -40,6 +40,10 @@ import net.officefloor.plugin.administration.clazz.ClassAdministrationSource;
 
 import java.util.HashMap;
 import java.util.Map;
+import net.officefloor.compile.administration.AdministrationGovernanceType;
+import java.util.stream.Collectors;
+import java.util.Set;
+import java.util.HashSet;
 
 /**
  * Employs the {@link AdministrationArchitect}.
@@ -68,7 +72,7 @@ public class AdministrationEmployer {
 
             @Override
             public OfficeAdministration addAdministration(String administrationName, String administrationLocation, PropertyList properties) throws Exception {
-                return composeArchitect.addComposition(administrationName, new AdministrationComposeSource(), administrationLocation, properties, AdminConfiguration.class);
+                return composeArchitect.addComposition(administrationName, new AdministrationComposeSource(this.governances), administrationLocation, properties, AdminConfiguration.class);
             }
 
             @Override
@@ -76,7 +80,7 @@ public class AdministrationEmployer {
                 Map<String, OfficeAdministration> administrations = new HashMap<>();
                 composeArchitect.addCompositions(Administration.class.getSimpleName(), (composeContext, listener) -> {
                     listener.composition(composeContext.getItemName(),
-                            composeContext.addComposition(composeContext.getItemName(), new AdministrationComposeSource(), AdminConfiguration.class));
+                            composeContext.addComposition(composeContext.getItemName(), new AdministrationComposeSource(this.governances), AdminConfiguration.class));
                 }, administrationDirectory, properties, administrations::put);
                 return administrations;
             }
@@ -85,6 +89,20 @@ public class AdministrationEmployer {
 
     /** {@link ComposeSource} for {@link OfficeAdministration}. */
     protected static class AdministrationComposeSource implements ComposeSource<OfficeAdministration, AdminConfiguration> {
+
+        /**
+         * {@link OfficeGovernance} instances by the name they were added.
+         */
+        private final Map<String, OfficeGovernance> governances;
+
+        /**
+         * Instantiate.
+         *
+         * @param governances {@link OfficeGovernance} instances by the name they were added.
+         */
+        protected AdministrationComposeSource(Map<String, OfficeGovernance> governances) {
+            this.governances = governances;
+        }
 
         @Override
         public OfficeAdministration source(ComposeContext<AdminConfiguration> context) throws Exception {
@@ -155,7 +173,7 @@ public class AdministrationEmployer {
 
                 @Override
                 public void link(AdministrationFlowType<?> flowType, OfficeSectionInput handler) {
-                    // TODO support mapping flows
+                    officeArchitect.link(administration.getOfficeAdministrationFlow(flowType.getFlowName()), handler);
                 }
 
                 @Override
@@ -176,7 +194,7 @@ public class AdministrationEmployer {
 
                 @Override
                 public void link(AdministrationEscalationType flowType, OfficeSectionInput handler) {
-                    // TODO support mapping escalations
+                    officeArchitect.link(administration.getOfficeAdministrationEscalation(flowType.getEscalationType().getName()), handler);
                 }
 
                 @Override
@@ -189,6 +207,33 @@ public class AdministrationEmployer {
                     officeArchitect.addIssue(Administration.class.getSimpleName() + " does not define escalation " + flowName);
                 }
             });
+
+            // Link the governance
+            Map<String, String> governanceConfiguration = configuration.getGovernance();
+            Set<String> linkedGovernances = new HashSet<>();
+            for (AdministrationGovernanceType<?> governanceType : administrationType.getGovernanceTypes()) {
+                String governanceKey = governanceType.getGovernanceName();
+                String governanceName = (governanceConfiguration != null) ? governanceConfiguration.get(governanceKey) : null;
+                if (governanceName == null) {
+                    officeArchitect.addIssue("Must configure governance " + governanceKey + " for " + Administration.class.getSimpleName() + " " + administrationName);
+                    continue;
+                }
+                linkedGovernances.add(governanceKey);
+                OfficeGovernance governance = this.governances.get(governanceName);
+                if (governance == null) {
+                    officeArchitect.addIssue("Unknown governance " + governanceName + " for " + Administration.class.getSimpleName() + " " + administrationName
+                            + " (governances: " + this.governances.keySet().stream().sorted().collect(Collectors.joining(", ")) + ")");
+                    continue;
+                }
+                administration.linkGovernance(governanceKey, governance);
+            }
+            if (governanceConfiguration != null) {
+                for (String governanceKey : governanceConfiguration.keySet()) {
+                    if (!linkedGovernances.contains(governanceKey)) {
+                        officeArchitect.addIssue(Administration.class.getSimpleName() + " " + administrationName + " does not define governance " + governanceKey);
+                    }
+                }
+            }
 
             // Enable auto wire extensions
             administration.enableAutoWireExtensions();

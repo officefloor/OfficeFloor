@@ -21,11 +21,16 @@
 package net.officefloor.compile.impl.structure;
 
 import java.util.HashSet;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
 
+import net.officefloor.compile.administration.AdministrationEscalationType;
+import net.officefloor.compile.administration.AdministrationFlowType;
+import net.officefloor.compile.administration.AdministrationGovernanceType;
 import net.officefloor.compile.administration.AdministrationLoader;
 import net.officefloor.compile.administration.AdministrationType;
 import net.officefloor.compile.impl.util.CompileUtil;
@@ -38,6 +43,7 @@ import net.officefloor.compile.internal.structure.BoundManagedObjectNode;
 import net.officefloor.compile.internal.structure.CompileContext;
 import net.officefloor.compile.internal.structure.LinkObjectNode;
 import net.officefloor.compile.internal.structure.LinkTeamNode;
+import net.officefloor.compile.internal.structure.ManagedFunctionNode;
 import net.officefloor.compile.internal.structure.ManagedObjectExtensionNode;
 import net.officefloor.compile.internal.structure.Node;
 import net.officefloor.compile.internal.structure.NodeContext;
@@ -48,6 +54,9 @@ import net.officefloor.compile.properties.PropertyList;
 import net.officefloor.compile.spi.administration.source.AdministrationSource;
 import net.officefloor.compile.spi.office.AdministerableManagedObject;
 import net.officefloor.compile.spi.office.OfficeAdministration;
+import net.officefloor.compile.spi.office.OfficeAdministrationEscalation;
+import net.officefloor.compile.spi.office.OfficeAdministrationFlow;
+import net.officefloor.compile.spi.office.OfficeGovernance;
 import net.officefloor.frame.api.administration.Administration;
 import net.officefloor.frame.api.administration.AdministrationFactory;
 import net.officefloor.frame.api.build.AdministrationBuilder;
@@ -141,6 +150,22 @@ public class AdministrationNodeImpl implements AdministrationNode {
 	 * @param officeNode         Parent {@link OfficeNode}.
 	 * @param context            {@link NodeContext}.
 	 */
+	/**
+	 * Flows by their name.
+	 */
+	private final Map<String, ResponsibilityFlowNodeImpl> flows = new HashMap<>();
+
+	/**
+	 * Escalations by their type.
+	 */
+	private final Map<String, ResponsibilityFlowNodeImpl> escalations = new HashMap<>();
+
+	/**
+	 * {@link OfficeGovernance} instances by the name the {@link Administration}
+	 * identifies them.
+	 */
+	private final Map<String, OfficeGovernance> governances = new HashMap<>();
+
 	public AdministrationNodeImpl(String administrationName, OfficeNode officeNode, NodeContext context) {
 		this.administrationName = administrationName;
 		this.officeNode = officeNode;
@@ -176,7 +201,7 @@ public class AdministrationNodeImpl implements AdministrationNode {
 
 	@Override
 	public Node[] getChildNodes() {
-		return NodeUtil.getChildNodes();
+		return NodeUtil.getChildNodes(this.flows, this.escalations);
 	}
 
 	@Override
@@ -421,6 +446,111 @@ public class AdministrationNodeImpl implements AdministrationNode {
 			// Build administration of the managed object
 			adminBuilder.administerManagedObject(managedObject.getBoundManagedObjectName());
 		}
+
+		// Link the flows
+		Set<String> unknownFlowNames = new HashSet<>(this.flows.keySet());
+		for (AdministrationFlowType<?> flowType : (AdministrationFlowType<?>[]) adminType.getFlowTypes()) {
+			String flowName = flowType.getFlowName();
+			unknownFlowNames.remove(flowName);
+
+			// Obtain the function handling the flow
+			ResponsibilityFlowNodeImpl flowNode = this.flows.get(flowName);
+			if ((flowNode == null) || (!flowNode.isLinked())) {
+				this.context.getCompilerIssues().addIssue(this,
+						"Flow " + flowName + " of administration " + this.administrationName + " is not linked");
+				continue;
+			}
+			ManagedFunctionNode functionNode = LinkUtil.retrieveTarget(flowNode, ManagedFunctionNode.class,
+					this.context.getCompilerIssues());
+			if (functionNode == null) {
+				continue; // must have function
+			}
+
+			// Link the flow
+			String functionName = functionNode.getQualifiedFunctionName();
+			Enum flowKey = flowType.getKey();
+			if (flowKey != null) {
+				((AdministrationBuilder) adminBuilder).linkFlow(flowKey, functionName, flowType.getArgumentType(),
+						false);
+			} else {
+				adminBuilder.linkFlow(flowType.getIndex(), functionName, flowType.getArgumentType(), false);
+			}
+		}
+		for (String unknownFlowName : unknownFlowNames) {
+			this.context.getCompilerIssues().addIssue(this,
+					"Administration " + this.administrationName + " does not have flow " + unknownFlowName);
+		}
+
+		// Link the escalations (those not linked are handled by the office)
+		Set<String> unknownEscalationTypes = new HashSet<>(this.escalations.keySet());
+		for (AdministrationEscalationType escalationType : adminType.getEscalationTypes()) {
+			Class<? extends Throwable> escalationClass = escalationType.getEscalationType();
+			unknownEscalationTypes.remove(escalationClass.getName());
+
+			// Obtain the function handling the escalation
+			ResponsibilityFlowNodeImpl escalationNode = this.escalations.get(escalationClass.getName());
+			if ((escalationNode == null) || (!escalationNode.isLinked())) {
+				continue; // handled by the office
+			}
+			ManagedFunctionNode functionNode = LinkUtil.retrieveTarget(escalationNode, ManagedFunctionNode.class,
+					this.context.getCompilerIssues());
+			if (functionNode == null) {
+				continue; // must have function
+			}
+
+			// Link the escalation
+			adminBuilder.addEscalation(escalationClass, functionNode.getQualifiedFunctionName());
+		}
+		for (String unknownEscalationType : unknownEscalationTypes) {
+			this.context.getCompilerIssues().addIssue(this,
+					"Administration " + this.administrationName + " does not escalate " + unknownEscalationType);
+		}
+
+		// Link the governance
+		Set<String> unknownGovernanceNames = new HashSet<>(this.governances.keySet());
+		for (AdministrationGovernanceType<?> governanceType : (AdministrationGovernanceType<?>[]) adminType
+				.getGovernanceTypes()) {
+			String governanceName = governanceType.getGovernanceName();
+			unknownGovernanceNames.remove(governanceName);
+
+			// Obtain the governance
+			OfficeGovernance governance = this.governances.get(governanceName);
+			if (governance == null) {
+				this.context.getCompilerIssues().addIssue(this, "Governance " + governanceName
+						+ " of administration " + this.administrationName + " is not linked");
+				continue;
+			}
+
+			// Link the governance
+			Enum governanceKey = governanceType.getKey();
+			if (governanceKey != null) {
+				((AdministrationBuilder) adminBuilder).linkGovernance(governanceKey,
+						governance.getOfficeGovernanceName());
+			} else {
+				adminBuilder.linkGovernance(governanceType.getIndex(), governance.getOfficeGovernanceName());
+			}
+		}
+		for (String unknownGovernanceName : unknownGovernanceNames) {
+			this.context.getCompilerIssues().addIssue(this, "Administration " + this.administrationName
+					+ " does not have governance " + unknownGovernanceName);
+		}
+	}
+
+	@Override
+	public OfficeAdministrationFlow getOfficeAdministrationFlow(String flowName) {
+		return this.flows.computeIfAbsent(flowName, (name) -> new ResponsibilityFlowNodeImpl(name,
+				ResponsibilityFlowNodeImpl.FLOW_TYPE, this, this.context));
+	}
+
+	@Override
+	public OfficeAdministrationEscalation getOfficeAdministrationEscalation(String escalationType) {
+		return this.escalations.computeIfAbsent(escalationType, (name) -> new ResponsibilityFlowNodeImpl(name,
+				ResponsibilityFlowNodeImpl.ESCALATION_TYPE, this, this.context));
+	}
+
+	@Override
+	public void linkGovernance(String governanceName, OfficeGovernance governance) {
+		this.governances.put(governanceName, governance);
 	}
 
 	/*

@@ -147,7 +147,7 @@ public class GovernanceEmployer {
 
                 @Override
                 public void link(GovernanceFlowType<?> flowType, OfficeSectionInput handler) {
-                    // TODO support mapping flows
+                    officeArchitect.link(governance.getOfficeGovernanceFlow(flowType.getFlowName()), handler);
                 }
 
                 @Override
@@ -168,7 +168,7 @@ public class GovernanceEmployer {
 
                 @Override
                 public void link(GovernanceEscalationType flowType, OfficeSectionInput handler) {
-                    // TODO support mapping escalations
+                    officeArchitect.link(governance.getOfficeGovernanceEscalation(flowType.getEscalationType().getName()), handler);
                 }
 
                 @Override
