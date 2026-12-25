@@ -54,13 +54,36 @@ public class SerialisedRequestState implements Serializable {
 	public final Serializable momento;
 
 	/**
+	 * Path of the redirect cookie (required to expire the cookie).
+	 */
+	public final String cookiePath;
+
+	/**
+	 * Indicates if the redirect cookie is secure.
+	 */
+	public final boolean isCookieSecure;
+
+	/**
 	 * Instantiate.
 	 * 
 	 * @param momento
 	 *            Momento.
 	 */
 	public SerialisedRequestState(Serializable momento) {
+		this(momento, null, false);
+	}
+
+	/**
+	 * Instantiate.
+	 * 
+	 * @param momento        Momento.
+	 * @param cookiePath     Path of the redirect cookie.
+	 * @param isCookieSecure Indicates if the redirect cookie is secure.
+	 */
+	public SerialisedRequestState(Serializable momento, String cookiePath, boolean isCookieSecure) {
 		this.momento = momento;
+		this.cookiePath = cookiePath;
+		this.isCookieSecure = isCookieSecure;
 
 		// Generate identifier
 		this.identifier = identity.incrementAndGet();
