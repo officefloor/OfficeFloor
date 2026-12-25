@@ -270,7 +270,7 @@ public class ObjectResponseManagedObjectSourceTest {
 	@Test
 	public void parsingWithSpacing() throws Throwable {
 		MockHttpResponse response = this.doObjectResponse(
-				"\t application/* \t , \t */* \t , application/match \t ; \t q=0.6 ; \t another = value \t ; param",
+				"\t application/* \t ; \t q=0.5 \t , \t */* \t ; q=0.4 , application/match \t ; \t q=0.6 ; \t another = value \t ; param",
 				new MockObject("TEST"), "application/not-match", "application/match");
 		assertResponse(response, "application/match", "{value: 'TEST-1'}");
 	}

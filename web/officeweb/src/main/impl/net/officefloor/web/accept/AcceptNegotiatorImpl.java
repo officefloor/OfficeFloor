@@ -28,6 +28,7 @@ import net.officefloor.server.http.HttpHeader;
 import net.officefloor.server.http.HttpRequest;
 import net.officefloor.server.http.HttpRequestHeaders;
 import net.officefloor.server.http.ServerHttpConnection;
+import net.officefloor.web.escalation.BadRequestHttpException;
 
 /**
  * {@link AcceptNegotiator} implementation.
@@ -111,10 +112,52 @@ public class AcceptNegotiatorImpl<H> implements AcceptNegotiator<H> {
 	}
 
 	/**
+	 * <code>q</code> value (in thousandths) when not specified. This is the
+	 * highest priority.
+	 */
+	private static final int DEFAULT_Q = 1000;
+
+	/**
+	 * Parses the <code>q</code> value.
+	 * 
+	 * @param q <code>q</code> value.
+	 * @return <code>q</code> value in thousandths.
+	 * @throws HttpException If invalid <code>q</code> value.
+	 */
+	private static int parseQ(String q) throws HttpException {
+
+		// Parse the digit before the decimal point (optional for less than one)
+		int index = 0;
+		int thousandths = 0;
+		boolean isValid = (q.length() > 0) && (!".".equals(q));
+		if (isValid && (q.charAt(0) != '.')) {
+			char unit = q.charAt(index++);
+			isValid = (unit == '0') || (unit == '1');
+			thousandths = (unit == '1') ? 1000 : 0;
+		}
+
+		// Parse the (up to three) decimal places
+		if (isValid && (index < q.length())) {
+			isValid = (q.charAt(index++) == '.') && ((q.length() - index) <= 3);
+			for (int scale = 100; isValid && (index < q.length()); scale /= 10) {
+				char digit = q.charAt(index++);
+				isValid = (digit >= '0') && (digit <= '9');
+				thousandths += (digit - '0') * scale;
+			}
+		}
+
+		// Ensure valid (and no greater than one)
+		if ((!isValid) || (thousandths > 1000)) {
+			throw new BadRequestHttpException(null, "Invalid q value '" + q + "' for accept");
+		}
+		return thousandths;
+	}
+
+	/**
 	 * {@link AcceptType} linked list to use should there be no <code>accept</code>
 	 * {@link HttpHeader} values.
 	 */
-	private static final AcceptType MATCH_ANY = new AnyAcceptType("1", 0);
+	private static final AcceptType MATCH_ANY = new AnyAcceptType(DEFAULT_Q, 0);
 
 	/**
 	 * {@link AcceptHandler} instances.
@@ -180,13 +223,24 @@ public class AcceptNegotiatorImpl<H> implements AcceptNegotiator<H> {
 		// Parse out the accept type
 		AcceptType acceptType = parseAccept(request);
 
-		// Find first matching handler
-		while (acceptType != null) {
+		// Find first matching handler (types are in order of priority)
+		final AcceptType head = acceptType;
+		while ((acceptType != null) && (acceptType.q > 0)) {
 
 			// Attempt to match to accept handler
-			for (int i = 0; i < this.acceptHandlers.length; i++) {
+			NEXT_HANDLER: for (int i = 0; i < this.acceptHandlers.length; i++) {
 				AcceptHandler<H> handler = this.acceptHandlers[i];
 				if (acceptType.isMatch(handler)) {
+
+					// Priority of handler is that of its most specific accept type
+					// (so is matched, or not acceptable, by that accept type)
+					AcceptType other = head;
+					while (other != null) {
+						if (other.isMoreSpecific(acceptType) && other.isMatch(handler)) {
+							continue NEXT_HANDLER;
+						}
+						other = other.next;
+					}
 
 					// Found handler
 					return handler.handlers;
@@ -194,6 +248,14 @@ public class AcceptNegotiatorImpl<H> implements AcceptNegotiator<H> {
 			}
 
 			// Try next accept type
+			acceptType = acceptType.next;
+		}
+
+		// Determine if any other type is not acceptable (so not use default)
+		while (acceptType != null) {
+			if (acceptType.getClass() == AnyAcceptType.class) {
+				return null;
+			}
 			acceptType = acceptType.next;
 		}
 
@@ -237,7 +299,7 @@ public class AcceptNegotiatorImpl<H> implements AcceptNegotiator<H> {
 			// (e.g. if JSON sent then respond with JSON)
 			HttpHeader contentTypeHeader = headers.getHeader("content-type");
 			if (contentTypeHeader != null) {
-				head = new SubTypeAcceptType(contentTypeHeader.getValue(), "1", 0);
+				head = new SubTypeAcceptType(contentTypeHeader.getValue(), DEFAULT_Q, 0);
 			}
 
 			// Now match any
@@ -298,7 +360,7 @@ public class AcceptNegotiatorImpl<H> implements AcceptNegotiator<H> {
 		int paramEnd = -1;
 		boolean isParamEnd = false;
 		boolean isQ = false;
-		String q = "0";
+		int q = DEFAULT_Q;
 		int parameterCount = 0;
 
 		// Parse out the accept types
@@ -327,7 +389,7 @@ public class AcceptNegotiatorImpl<H> implements AcceptNegotiator<H> {
 				// Start of type
 				typeStart = index;
 				subTypeEnd = -1; // reset to find
-				q = "0";
+				q = DEFAULT_Q;
 				parameterCount = 0; // reset for new accept type
 				state = ParseState.TYPE;
 				break;
@@ -418,7 +480,8 @@ public class AcceptNegotiatorImpl<H> implements AcceptNegotiator<H> {
 
 					// Found end of parameter name, so determine if q
 					if ((paramEnd - paramStart) == 1) { // "q"
-						isQ = accept.charAt(paramStart) == 'q';
+						char name = accept.charAt(paramStart);
+						isQ = (name == 'q') || (name == 'Q');
 					}
 				}
 				break;
@@ -463,14 +526,7 @@ public class AcceptNegotiatorImpl<H> implements AcceptNegotiator<H> {
 				}
 				if (isParamEnd && isQ) {
 					// Found q value
-					q = accept.substring(paramStart, paramEnd);
-					if (q.length() == 0) {
-						// No value, so assume lowest
-						q = "0";
-					} else if (q.charAt(0) == '.') {
-						// Prefix with 0 to allow string sorting
-						q = "0" + q;
-					}
+					q = parseQ(accept.substring(paramStart, paramEnd));
 				}
 				break;
 			}
@@ -479,11 +535,19 @@ public class AcceptNegotiatorImpl<H> implements AcceptNegotiator<H> {
 		// Handle reached end of accept value
 		switch (state) {
 		case NEW_ACCEPT:
+			// Load the last accept type (if followed by only a separator)
+			if (typeStart != -1) {
+				head = loadAcceptType(accept, typeStart, typeSeparatorPosition, subTypeEnd, q, parameterCount, head);
+			}
+			break;
+
 		case TYPE:
 			break;
+
 		case SUB_TYPE:
-			// Load the default accept type
-			head = loadAcceptType(accept, typeStart, typeSeparatorPosition, accept.length(), "0", 0, head);
+			// Load the accept type (no parameters)
+			head = loadAcceptType(accept, typeStart, typeSeparatorPosition,
+					(subTypeEnd == -1) ? accept.length() : subTypeEnd, DEFAULT_Q, 0, head);
 			break;
 		case PARAMETER_NAME:
 			parameterCount++; // include last parameter
@@ -497,7 +561,7 @@ public class AcceptNegotiatorImpl<H> implements AcceptNegotiator<H> {
 		case PARAMETER_VALUE:
 			// Check if last parameter is q
 			if ((paramEnd == -1) && isQ) {
-				q = accept.substring(paramStart, accept.length());
+				q = parseQ(accept.substring(paramStart, accept.length()));
 			}
 			head = loadAcceptType(accept, typeStart, typeSeparatorPosition, subTypeEnd, q, parameterCount, head);
 			break;
@@ -527,7 +591,7 @@ public class AcceptNegotiatorImpl<H> implements AcceptNegotiator<H> {
 	 * @return Potentially new head {@link AcceptType} of the linked list.
 	 */
 	private static final AcceptType loadAcceptType(String accept, int typeStart, int typeSeparatorPosition,
-			int subTypeEnd, String q, int parameterCount, AcceptType head) {
+			int subTypeEnd, int q, int parameterCount, AcceptType head) {
 
 		// Determine if wild card match
 		if ((subTypeEnd - typeStart) == 3) { // "*/*"
@@ -611,7 +675,7 @@ public class AcceptNegotiatorImpl<H> implements AcceptNegotiator<H> {
 		/**
 		 * <code>q</code> value. Used for sorting results.
 		 */
-		private String q;
+		private int q;
 
 		/**
 		 * Weight of wild card. Used for sorting results, with:
@@ -643,7 +707,7 @@ public class AcceptNegotiatorImpl<H> implements AcceptNegotiator<H> {
 		 * @param parameterCount
 		 *            Parameter count.
 		 */
-		protected AcceptType(String q, int wildcardWeight, int parameterCount) {
+		protected AcceptType(int q, int wildcardWeight, int parameterCount) {
 			this.q = q;
 			this.wildcardWeight = wildcardWeight;
 			this.parameterCount = parameterCount;
@@ -659,6 +723,16 @@ public class AcceptNegotiatorImpl<H> implements AcceptNegotiator<H> {
 		protected abstract <H> boolean isMatch(AcceptHandler<H> acceptHandler);
 
 		/**
+		 * Indicates if this is more specific than the other {@link AcceptType}.
+		 * 
+		 * @param other Other {@link AcceptType}.
+		 * @return <code>true</code> if more specific.
+		 */
+		private boolean isMoreSpecific(AcceptType other) {
+			return (this.wildcardWeight > other.wildcardWeight);
+		}
+
+		/**
 		 * Compares this against another {@link AcceptType}.
 		 * 
 		 * @param other
@@ -669,7 +743,7 @@ public class AcceptNegotiatorImpl<H> implements AcceptNegotiator<H> {
 		private int compare(AcceptType other) {
 
 			// Compare first on 'q' value
-			int compare = this.q.compareTo(other.q);
+			int compare = this.q - other.q;
 			if (compare != 0) {
 				return compare;
 			}
@@ -704,7 +778,7 @@ public class AcceptNegotiatorImpl<H> implements AcceptNegotiator<H> {
 		 * @param parameterCount
 		 *            Parameter count.
 		 */
-		protected AnyAcceptType(String q, int parameterCount) {
+		protected AnyAcceptType(int q, int parameterCount) {
 			super(q, 0, parameterCount);
 		}
 
@@ -739,7 +813,7 @@ public class AcceptNegotiatorImpl<H> implements AcceptNegotiator<H> {
 		 * @param parameterCount
 		 *            Parameter count.
 		 */
-		protected TypeAcceptType(String contentPrefix, String q, int parameterCount) {
+		protected TypeAcceptType(String contentPrefix, int q, int parameterCount) {
 			super(q, 1, parameterCount);
 			this.contentPrefix = contentPrefix;
 		}
@@ -787,7 +861,7 @@ public class AcceptNegotiatorImpl<H> implements AcceptNegotiator<H> {
 		 * @param parameterCount
 		 *            Parameter count.
 		 */
-		protected SubTypeAcceptType(String contentType, String q, int parameterCount) {
+		protected SubTypeAcceptType(String contentType, int q, int parameterCount) {
 			super(q, 2, parameterCount);
 			this.contentType = contentType;
 		}
