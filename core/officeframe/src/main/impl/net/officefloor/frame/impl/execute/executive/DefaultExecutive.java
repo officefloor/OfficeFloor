@@ -174,7 +174,14 @@ public class DefaultExecutive extends AbstractExecutiveSource
 
 	@Override
 	public void schedule(ProcessIdentifier processIdentifier, long delay, Runnable runnable) {
-		this.scheduler.schedule(safe("Failed scheduled functionality", runnable), delay, TimeUnit.MILLISECONDS);
+
+		// Run the delayed process with the executor (not the single scheduler thread),
+		// as a function of the process may block. Blocking the scheduler thread stalls
+		// all other delayed processes, the monitoring of time outs and the clocks.
+		final Runnable process = safe("Failed scheduled functionality", runnable);
+		this.scheduler.schedule(
+				safe("Failed to start scheduled functionality", () -> this.executor.execute(process)), delay,
+				TimeUnit.MILLISECONDS);
 	}
 
 	@Override
