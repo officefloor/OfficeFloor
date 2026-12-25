@@ -456,10 +456,10 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 ### 5.9 Trailing slash leaks into a path parameter when a query follows — `done 4d37a98095 (fixed by 2.1; pin test)`
 - `ParameterWebRouteNode.java:159`. Reproduced. Disappears with 2.1.
 
-### 5.10 Accept negotiation treats missing `q` as 0 — `in-progress`
+### 5.10 Accept negotiation treats missing `q` as 0 — `done d1375b0c12`
 - `WEB/accept/AcceptNegotiatorImpl.java:301, 330, 486`. Checked (default) + Reproduced. Also `q=0` accepted, q compared as strings, trailing comma drops last type.
 
-### 5.11 Session cookie attributes; no id rotation at login; store revives expired sessions and shares a `HashMap` — `todo`
+### 5.11 Session cookie attributes; no id rotation at login; store revives expired sessions and shares a `HashMap` — `in-progress`
 - `WEB/session/HttpSessionManagedObject.java:408` (Checked); `MemoryHttpSessionStore.java:166-184, 134` (by reading). `WritableHttpCookie` has no `SameSite`.
 
 ### 5.12 HTTP API smaller bugs — `todo`
@@ -665,3 +665,5 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-25 — Wide run for 5.8 (working tree, `target/wide-run-5.8.log`, nothing else alongside): **106/106 modules, 5,710 tests, 0 failures, 0 errors, BUILD SUCCESS**. 5.8 committed ac2d6b03e9 (approved on the run passing: 204/304 bodies discarded, OPTIONS 204); 5.8 done. 5.9 next.
 - 2026-12-25 — 5.9 re-checked: **no longer reproduces** (the 2.1 fix keeps a parameter within one path segment, as the finding predicted). Pin test written, uncommitted: `AbstractWebRouterTest.testParameterWithTrailingSlashThenQuery` (trailing slash then query/fragment, query/fragment directly after the value, two parameters, root parameter) — passes without any change to main code (both router tests, 132 tests, 0 failures). Proposed to Daniel: close 5.9 as fixed by 2.1, keeping the pin test.
 - 2026-12-25 — 5.9 closed as fixed by 2.1 (Daniel approved); pin test committed 4d37a98095. 5.10 next.
+- 2026-12-25 — 5.10 fix in working tree (awaiting QA, not committed; wide run of the working tree running: `target/wide-run-5.10.log`). `AcceptNegotiatorImpl`: `q` is parsed to thousandths (`parseQ`: `0`/`1` with up to three decimals, also `.5` as before; anything else → 400 `Invalid q value '<q>' for accept` — **behaviour change**, was sorted as a string; empty `q=` was 0); missing `q` is 1 (was 0, the lowest); `Q` accepted as the name; a handler's priority is that of the most specific accept type matching it (type/subtype over type/* over */*), so a wildcard no longer overrides a lower or zero `q` on a specific type; `q=0` is not acceptable (`*/*;q=0` also stops the default `*/*` handler being used); the last type before a trailing comma is loaded. Tests in `AcceptNegotiatorBuilderTest`: `noQIsHighestPriority`, `mostSpecificQApplies`, `zeroQNotAcceptable`, `qComparedByValue`, `invalidQ`, `trailingComma` — all 6 failed before. **Existing tests changed:** `parsingWithSpacing` in `AcceptNegotiatorBuilderTest` and `ObjectResponseManagedObjectSourceTest` relied on types without `q` ranking below `q=0.6`; their header now gives the wildcards explicit lower `q`. Run: officeweb `net.officefloor.web.**` 552, officeweb_security 207: 0 failures. Noticed, not changed: a type without `/` is ignored; a `q` value starting with `;` or `,` is mis-read; parameters other than `q` are not matched.
+- 2026-12-25 — Wide run for 5.10 (working tree, `target/wide-run-5.10.log`, nothing else alongside): **106/106 modules, 5,718 tests, 0 failures, 0 errors, BUILD SUCCESS**. 5.10 committed d1375b0c12 (approved on the run passing; invalid q → 400); 5.10 done. 5.11 next.
