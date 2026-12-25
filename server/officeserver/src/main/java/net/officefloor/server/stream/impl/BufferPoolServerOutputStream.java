@@ -22,11 +22,14 @@ package net.officefloor.server.stream.impl;
 
 import java.io.IOException;
 import java.io.OutputStream;
-import java.io.OutputStreamWriter;
 import java.io.Writer;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.CharBuffer;
 import java.nio.charset.Charset;
+import java.nio.charset.CharsetEncoder;
+import java.nio.charset.CoderResult;
+import java.nio.charset.CodingErrorAction;
 
 import net.officefloor.server.stream.FileCompleteCallback;
 import net.officefloor.server.stream.ServerOutputStream;
@@ -66,13 +69,6 @@ public class BufferPoolServerOutputStream<B> extends ServerOutputStream {
 	 * <code>Content-Length</code>.
 	 */
 	private long contentLength = 0;
-
-	/**
-	 * {@link BufferPoolServerWriter} that has text yet to be written to the
-	 * {@link StreamBuffer} instances. The text is written before any further
-	 * content, so that content stays in the order it was written.
-	 */
-	private BufferPoolServerWriter pendingWriter = null;
 
 	/**
 	 * Instantiate.
@@ -163,9 +159,8 @@ public class BufferPoolServerOutputStream<B> extends ServerOutputStream {
 		}
 		this.tail = null;
 
-		// No content (text yet to be written is also discarded)
+		// No content
 		this.contentLength = 0;
-		this.pendingWriter = null;
 	}
 
 	/**
@@ -179,21 +174,6 @@ public class BufferPoolServerOutputStream<B> extends ServerOutputStream {
 		}
 	}
 
-	/**
-	 * Writes out the text of the pending {@link BufferPoolServerWriter} (if there
-	 * is one), so the content following is after it.
-	 * 
-	 * @throws IOException If fails to write the text.
-	 */
-	private final void flushPendingWriter() throws IOException {
-		BufferPoolServerWriter writer = this.pendingWriter;
-		if (writer != null) {
-			// Clear first, as flush writes back through this output stream
-			this.pendingWriter = null;
-			writer.delegate.flush();
-		}
-	}
-
 	/*
 	 * ===================== ServerOutputStream ======================
 	 */
@@ -201,7 +181,6 @@ public class BufferPoolServerOutputStream<B> extends ServerOutputStream {
 	@Override
 	public void write(ByteBuffer buffer) throws IOException {
 		this.ensureOpen();
-		this.flushPendingWriter();
 
 		// Capture bytes being added
 		// (implementation may copy out bytes to stream buffer)
@@ -228,7 +207,6 @@ public class BufferPoolServerOutputStream<B> extends ServerOutputStream {
 	@Override
 	public void write(FileChannel file, long position, long count, FileCompleteCallback callback) throws IOException {
 		this.ensureOpen();
-		this.flushPendingWriter();
 
 		// Add the file buffer
 		StreamBuffer<B> fileBuffer = this.bufferPool.getFileStreamBuffer(file, position, count, callback);
@@ -254,7 +232,6 @@ public class BufferPoolServerOutputStream<B> extends ServerOutputStream {
 	@Override
 	public void write(int b) throws IOException {
 		this.ensureOpen();
-		this.flushPendingWriter();
 
 		// Ensure have current pooled buffer
 		if (this.tail == null) {
@@ -293,7 +270,6 @@ public class BufferPoolServerOutputStream<B> extends ServerOutputStream {
 	@Override
 	public void write(byte[] bytes, int off, int len) throws IOException {
 		this.ensureOpen();
-		this.flushPendingWriter();
 
 		// All mutation of values
 		int offset = off;
@@ -355,14 +331,67 @@ public class BufferPoolServerOutputStream<B> extends ServerOutputStream {
 	}
 
 	/**
+	 * Size of the scratch buffers for encoding text.
+	 */
+	private static final int SCRATCH_SIZE = 1024;
+
+	/**
+	 * Scratch buffers for encoding text. They are only used within a write (never
+	 * holding content between writes), so are shared by all {@link ServerWriter}
+	 * instances used by the {@link Thread}.
+	 */
+	private static final ThreadLocal<Scratch> SCRATCH = new ThreadLocal<Scratch>() {
+		@Override
+		protected Scratch initialValue() {
+			return new Scratch();
+		}
+	};
+
+	/**
+	 * Scratch buffers for encoding text.
+	 */
+	private static class Scratch {
+
+		/**
+		 * Characters to encode.
+		 */
+		private final CharBuffer chars = CharBuffer.allocate(SCRATCH_SIZE);
+
+		/**
+		 * Encoded bytes.
+		 */
+		private final ByteBuffer bytes = ByteBuffer.allocate(SCRATCH_SIZE * 4);
+	}
+
+	/**
+	 * <p>
 	 * {@link StreamBufferPool} {@link ServerWriter}.
+	 * <p>
+	 * This encodes the text straight to the {@link StreamBuffer} instances. It
+	 * holds no text between writes (except the first half of a surrogate pair
+	 * split across writes). Therefore, content is in the order written, whether
+	 * written by this {@link ServerWriter}, another {@link ServerWriter} or
+	 * directly to the {@link ServerOutputStream}. It also avoids the buffer the
+	 * JDK {@link java.io.OutputStreamWriter} allocates for each instance (as a
+	 * {@link ServerWriter} is created for each text response).
 	 */
 	private class BufferPoolServerWriter extends ServerWriter {
 
 		/**
-		 * Delegate {@link OutputStreamWriter}.
+		 * {@link CharsetEncoder}. As per the JDK {@link java.io.OutputStreamWriter},
+		 * text that can not be encoded is replaced.
 		 */
-		private final OutputStreamWriter delegate;
+		private final CharsetEncoder encoder;
+
+		/**
+		 * High surrogate awaiting its low surrogate in the next write. Zero if none.
+		 */
+		private char highSurrogate = 0;
+
+		/**
+		 * Indicates if this {@link ServerWriter} is closed.
+		 */
+		private boolean isWriterClosed = false;
 
 		/**
 		 * Instantiate.
@@ -370,21 +399,67 @@ public class BufferPoolServerOutputStream<B> extends ServerOutputStream {
 		 * @param charset {@link Charset}.
 		 */
 		private BufferPoolServerWriter(Charset charset) {
-			this.delegate = new OutputStreamWriter(BufferPoolServerOutputStream.this, charset);
+			this.encoder = charset.newEncoder().onMalformedInput(CodingErrorAction.REPLACE)
+					.onUnmappableCharacter(CodingErrorAction.REPLACE);
 		}
 
 		/**
-		 * Flags that this has text to be written before any further content.
+		 * Ensures this {@link ServerWriter} is open.
 		 * 
-		 * @throws IOException If fails to write the text of another
-		 *                     {@link ServerWriter}.
+		 * @throws IOException If closed.
 		 */
-		private void pending() throws IOException {
-			if (BufferPoolServerOutputStream.this.pendingWriter != this) {
-				// Text of another writer is before the text of this writer
-				BufferPoolServerOutputStream.this.flushPendingWriter();
-				BufferPoolServerOutputStream.this.pendingWriter = this;
+		private void ensureWriterOpen() throws IOException {
+			if (this.isWriterClosed || BufferPoolServerOutputStream.this.closeHandler.isClosed()) {
+				throw new IOException("Stream closed");
 			}
+		}
+
+		/**
+		 * Encodes the characters of the scratch to the {@link StreamBuffer}
+		 * instances.
+		 * 
+		 * @param scratch      {@link Scratch} with characters to encode (in write
+		 *                     mode).
+		 * @param isEndOfInput Indicates if end of the text.
+		 * @throws IOException If fails to write the encoded text.
+		 */
+		private void encode(Scratch scratch, boolean isEndOfInput) throws IOException {
+			CharBuffer chars = scratch.chars;
+			ByteBuffer bytes = scratch.bytes;
+			chars.flip();
+			for (;;) {
+				bytes.clear();
+				CoderResult result = this.encoder.encode(chars, bytes, isEndOfInput);
+				if (bytes.position() > 0) {
+					BufferPoolServerOutputStream.this.write(bytes.array(), 0, bytes.position());
+				}
+				if (result.isUnderflow()) {
+					break; // all characters encoded (that can be without further input)
+				}
+				if (!result.isOverflow()) {
+					result.throwException(); // (not expected, as replaces)
+				}
+			}
+
+			// Only a high surrogate awaiting its low surrogate is not encoded
+			this.highSurrogate = chars.hasRemaining() ? chars.get() : 0;
+			chars.clear();
+		}
+
+		/**
+		 * Obtains the {@link Scratch} ready to load characters.
+		 * 
+		 * @return {@link Scratch}.
+		 */
+		private Scratch getScratch() {
+			Scratch scratch = SCRATCH.get();
+			scratch.chars.clear();
+			if (this.highSurrogate != 0) {
+				// Include the high surrogate from the previous write
+				scratch.chars.put(this.highSurrogate);
+				this.highSurrogate = 0;
+			}
+			return scratch;
 		}
 
 		/*
@@ -393,115 +468,149 @@ public class BufferPoolServerOutputStream<B> extends ServerOutputStream {
 
 		@Override
 		public void write(byte[] encodedBytes) throws IOException {
-
-			// Flush to ensure written out
-			this.delegate.flush();
-
-			// Write the encoded bytes
+			this.ensureWriterOpen();
 			BufferPoolServerOutputStream.this.write(encodedBytes);
 		}
 
 		@Override
 		public void write(ByteBuffer encodedBytes) throws IOException {
-
-			// Flush to ensure written out
-			this.delegate.flush();
-
-			// Write the buffer
+			this.ensureWriterOpen();
 			BufferPoolServerOutputStream.this.write(encodedBytes);
 		}
 
 		@Override
 		public void write(FileChannel file, long position, long count, FileCompleteCallback callback)
 				throws IOException {
-
-			// Flush to ensure written out
-			this.delegate.flush();
-
-			// Write the file content
+			this.ensureWriterOpen();
 			BufferPoolServerOutputStream.this.write(file, position, count, callback);
 		}
 
 		@Override
 		public void write(FileChannel file, FileCompleteCallback callback) throws IOException {
-
-			// Flush to ensure written out
-			this.delegate.flush();
-
-			// Write the file content
+			this.ensureWriterOpen();
 			BufferPoolServerOutputStream.this.write(file, callback);
 		}
 
 		/*
-		 * ================ Writer ========================
+		 * ================= Writer =======================
 		 */
 
 		@Override
 		public void write(int c) throws IOException {
-			this.pending();
-			this.delegate.write(c);
+			this.ensureWriterOpen();
+			Scratch scratch = this.getScratch();
+			scratch.chars.put((char) c);
+			this.encode(scratch, false);
 		}
 
 		@Override
 		public void write(char[] cbuf) throws IOException {
-			this.pending();
-			this.delegate.write(cbuf);
+			this.write(cbuf, 0, cbuf.length);
+		}
+
+		@Override
+		public void write(char[] cbuf, int off, int len) throws IOException {
+			this.ensureWriterOpen();
+			if ((off < 0) || (len < 0) || (off > cbuf.length - len)) {
+				throw new IndexOutOfBoundsException();
+			}
+			int end = off + len;
+			while (off < end) {
+				Scratch scratch = this.getScratch();
+				int length = Math.min(end - off, scratch.chars.remaining());
+				scratch.chars.put(cbuf, off, length);
+				off += length;
+				this.encode(scratch, false);
+			}
 		}
 
 		@Override
 		public void write(String str) throws IOException {
-			this.pending();
-			this.delegate.write(str);
+			this.write(str, 0, str.length());
 		}
 
 		@Override
 		public void write(String str, int off, int len) throws IOException {
-			this.pending();
-			this.delegate.write(str, off, len);
+			this.ensureWriterOpen();
+			if ((off < 0) || (len < 0) || (off > str.length() - len)) {
+				throw new IndexOutOfBoundsException();
+			}
+			int end = off + len;
+			while (off < end) {
+				Scratch scratch = this.getScratch();
+				int position = scratch.chars.position();
+				int length = Math.min(end - off, scratch.chars.remaining());
+				str.getChars(off, off + length, scratch.chars.array(), position);
+				scratch.chars.position(position + length);
+				off += length;
+				this.encode(scratch, false);
+			}
 		}
 
 		@Override
 		public Writer append(CharSequence csq) throws IOException {
-			this.pending();
-			this.delegate.append(csq);
-			return this;
+			CharSequence text = (csq == null) ? "null" : csq;
+			return this.append(text, 0, text.length());
 		}
 
 		@Override
 		public Writer append(CharSequence csq, int start, int end) throws IOException {
-			this.pending();
-			this.delegate.append(csq, start, end);
+			this.ensureWriterOpen();
+			CharSequence text = (csq == null) ? "null" : csq;
+			if ((start < 0) || (start > end) || (end > text.length())) {
+				throw new IndexOutOfBoundsException();
+			}
+			if (text instanceof String) {
+				this.write((String) text, start, end - start);
+				return this;
+			}
+			while (start < end) {
+				Scratch scratch = this.getScratch();
+				while ((start < end) && (scratch.chars.hasRemaining())) {
+					scratch.chars.put(text.charAt(start++));
+				}
+				this.encode(scratch, false);
+			}
 			return this;
 		}
 
 		@Override
 		public Writer append(char c) throws IOException {
-			this.pending();
-			this.delegate.append(c);
+			this.write(c);
 			return this;
 		}
 
 		@Override
-		public void write(char[] cbuf, int off, int len) throws IOException {
-			this.pending();
-			this.delegate.write(cbuf, off, len);
-		}
-
-		@Override
 		public void flush() throws IOException {
-			this.delegate.flush();
+			this.ensureWriterOpen();
+
+			// Nothing to flush, as always writes straight to buffers
 		}
 
 		@Override
 		public void close() throws IOException {
 
 			// Determine if already closed
-			if (BufferPoolServerOutputStream.this.closeHandler.isClosed()) {
+			if (BufferPoolServerOutputStream.this.closeHandler.isClosed() || this.isWriterClosed) {
 				return; // already closed
 			}
 
-			// Close
-			this.delegate.close();
+			// Complete the text (high surrogate without low surrogate is replaced)
+			Scratch scratch = this.getScratch();
+			this.encode(scratch, true);
+			ByteBuffer bytes = scratch.bytes;
+			bytes.clear();
+			this.encoder.flush(bytes);
+			if (bytes.position() > 0) {
+				BufferPoolServerOutputStream.this.write(bytes.array(), 0, bytes.position());
+			}
+
+			// Close (flagging closed after, as closing may flush this writer)
+			try {
+				BufferPoolServerOutputStream.this.close();
+			} finally {
+				this.isWriterClosed = true;
+			}
 		}
 	}
 

@@ -21,6 +21,7 @@
 package net.officefloor.server.stream.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.ByteArrayInputStream;
@@ -39,7 +40,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
-import net.officefloor.frame.compatibility.JavaFacet;
 import net.officefloor.frame.test.MockTestSupport;
 import net.officefloor.frame.test.TestSupportExtension;
 import net.officefloor.server.http.ServerHttpConnection;
@@ -143,6 +143,110 @@ public class BufferPoolServerWriterTest {
 		this.outputStream.clear();
 		this.outputStream.write("kept".getBytes(ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET));
 		assertEquals("kept", this.getContent(), "Text before clear should be discarded");
+	}
+
+	/**
+	 * Measures the memory allocated for the {@link ServerWriter} of a text
+	 * response. A {@link ServerWriter} is created for each text response, so
+	 * should not allocate a buffer.
+	 */
+	@Test
+	public void allocationPerWriter() throws IOException {
+		final int count = 20_000;
+		final String text = "Hello World";
+		com.sun.management.ThreadMXBean threads = (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory
+				.getThreadMXBean();
+		long threadId = Thread.currentThread().getId();
+
+		// Pool reusing its buffers (so only measuring the writer)
+		ThreadLocalStreamBufferPool pool = new ThreadLocalStreamBufferPool(() -> ByteBuffer.allocate(8192), 10, 10);
+		pool.activeThreadLocalPooling();
+		@SuppressWarnings("resource")
+		BufferPoolServerOutputStream<ByteBuffer> output = new BufferPoolServerOutputStream<>(pool);
+
+		long bytes = 0;
+		long nanos = 0;
+		for (int run = 0; run < 2; run++) { // first run to warm up
+			long startBytes = threads.getThreadAllocatedBytes(threadId);
+			long startTime = System.nanoTime();
+			for (int i = 0; i < count; i++) {
+				ServerWriter writer = output.getServerWriter(ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET);
+				writer.write(text);
+				writer.flush();
+				output.clear();
+			}
+			nanos = System.nanoTime() - startTime;
+			bytes = threads.getThreadAllocatedBytes(threadId) - startBytes;
+		}
+		System.out.println("MEASURE ServerWriter per text response: " + (bytes / count) + " bytes, " + (nanos / count)
+				+ " ns");
+		pool.threadComplete();
+		assertTrue((bytes / count) < 2_000,
+				"Should not allocate buffer per writer (" + (bytes / count) + " bytes per writer)");
+	}
+
+	/**
+	 * Ensure characters outside the basic plane are written, including when the
+	 * surrogate pair is split across writes and across {@link StreamBuffer}
+	 * instances.
+	 */
+	@Test
+	public void surrogatePairs() throws IOException {
+		final String emoji = new String(Character.toChars(0x1F600));
+		StringBuilder expected = new StringBuilder();
+		for (int i = 0; i < 2_000; i++) {
+			// Varying lead, so pairs are at each position of the buffers
+			String text = "x".repeat(i % 7) + emoji + "é";
+			expected.append(text);
+			switch (i % 3) {
+			case 0:
+				this.writer.write(text);
+				break;
+			case 1:
+				// Split the surrogate pair across writes
+				int split = (i % 7) + 1;
+				this.writer.write(text, 0, split);
+				this.writer.write(text.toCharArray(), split, text.length() - split);
+				break;
+			default:
+				for (int c = 0; c < text.length(); c++) {
+					this.writer.write(text.charAt(c));
+				}
+				break;
+			}
+		}
+		this.writer.flush();
+		assertEquals(expected.toString(), this.getContent(), "Incorrect written data");
+	}
+
+	/**
+	 * Ensure text larger than any internal buffer is written.
+	 */
+	@Test
+	public void largeText() throws IOException {
+		StringBuilder text = new StringBuilder();
+		for (int i = 0; i < 50_000; i++) {
+			text.append((char) ('a' + (i % 26))).append((i % 100 == 0) ? "中" : "");
+		}
+		this.writer.write(text.toString());
+		this.writer.append(text, 10, 20_000);
+		this.writer.flush();
+		assertEquals(text.toString() + text.substring(10, 20_000), this.getContent(), "Incorrect written data");
+	}
+
+	/**
+	 * Ensure a character that can not be encoded is replaced (as for the JDK
+	 * {@link java.io.OutputStreamWriter}).
+	 */
+	@Test
+	public void unmappableCharacterReplaced() throws IOException {
+		Charset charset = Charset.forName("ISO-8859-1");
+		ServerWriter latin = this.outputStream.getServerWriter(charset);
+		latin.write("a中b");
+		latin.flush();
+		StreamBuffer<ByteBuffer> headBuffer = this.outputStream.getBuffers();
+		MockStreamBufferPool.releaseStreamBuffers(headBuffer);
+		assertEquals("a?b", MockStreamBufferPool.getContent(headBuffer, charset), "Incorrect written data");
 	}
 
 	/**
@@ -278,9 +382,6 @@ public class BufferPoolServerWriterTest {
 		this.mocks.recordReturn(handler, handler.isClosed(), false); // ServerWriter
 		this.mocks.recordReturn(handler, handler.isClosed(), false); // writer close
 		this.mocks.recordReturn(handler, handler.isClosed(), false); // outputStream
-		if (JavaFacet.isSupported((context) -> context.getFeature() >= 15)) {
-			this.mocks.recordReturn(handler, handler.isClosed(), false); // additional check
-		}
 		handler.close();
 		this.mocks.recordReturn(handler, handler.isClosed(), true);
 
