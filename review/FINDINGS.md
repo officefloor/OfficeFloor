@@ -453,10 +453,10 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 ### 5.8 Bodies emitted for HEAD and 204/304; HEAD/OPTIONS return 405 — `done ac2d6b03e9`
 - `SV/http/impl/ProcessAwareHttpResponse.java:340-374`, `SD/http/AbstractHttpServicerFactory.java:245-263` (by reading); `WEB/route/LeafWebRouteNode.java:167`, `WebRouterBuilder.java:270-273` (Reproduced).
 
-### 5.9 Trailing slash leaks into a path parameter when a query follows — `in-progress`
+### 5.9 Trailing slash leaks into a path parameter when a query follows — `done 4d37a98095 (fixed by 2.1; pin test)`
 - `ParameterWebRouteNode.java:159`. Reproduced. Disappears with 2.1.
 
-### 5.10 Accept negotiation treats missing `q` as 0 — `todo`
+### 5.10 Accept negotiation treats missing `q` as 0 — `in-progress`
 - `WEB/accept/AcceptNegotiatorImpl.java:301, 330, 486`. Checked (default) + Reproduced. Also `q=0` accepted, q compared as strings, trailing comma drops last type.
 
 ### 5.11 Session cookie attributes; no id rotation at login; store revives expired sessions and shares a `HashMap` — `todo`
@@ -663,3 +663,5 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-25 — Wide run for 5.7 (working tree, `target/wide-run-5.7.log`, nothing else alongside): **106/106 modules, 5,695 tests, 0 failures, 0 errors, BUILD SUCCESS**. 5.7 committed 588cc780de (approved on the run passing); 5.7 done. 5.8 next.
 - 2026-12-25 — 5.8 fix in working tree (awaiting QA, not committed; wide run of the working tree running: `target/wide-run-5.8.log`). Server (`ProcessAwareHttpResponse`): for status 204/304 the written entity is discarded (buffers released, length 0, no content type); for a client `HEAD` request the content length and type are sent as for the GET but no entity (buffers released). `MockHttpServer` accepts a response with length but no entity. Web (`LeafWebRouteNode`): `HEAD` with no handler of its own is routed to the `GET` handler; `OPTIONS` with no handler answers 204 with `Allow` — from the not-allowed servicer, so an application route (such as a wildcard `OPTIONS`) or resource still takes precedence. Tests: `ProcessAwareHttpResponseTest.headRequestHasNoEntity`, `noEntityForNoContentStatus`, `noEntityForNotModifiedStatus`; `AbstractWebRouterTest.testHeadRoutedToGet`, `testOptionsProvidesAllowedMethods` (+ pins `testHeadRoutedToHead`, `testHeadNotAllowedWithoutGet`); `AbstractWebArchitectVerification.headOfGet`, `optionsOfGet` — 11 failures before. Run: officeserver 219, officeserver_default 599 (26 skipped), officeweb 544: 0 failures. Not changed/noticed: 204 still sent with `Content-Length: 0`; 1xx statuses not covered; no test of HEAD over a real socket; servlet server relies on the container for HEAD.
 - 2026-12-25 — Wide run for 5.8 (working tree, `target/wide-run-5.8.log`, nothing else alongside): **106/106 modules, 5,710 tests, 0 failures, 0 errors, BUILD SUCCESS**. 5.8 committed ac2d6b03e9 (approved on the run passing: 204/304 bodies discarded, OPTIONS 204); 5.8 done. 5.9 next.
+- 2026-12-25 — 5.9 re-checked: **no longer reproduces** (the 2.1 fix keeps a parameter within one path segment, as the finding predicted). Pin test written, uncommitted: `AbstractWebRouterTest.testParameterWithTrailingSlashThenQuery` (trailing slash then query/fragment, query/fragment directly after the value, two parameters, root parameter) — passes without any change to main code (both router tests, 132 tests, 0 failures). Proposed to Daniel: close 5.9 as fixed by 2.1, keeping the pin test.
+- 2026-12-25 — 5.9 closed as fixed by 2.1 (Daniel approved); pin test committed 4d37a98095. 5.10 next.
