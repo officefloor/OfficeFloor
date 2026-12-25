@@ -44,6 +44,7 @@ import net.officefloor.server.http.HttpExternalResponse;
 import net.officefloor.server.http.HttpHeader;
 import net.officefloor.server.http.HttpHeaderName;
 import net.officefloor.server.http.HttpHeaderValue;
+import net.officefloor.server.http.HttpMethod.HttpMethodEnum;
 import net.officefloor.server.http.HttpResponse;
 import net.officefloor.server.http.HttpResponseCookies;
 import net.officefloor.server.http.HttpResponseHeaders;
@@ -55,6 +56,7 @@ import net.officefloor.server.http.WritableHttpHeader;
 import net.officefloor.server.stream.ServerOutputStream;
 import net.officefloor.server.stream.FileCompleteCallback;
 import net.officefloor.server.stream.ServerWriter;
+import net.officefloor.server.stream.StreamBuffer;
 import net.officefloor.server.stream.impl.BufferPoolServerOutputStream;
 import net.officefloor.server.stream.impl.CloseHandler;
 import net.officefloor.server.stream.impl.ProcessAwareServerOutputStream;
@@ -373,6 +375,30 @@ public class ProcessAwareHttpResponse<B> implements HttpResponse, HttpExternalRe
 			this.status = HttpStatus.NO_CONTENT;
 		}
 
+		// Determine if entity is not to be sent
+		StreamBuffer<B> content;
+		switch (this.status.getStatusCode()) {
+		case 204:
+		case 304:
+			// Status does not allow an entity
+			this.bufferPoolOutputStream.clear();
+			contentLength = 0;
+			contentType = null;
+			content = null;
+			break;
+
+		default:
+			if (this.serverHttpConnection.getClientRequest().getMethod().getEnum() == HttpMethodEnum.HEAD) {
+				// HEAD provides the details of the entity, but not the entity
+				this.bufferPoolOutputStream.clear();
+				content = null;
+			} else {
+				// Send the entity
+				content = this.bufferPoolOutputStream.getBuffers();
+			}
+			break;
+		}
+
 		// Obtain the headers
 		WritableHttpHeader httpHeaders = this.headers.getWritableHttpHeaders();
 
@@ -396,8 +422,7 @@ public class ProcessAwareHttpResponse<B> implements HttpResponse, HttpExternalRe
 		// Write the response (and consider written)
 		this.isWritten = true;
 		this.serverHttpConnection.httpResponseWriter.writeHttpResponse(this.version, this.status, httpHeaders,
-				this.cookies.getWritableHttpCookie(), contentLength, contentType,
-				this.bufferPoolOutputStream.getBuffers());
+				this.cookies.getWritableHttpCookie(), contentLength, contentType, content);
 	}
 
 	/**

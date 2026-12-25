@@ -231,6 +231,28 @@ public abstract class AbstractWebArchitectVerification {
     }
 
     /**
+     * Ensure <code>HEAD</code> is serviced as the <code>GET</code> without the
+     * entity.
+     */
+    @Test
+    public void headOfGet() throws Exception {
+        MockHttpResponse response = this.service("GET", "/path", MockSection.class,
+                this.mockRequest("/path").method(HttpMethod.HEAD));
+        response.assertResponse(200, "", "content-length", "4");
+    }
+
+    /**
+     * Ensure <code>OPTIONS</code> provides the allowed {@link HttpMethod}
+     * instances.
+     */
+    @Test
+    public void optionsOfGet() throws Exception {
+        MockHttpResponse response = this.service("GET", "/path", MockSection.class,
+                this.mockRequest("/path").method(HttpMethod.OPTIONS));
+        response.assertResponse(204, "", "Allow", "GET, HEAD, OPTIONS");
+    }
+
+    /**
      * Ensure appropriately indicates {@link HttpMethod} not allowed.
      */
     @Test

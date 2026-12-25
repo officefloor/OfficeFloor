@@ -443,11 +443,14 @@ public class MockHttpServer implements HttpServerLocation, HttpServerImplementat
                     headHttpCookie = headHttpCookie.next;
                 }
 
-                // Copy out the response entity
-                InputStream responseEntityInputStream = MockStreamBufferPool.createInputStream(contentHeadStreamBuffer);
-                byte[] responseEntity = new byte[(int) contentLength];
-                for (int i = 0; i < contentLength; i++) {
-                    responseEntity[i] = (byte) responseEntityInputStream.read();
+                // Copy out the response entity (none if only indicating its length, such as HEAD)
+                byte[] responseEntity = new byte[contentHeadStreamBuffer == null ? 0 : (int) contentLength];
+                if (responseEntity.length > 0) {
+                    InputStream responseEntityInputStream = MockStreamBufferPool
+                            .createInputStream(contentHeadStreamBuffer);
+                    for (int i = 0; i < responseEntity.length; i++) {
+                        responseEntity[i] = (byte) responseEntityInputStream.read();
+                    }
                 }
 
                 // Release all the buffers (as now considered written)

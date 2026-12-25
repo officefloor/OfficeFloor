@@ -113,9 +113,14 @@ public class LeafWebRouteNode implements WebRouteNode {
 
 				@Override
 				public void service(ServerHttpConnection connection) {
-					// Method not allowed
 					HttpResponse response = connection.getResponse();
-					response.setStatus(HttpStatus.METHOD_NOT_ALLOWED);
+					if (connection.getRequest().getMethod().getEnum() == HttpMethodEnum.OPTIONS) {
+						// No handling of OPTIONS, so provide the allowed methods
+						response.setStatus(HttpStatus.NO_CONTENT);
+					} else {
+						// Method not allowed
+						response.setStatus(HttpStatus.METHOD_NOT_ALLOWED);
+					}
 					response.getHeaders().addHeader(ALLOW, allowedMethodsValue);
 				}
 			};
@@ -180,6 +185,14 @@ public class LeafWebRouteNode implements WebRouteNode {
 		LeafWebRouteHandling handling = this.handlers.get(method.getEnum());
 		if (handling != null) {
 			handler = handling.handlerFactory.apply(method);
+		}
+		if ((handler == null) && (method.getEnum() == HttpMethodEnum.HEAD)) {
+			// No handling of HEAD, so service as GET (response provides no entity for HEAD)
+			method = HttpMethod.GET;
+			handling = this.handlers.get(HttpMethodEnum.GET);
+			if (handling != null) {
+				handler = handling.handlerFactory.apply(method);
+			}
 		}
 
 		// Undertake handling

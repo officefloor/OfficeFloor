@@ -573,6 +573,61 @@ public class ProcessAwareHttpResponseTest implements HttpResponseWriter<ByteBuff
 	}
 
 	/**
+	 * Ensure no entity is sent for a <code>HEAD</code> request (while still
+	 * indicating the entity a <code>GET</code> would provide).
+	 */
+	@Test
+	public void headRequestHasNoEntity() throws IOException {
+
+		// Create response for HEAD request
+		ProcessAwareServerHttpConnectionManagedObject<ByteBuffer> headConnection = new ProcessAwareServerHttpConnectionManagedObject<ByteBuffer>(
+				new HttpServerLocationImpl(), false, () -> HttpMethod.HEAD, () -> "/", HttpVersion.HTTP_1_1, null, null,
+				null, null, true, this, this.bufferPool);
+		ProcessAwareHttpResponse<ByteBuffer> headResponse = new ProcessAwareHttpResponse<ByteBuffer>(headConnection,
+				HttpVersion.HTTP_1_1, new MockManagedObjectContext());
+
+		// Write the entity (as would for GET)
+		headResponse.getEntityWriter().write("TEST");
+		headResponse.flushResponseToHttpResponseWriter(null);
+
+		// Ensure details of entity, but no entity
+		assertEquals(HttpStatus.OK, this.status, "Incorrect status");
+		assertEquals(4, this.contentLength, "Should indicate the content-length of the GET");
+		assertEquals("text/plain", this.contentType.getValue(), "Should indicate the content-type of the GET");
+		assertNull(this.contentHeadStreamBuffer, "Should be no entity for HEAD");
+		assertFalse(this.bufferPool.isActiveBuffers(), "Should release the buffers of the entity");
+	}
+
+	/**
+	 * Ensure no entity is sent for a status that does not allow an entity.
+	 */
+	@Test
+	public void noEntityForNoContentStatus() throws IOException {
+		this.response.setStatus(HttpStatus.NO_CONTENT);
+		this.response.getEntityWriter().write("TEST");
+		this.response.flushResponseToHttpResponseWriter(null);
+		assertEquals(HttpStatus.NO_CONTENT, this.status, "Incorrect status");
+		assertEquals(0, this.contentLength, "Should be no content");
+		assertNull(this.contentType, "Should be no content-type");
+		assertNull(this.contentHeadStreamBuffer, "Should be no entity");
+		assertFalse(this.bufferPool.isActiveBuffers(), "Should release the buffers of the entity");
+	}
+
+	/**
+	 * Ensure no entity is sent for a status that does not allow an entity.
+	 */
+	@Test
+	public void noEntityForNotModifiedStatus() throws IOException {
+		this.response.setStatus(HttpStatus.NOT_MODIFIED);
+		this.response.getEntity().write("TEST".getBytes(ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET));
+		this.response.flushResponseToHttpResponseWriter(null);
+		assertEquals(HttpStatus.NOT_MODIFIED, this.status, "Incorrect status");
+		assertEquals(0, this.contentLength, "Should be no content");
+		assertNull(this.contentHeadStreamBuffer, "Should be no entity");
+		assertFalse(this.bufferPool.isActiveBuffers(), "Should release the buffers of the entity");
+	}
+
+	/**
 	 * Ensure can send {@link Throwable}.
 	 */
 	@Test

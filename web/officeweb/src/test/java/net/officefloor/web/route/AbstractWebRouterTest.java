@@ -475,6 +475,41 @@ public abstract class AbstractWebRouterTest extends OfficeFrameTestCase {
 	}
 
 	/**
+	 * Ensure HEAD is routed to the GET (when no specific handling of HEAD).
+	 */
+	public void testHeadRoutedToGet() {
+		this.route(HttpMethod.HEAD, "/path/value", T(HttpMethod.GET, "/path/{param}", "param", "value"),
+				R(HttpMethod.POST, "/path/{param}"));
+	}
+
+	/**
+	 * Ensure specific handling of HEAD is used over the GET.
+	 */
+	public void testHeadRoutedToHead() {
+		this.route(HttpMethod.HEAD, "/path", R(HttpMethod.GET, "/path"), T(HttpMethod.HEAD, "/path"));
+	}
+
+	/**
+	 * Ensure HEAD is not allowed if no GET.
+	 */
+	public void testHeadNotAllowedWithoutGet() {
+		MockServerHttpConnection connection = this.route(HttpMethod.HEAD, "/", Ti(HttpMethod.POST, "/"));
+		MockHttpResponse response = connection.send(null);
+		assertEquals("Should not allow HEAD", 405, response.getStatus().getStatusCode());
+		assertEquals("Should indicate available methods", "OPTIONS, POST", response.getHeader("Allow").getValue());
+	}
+
+	/**
+	 * Ensure OPTIONS provides the allowed methods (when no handling of OPTIONS).
+	 */
+	public void testOptionsProvidesAllowedMethods() {
+		MockServerHttpConnection connection = this.route(HttpMethod.OPTIONS, "/", Ti("/"));
+		MockHttpResponse response = connection.send(null);
+		assertEquals("Should provide options", 204, response.getStatus().getStatusCode());
+		assertEquals("Should indicate available methods", "GET, HEAD, OPTIONS", response.getHeader("Allow").getValue());
+	}
+
+	/**
 	 * Ensure indicate that method not allowed.
 	 */
 	public void testMethodNotAllowed() {
