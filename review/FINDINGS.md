@@ -444,10 +444,10 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 ### 5.5 `reset()`/escalation do not clear writer state — `done 6250e192c0`
 - `SV/http/impl/ProcessAwareHttpResponse.java:442-447` (nulls `entityWriter` then tests it). Checked + Reproduced three ways. Best fixed together with 6.7 (direct-encoding `ServerWriter`) and 5.12.
 
-### 5.6 Redirect cookie `ofr` and session momento never cleared — `in-progress`
+### 5.6 Redirect cookie `ofr` and session momento never cleared — `done cd17db530c`
 - `WEB/HttpRouteFunction.java:104-110`, `HttpRedirectFunction.java:145-149`, `HttpHandleRedirectFunction.java:99-113`. Reproduced. Also `Cookie: ofr=x` without momento → 500.
 
-### 5.7 Server session created for every secured request — `todo`
+### 5.7 Server session created for every secured request — `in-progress`
 - `web/officeweb_security/.../HandleAuthenticationRequiredFunction.java:106-111`; `WEB/session/store/MemoryHttpSessionStore.java`. Reproduced. Each 401 also stores a `ChallengeMomento` with the request entity (by reading).
 
 ### 5.8 Bodies emitted for HEAD and 204/304; HEAD/OPTIONS return 405 — `todo`
@@ -648,3 +648,8 @@ Measure before and after each; none of these has a benchmark yet.
 - 2026-12-25 — Wide run for 5.1–5.4 (`target/wide-run-5.4.log`, nothing else alongside; 5.5 edits made after officeserver was built in it): **106/106 modules, 5,680 tests, 0 failures, 0 errors, BUILD SUCCESS**. Nothing owed for 5.1–5.4.
 - 2026-12-25 — 5.5 run through Maven (awaiting QA, not committed). Without the fix: `ProcessAwareHttpResponseTest` 31 tests, 3 failing (the three new ones). With the fix: officeserver `net.officefloor.server.**`: 216 tests, 0 failures, 18 skipped (stress). Dependants of officeserver not run: wide run owed for 5.5.
 - 2026-12-25 — 5.5 approved (kept writer stays valid after reset) and committed 6250e192c0; 5.5 done. **Wide run owed for 5.5.** 5.6 next.
+- 2026-12-25 — Wide run for 5.5 running (`target/wide-run-5.5.log`). 5.6 re-read and confirmed by reading (`HttpHandleRedirectFunction` never removes the session momento nor expires the `ofr` cookie; missing or mismatched momento → 500). No edits to officeweb until the run finishes (it would otherwise build them). Planned: on handling the redirect remove the momento and expire the cookie (path kept in `SerialisedRequestState`); cookie without matching momento → route the request as it is (no 500).
+- 2026-12-25 — Wide run for 5.5 (`target/wide-run-5.5.log`, nothing else alongside): **106/106 modules, 5,683 tests, 0 failures, 0 errors, BUILD SUCCESS**. Nothing owed for 5.5.
+- 2026-12-25 — 5.6 fix in working tree (awaiting QA, not committed; wide run of the working tree running: `target/wide-run-5.6.log`). `HttpHandleRedirectFunction`: when the `ofr` cookie matches the session momento, the request state is imported, then the momento is removed from the session and the cookie expired (`Max-Age=0`, same path/secure — kept in `SerialisedRequestState.cookiePath`/`isCookieSecure`, set by `HttpRedirectFunction`). Cookie with no or another momento → request routed as it is (was 500 `No momento for redirection` / `Redirect momento invalid version`) (**behaviour changes:** saved state applied once only — refresh of the redirected page no longer replays it; stale cookie ignored rather than 500 — alternative 400, Daniel to decide). Tests (both context variants): `AbstractWebArchitectVerification.redirectStateUsedOnce`, `redirectCookieWithoutState` — 4 failures before. Run: officeweb `net.officefloor.web.**`: 524 tests, 0 failures. Noticed, not changed: the cookie is also sent to sub-paths of the redirect path, where a matching momento is applied to that other request; a stale cookie is not expired (its path is not known).
+- 2026-12-25 — Wide run for 5.6 (working tree, `target/wide-run-5.6.log`, nothing else alongside): **106/106 modules, 5,687 tests, 0 failures, 0 errors, BUILD SUCCESS**. 5.6 still awaiting QA (not committed).
+- 2026-12-25 — 5.6 approved (stale redirect cookie ignored) and committed cd17db530c; 5.6 done, wide run already done on the same content. 5.7 next.
