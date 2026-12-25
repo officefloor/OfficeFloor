@@ -241,12 +241,32 @@ public class HttpRequestTokeniser {
         if ((contentType != null) && (argumentParsers != null)) {
             for (int i = 0; i < argumentParsers.length; i++) {
                 HttpArgumentParser parser = argumentParsers[i];
-                if (contentType.equals(parser.getContentType())) {
+                if (isMediaType(contentType, parser.getContentType())) {
                     parser.parse(request, valueLoader);
                     return; // use only first matching
                 }
             }
         }
+    }
+
+    /**
+     * Determines if the <code>content-type</code> value is of the media type. The
+     * parameters (such as <code>charset</code>), surrounding spaces and case of
+     * the <code>content-type</code> value are not part of its media type.
+     *
+     * @param contentType Value of the <code>content-type</code>.
+     * @param mediaType   Media type.
+     * @return <code>true</code> if the <code>content-type</code> is of the media type.
+     */
+    public static boolean isMediaType(String contentType, String mediaType) {
+        if ((contentType == null) || (mediaType == null)) {
+            return false;
+        }
+        int parameterIndex = contentType.indexOf(';');
+        if (parameterIndex != -1) {
+            contentType = contentType.substring(0, parameterIndex);
+        }
+        return contentType.trim().equalsIgnoreCase(mediaType.trim());
     }
 
     /**
