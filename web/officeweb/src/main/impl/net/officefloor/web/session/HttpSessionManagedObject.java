@@ -23,6 +23,7 @@ package net.officefloor.web.session;
 import java.io.Serializable;
 import java.net.HttpCookie;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 
@@ -136,6 +137,12 @@ public class HttpSessionManagedObject
 	private boolean isStoring = false;
 
 	/**
+	 * Flag indicating if creating the {@link HttpSession} that was not created on
+	 * load.
+	 */
+	private boolean isCreating = false;
+
+	/**
 	 * Failure in loading the {@link HttpSession}.
 	 */
 	private Throwable failure = null;
@@ -177,6 +184,36 @@ public class HttpSessionManagedObject
 		this.httpSessionIdGenerator = httpSessionIdGenerator;
 		this.httpSessionStoreIndex = httpSessionStoreIndex;
 		this.httpSessionStore = httpSessionStore;
+	}
+
+	/**
+	 * Loads that there is no {@link HttpSession} within the
+	 * {@link HttpSessionStore}. The {@link HttpSession} is only created (and its
+	 * {@link HttpCookie} sent) once it is required to keep state.
+	 */
+	private void loadNoSession() {
+
+		// Nothing further to load
+		this.isIdLoaded = true;
+		this.isSessionLoaded = true;
+		this.isCreating = false;
+		this.sessionId = null;
+
+		// Provide session that is yet to be created
+		this.session.loadNoSession();
+
+		// Flag completed load
+		this.flagComplete();
+	}
+
+	/**
+	 * Creates the {@link HttpSession} (if not yet created).
+	 */
+	private void createSession() {
+		if (this.session.isNoSession && (!this.isCreating)) {
+			this.isCreating = true;
+			this.generateSessionId();
+		}
 	}
 
 	/**
@@ -242,6 +279,12 @@ public class HttpSessionManagedObject
 	private void loadSession(Instant creationTime, Instant expireTime, Map<String, Serializable> attributes) {
 		this.isSessionLoaded = true;
 
+		// Keep the attributes specified before the session was created
+		if (this.session.isNoSession) {
+			attributes.putAll(this.session.attributes);
+		}
+		this.isCreating = false;
+
 		// Load state of session
 		this.session.loadState(this.sessionId, creationTime, expireTime, this.isNewSession, attributes);
 
@@ -297,6 +340,22 @@ public class HttpSessionManagedObject
 	 *                            {@link HttpSession}.
 	 */
 	private void invalidateSession(boolean isRequireNewSession) {
+
+		// Determine if no session to invalidate
+		if (this.session.isNoSession) {
+			if (this.isCreating) {
+				// Not able to alter while creating
+				throw new StoringSessionHttpException();
+			}
+			if (isRequireNewSession) {
+				// Create the new session
+				this.createSession();
+			} else {
+				// Nothing within store, so just no longer valid
+				this.session.invalidate(null);
+			}
+			return;
+		}
 		// No longer loaded
 		this.isIdLoaded = false;
 		this.isSessionLoaded = false;
@@ -346,6 +405,7 @@ public class HttpSessionManagedObject
 		// Flag loaded (as no further loading on failure)
 		this.isIdLoaded = true;
 		this.isSessionLoaded = true;
+		this.isCreating = false;
 
 		// Flag session invalid
 		this.session.invalidate(cause);
@@ -454,8 +514,8 @@ public class HttpSessionManagedObject
 
 		// Handle based on Session Id being available
 		if ((sessionId == null) || (sessionId.trim().length() == 0)) {
-			// No established session so create a new session
-			this.generateSessionId();
+			// No established session (only created once required to keep state)
+			this.loadNoSession();
 		} else {
 			// Retrieve the existing session
 			this.loadSessionId(sessionId, false);
@@ -509,6 +569,12 @@ public class HttpSessionManagedObject
 		private Map<String, Serializable> attributes;
 
 		/**
+		 * Flag indicating if this {@link HttpSession} is not yet created within the
+		 * {@link HttpSessionStore} (no Session Id and attributes held only here).
+		 */
+		private boolean isNoSession = false;
+
+		/**
 		 * Flag indicating if this {@link HttpSession} is invalid.
 		 */
 		private boolean isInvalid = true;
@@ -535,9 +601,40 @@ public class HttpSessionManagedObject
 			this.expireTime = expireTime;
 			this.isNew = isNew;
 			this.attributes = attributes;
+			this.isNoSession = false;
 
 			// Now valid HTTP session
 			this.isInvalid = false;
+		}
+
+		/**
+		 * Loads that the {@link HttpSession} is not yet created.
+		 */
+		private void loadNoSession() {
+			this.sessionId = null;
+			this.creationTime = null;
+			this.expireTime = null;
+			this.isNew = true;
+			this.attributes = new HashMap<>();
+			this.isNoSession = true;
+			this.isInvalid = false;
+			this.invalidateFailure = null;
+		}
+
+		/**
+		 * Ensures the {@link HttpSession} is created.
+		 * 
+		 * @throws InvalidatedSessionHttpException If invalid (or failed to create).
+		 * @throws StoringSessionHttpException     If still creating within the
+		 *                                         {@link HttpSessionStore}.
+		 */
+		private void ensureCreated() throws InvalidatedSessionHttpException, StoringSessionHttpException {
+			this.ensureValid();
+			HttpSessionManagedObject.this.createSession();
+			this.ensureValid();
+			if (this.isNoSession) {
+				throw new StoringSessionHttpException();
+			}
 		}
 
 		/**
@@ -547,6 +644,7 @@ public class HttpSessionManagedObject
 		 *                be <code>null</code>.
 		 */
 		private void invalidate(Throwable failure) {
+			this.isNoSession = false;
 			this.isInvalid = true;
 			this.invalidateFailure = failure;
 		}
@@ -585,7 +683,7 @@ public class HttpSessionManagedObject
 		@Override
 		public String getSessionId() {
 			return HttpSessionManagedObject.this.managedContextContext.run(() -> {
-				this.ensureValid();
+				this.ensureCreated();
 				return this.sessionId;
 			});
 		}
@@ -599,7 +697,7 @@ public class HttpSessionManagedObject
 		@Override
 		public Instant getCreationTime() {
 			return HttpSessionManagedObject.this.managedContextContext.run(() -> {
-				this.ensureValid();
+				this.ensureCreated();
 				return this.creationTime;
 			});
 		}
@@ -607,7 +705,7 @@ public class HttpSessionManagedObject
 		@Override
 		public Instant getExpireTime() throws InvalidatedSessionHttpException {
 			return HttpSessionManagedObject.this.managedContextContext.run(() -> {
-				this.ensureValid();
+				this.ensureCreated();
 				return this.expireTime;
 			});
 		}
@@ -616,7 +714,7 @@ public class HttpSessionManagedObject
 		public void setExpireTime(Instant expireTime)
 				throws StoringSessionHttpException, InvalidatedSessionHttpException {
 			HttpSessionManagedObject.this.managedContextContext.run(() -> {
-				this.ensureValid();
+				this.ensureCreated();
 				this.ensureCanAlter();
 
 				// Update expiring of Session Id (and its cookie)
@@ -658,6 +756,10 @@ public class HttpSessionManagedObject
 				this.ensureValid();
 				this.ensureCanAlter();
 				this.attributes.put(name, object);
+
+				// Keeping state, so must have session created
+				HttpSessionManagedObject.this.createSession();
+				this.ensureValid();
 				return null;
 			});
 		}
@@ -692,6 +794,13 @@ public class HttpSessionManagedObject
 		@Override
 		public void store() throws Throwable {
 			HttpSessionManagedObject.this.managedContextContext.run(() -> {
+				if (this.isNoSession) {
+					if (HttpSessionManagedObject.this.isCreating) {
+						// Not able to store while creating
+						throw new StoringSessionHttpException();
+					}
+					return null; // no state to store
+				}
 				HttpSessionManagedObject.this.storeSession(this.sessionId, this.creationTime, this.expireTime,
 						this.attributes);
 				return null;
@@ -842,9 +951,9 @@ public class HttpSessionManagedObject
 
 		@Override
 		public void sessionNotAvailable() {
-			// Session not available so generate new Session
+			// Session not available (only created once required to keep state)
 			HttpSessionManagedObject.this.managedContextContext.run(() -> {
-				HttpSessionManagedObject.this.generateSessionId();
+				HttpSessionManagedObject.this.loadNoSession();
 				return null;
 			});
 		}

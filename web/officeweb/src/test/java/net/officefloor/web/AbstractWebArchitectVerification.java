@@ -1372,6 +1372,29 @@ public abstract class AbstractWebArchitectVerification {
         response.assertResponse(200, "get=value");
     }
 
+    /**
+     * Ensure the {@link HttpSession} is not created (no cookie sent) when only
+     * read.
+     */
+    @Test
+    public void sessionNotCreatedOnRead() throws Exception {
+
+        // Configure the server
+        this.compile.web((context) -> context.link(false, "/path", MockSessionRead.class));
+        this.officeFloor = this.compile.compileAndOpenOfficeFloor();
+
+        // Send request that only reads the session
+        MockHttpResponse response = this.server.send(this.mockRequest("/path"));
+        response.assertResponse(200, "value=null");
+        assertEquals(0, response.getCookies().size(), "Should not create session (no cookie)");
+    }
+
+    public static class MockSessionRead {
+        public void service(ServerHttpConnection connection, HttpSession session) throws IOException {
+            connection.getResponse().getEntityWriter().write("value=" + session.getAttribute("name"));
+        }
+    }
+
     @HttpSessionStateful
     public static class SessionObject implements Serializable {
         private static final long serialVersionUID = 1L;

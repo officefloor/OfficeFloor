@@ -246,8 +246,16 @@ public class CreateHttpSessionTest extends AbstractHttpSessionManagedObjectTestC
 	 * 
 	 * @return {@link HttpSessionManagedObject}.
 	 */
-	private HttpSessionManagedObject createHttpSessionManagedObject() {
-		return this.createHttpSessionManagedObject(this.connection);
+	private HttpSessionManagedObject createHttpSessionManagedObject() throws Throwable {
+		HttpSessionManagedObject mo = this.createHttpSessionManagedObject(this.connection);
+
+		// Session only created once keeping state
+		try {
+			((HttpSession) mo.getObject()).setAttribute("_SET", "_VALUE");
+		} catch (InvalidatedSessionHttpException ex) {
+			// Failed to create immediately (verified by test)
+		}
+		return mo;
 	}
 
 	/**
@@ -264,6 +272,7 @@ public class CreateHttpSessionTest extends AbstractHttpSessionManagedObjectTestC
 		// Verify new HTTP Session
 		HttpSession session = (HttpSession) mo.getObject();
 		assertHttpSession(SESSION_ID, MOCK_CURRENT_TIME, true, session);
+		assertEquals("Should keep attribute that created the session", "_VALUE", session.getAttribute("_SET"));
 		assertEquals("Incorrect Token name", SESSION_ID_COOKIE_NAME, session.getTokenName());
 
 		// Ensure response contains session cookie

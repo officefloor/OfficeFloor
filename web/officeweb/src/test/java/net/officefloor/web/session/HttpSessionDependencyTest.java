@@ -102,6 +102,9 @@ public class HttpSessionDependencyTest extends OfficeFrameTestCase {
 		mo.setManagedObjectContext(new MockManagedObjectContext());
 		mo.setAsynchronousContext(this.asynchronousContext);
 		mo.loadObjects(this.objectRegistry);
+
+		// Session only created once keeping state
+		((HttpSession) mo.getObject()).setAttribute("name", "value");
 		this.verifyMockObjects();
 
 		// Verify created session
@@ -138,6 +141,9 @@ public class HttpSessionDependencyTest extends OfficeFrameTestCase {
 		mo.setManagedObjectContext(new MockManagedObjectContext());
 		mo.setAsynchronousContext(this.asynchronousContext);
 		mo.loadObjects(this.objectRegistry);
+
+		// Session only created once keeping state
+		((HttpSession) mo.getObject()).setAttribute("name", "value");
 		this.verifyMockObjects();
 
 		// Verify created session
