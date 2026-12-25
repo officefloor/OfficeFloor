@@ -23,6 +23,7 @@ package net.officefloor.web.session;
 import java.io.Serializable;
 import java.net.HttpCookie;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -465,8 +466,13 @@ public class HttpSessionManagedObject
 	 * @param expireTime Time that the {@link HttpCookie} is to expire.
 	 */
 	private void setSessionIdCookieToHttpResponse(String sessionId, Instant expireTime) {
+		// Cookie is for the whole application (not just the path that created the
+		// session), is not available to scripts, is only sent over secure connections
+		// if created on one, and is not sent with requests from other sites.
+		final boolean isSecure = this.connection.isSecure();
 		this.connection.getResponse().getCookies().setCookie(this.sessionIdCookieName, sessionId,
-				(cookie) -> cookie.setExpires(expireTime));
+				(cookie) -> cookie.clearAttributes().setExpires(expireTime).setPath("/").setSecure(isSecure)
+						.setHttpOnly(true).addExtension("SameSite=Lax"));
 	}
 
 	/*
@@ -746,7 +752,9 @@ public class HttpSessionManagedObject
 		public Iterator<String> getAttributeNames() {
 			return HttpSessionManagedObject.this.managedContextContext.run(() -> {
 				this.ensureValid();
-				return this.attributes.keySet().iterator();
+
+				// Copy, as attributes may be changed by another request of the session
+				return new ArrayList<>(this.attributes.keySet()).iterator();
 			});
 		}
 

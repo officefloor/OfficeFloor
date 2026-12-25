@@ -199,6 +199,21 @@ public class LazyHttpSessionTest extends AbstractHttpSessionManagedObjectTestCas
 	}
 
 	/**
+	 * Ensure the session cookie is only sent over secure connections when
+	 * created over a secure connection.
+	 */
+	public void testSecureSessionCookie() throws Throwable {
+		this.connection = MockHttpServer.mockConnection(MockHttpServer.mockRequest().secure(true));
+		this.record_generate_setSessionId(SESSION_ID);
+		this.record_create_sessionCreated(MOCK_CURRENT_TIME, EXPIRE_TIME, new HashMap<>());
+		this.replayMockObjects();
+		this.loadSession().setAttribute("name", "value");
+		this.verifyOperations();
+		this.connection.send(null)
+				.assertCookie(sessionCookie(SESSION_ID_COOKIE_NAME, SESSION_ID, EXPIRE_TIME, true));
+	}
+
+	/**
 	 * Loads the {@link HttpSession}.
 	 * 
 	 * @return {@link HttpSession}.
@@ -213,7 +228,7 @@ public class LazyHttpSessionTest extends AbstractHttpSessionManagedObjectTestCas
 	private void assertSessionCookie() {
 		MockHttpResponse response = this.connection.send(null);
 		response.assertCookie(
-				MockHttpServer.mockResponseCookie(SESSION_ID_COOKIE_NAME, SESSION_ID).setExpires(EXPIRE_TIME));
+				AbstractHttpSessionManagedObjectTestCase.sessionCookie(SESSION_ID_COOKIE_NAME, SESSION_ID, EXPIRE_TIME, false));
 	}
 
 }

@@ -109,7 +109,7 @@ public class HttpSessionDependencyTest extends OfficeFrameTestCase {
 
 		// Verify created session
 		MockHttpResponse response = connection.send(null);
-		response.assertCookie(MockHttpServer.mockResponseCookie("JSESSIONID", "SESSION_ID").setExpires(EXPIRE_TIME));
+		response.assertCookie(AbstractHttpSessionManagedObjectTestCase.sessionCookie("JSESSIONID", "SESSION_ID", EXPIRE_TIME, false));
 	}
 
 	/**
@@ -148,7 +148,7 @@ public class HttpSessionDependencyTest extends OfficeFrameTestCase {
 
 		// Verify created session
 		MockHttpResponse response = this.connection.send(null);
-		response.assertCookie(MockHttpServer.mockResponseCookie("JSESSIONID", "SESSION_ID").setExpires(EXPIRE_TIME));
+		response.assertCookie(AbstractHttpSessionManagedObjectTestCase.sessionCookie("JSESSIONID", "SESSION_ID", EXPIRE_TIME, false));
 	}
 
 }

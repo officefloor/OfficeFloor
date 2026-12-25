@@ -33,6 +33,8 @@ import java.util.Map;
 import net.officefloor.frame.api.managedobject.AsynchronousContext;
 import net.officefloor.frame.test.OfficeFrameTestCase;
 import net.officefloor.frame.util.ManagedObjectUserStandAlone;
+import net.officefloor.server.http.HttpResponseCookie;
+import net.officefloor.server.http.mock.MockHttpServer;
 import net.officefloor.server.http.ServerHttpConnection;
 import net.officefloor.server.http.mock.MockManagedObjectContext;
 import net.officefloor.web.session.spi.CreateHttpSessionOperation;
@@ -131,6 +133,21 @@ public abstract class AbstractHttpSessionManagedObjectTestCase extends OfficeFra
 		Map<String, Serializable> attributes = new HashMap<String, Serializable>();
 		attributes.put("_TEST", "_ATTRIBUTE");
 		return attributes;
+	}
+
+	/**
+	 * Creates the expected session {@link HttpResponseCookie}.
+	 * 
+	 * @param cookieName Name of the cookie.
+	 * @param sessionId  Session Id.
+	 * @param expireTime Expire time.
+	 * @param isSecure   Indicates if secure {@link ServerHttpConnection}.
+	 * @return Expected session {@link HttpResponseCookie}.
+	 */
+	public static HttpResponseCookie sessionCookie(String cookieName, String sessionId, Instant expireTime,
+			boolean isSecure) {
+		return MockHttpServer.mockResponseCookie(cookieName, sessionId).setExpires(expireTime).setPath("/")
+				.setSecure(isSecure).setHttpOnly(true).addExtension("SameSite=Lax");
 	}
 
 	/**

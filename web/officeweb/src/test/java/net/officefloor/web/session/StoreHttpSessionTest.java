@@ -201,7 +201,7 @@ public class StoreHttpSessionTest extends AbstractHttpSessionManagedObjectTestCa
 			// Ensure sending new session id
 			assertEquals("Should provide session cookie", 1, response.getCookies().size());
 			response.assertCookie(
-					MockHttpServer.mockResponseCookie(SESSION_ID_COOKIE_NAME, newSessionId).setExpires(expires));
+					AbstractHttpSessionManagedObjectTestCase.sessionCookie(SESSION_ID_COOKIE_NAME, newSessionId, expires, false));
 		}
 	}
 

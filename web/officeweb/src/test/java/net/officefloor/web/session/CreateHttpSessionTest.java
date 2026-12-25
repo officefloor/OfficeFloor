@@ -278,7 +278,7 @@ public class CreateHttpSessionTest extends AbstractHttpSessionManagedObjectTestC
 		// Ensure response contains session cookie
 		MockHttpResponse response = this.connection.send(null);
 		response.assertCookie(
-				MockHttpServer.mockResponseCookie(SESSION_ID_COOKIE_NAME, SESSION_ID).setExpires(EXPIRE_TIME));
+				AbstractHttpSessionManagedObjectTestCase.sessionCookie(SESSION_ID_COOKIE_NAME, SESSION_ID, EXPIRE_TIME, false));
 	}
 
 	/**
