@@ -176,7 +176,7 @@ public class HttpInputPathImpl implements HttpInputPath {
 				}
 
 				// Add the parameter
-				segments.add(new ParameterSegment<T>(segment.value, valueRetriever));
+				segments.add(new ParameterSegment<T>(segment.value, valueRetriever, segment.isRestOfPath));
 				break;
 			default:
 				throw new IllegalStateException("Route should not have segment of type " + segment.type);

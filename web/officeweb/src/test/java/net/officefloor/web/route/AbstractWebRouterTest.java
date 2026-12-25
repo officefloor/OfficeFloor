@@ -564,6 +564,47 @@ public abstract class AbstractWebRouterTest extends OfficeFrameTestCase {
 	}
 
 	/**
+	 * Ensure the parameter value is encoded, so that it stays the value of the
+	 * parameter (not further path segments, query string, fragment, nor
+	 * characters that may not be in a URL).
+	 */
+	public void testPathEncodesParameter() throws Exception {
+		this.pathFactory("/{param}", new EncodeValues("a b/c?d=e#f%g+h\r\n\u00e9\uD83D\uDE00"),
+				"/a%20b%2Fc%3Fd%3De%23f%25g%2Bh%0D%0A%C3%A9%F0%9F%98%80");
+	}
+
+	/**
+	 * Ensure characters not requiring encoding are left as is.
+	 */
+	public void testPathNotEncodeUnreserved() throws Exception {
+		this.pathFactory("/{param}", new EncodeValues("AZaz09-._~"), "/AZaz09-._~");
+	}
+
+	/**
+	 * Ensure the rest of path parameter keeps its segments, with each segment
+	 * encoded.
+	 */
+	public void testPathEncodesRestOfPath() throws Exception {
+		this.pathFactory("/files/{param+}", new EncodeValues("dir one/file?.txt"), "/files/dir%20one/file%3F.txt");
+	}
+
+	/**
+	 * Ensure the created path routes back to the same parameter value.
+	 */
+	public void testPathRoutesToSameParameter() throws Exception {
+		final String value = "a b/c?d=e#f%g+h\u00e9";
+
+		// Create the path
+		WebRouterBuilder builder = new WebRouterBuilder(null);
+		HttpPathFactory<EncodeValues> factory = builder.addRoute(HttpMethod.GET, "/path/{param}", null)
+				.createHttpPathFactory(EncodeValues.class);
+		String path = factory.createApplicationClientPath(new EncodeValues(value));
+
+		// Should route with the same value
+		this.route(path, T("/path/{param}", "param", value));
+	}
+
+	/**
 	 * Ensure can create path with sub properties.
 	 */
 	public void testPathSubProperty() throws Exception {
@@ -610,6 +651,19 @@ public abstract class AbstractWebRouterTest extends OfficeFrameTestCase {
 
 		public SubValues getSubValue() {
 			return new SubValues();
+		}
+	}
+
+	public static class EncodeValues {
+
+		private final String param;
+
+		public EncodeValues(String param) {
+			this.param = param;
+		}
+
+		public String getParam() {
+			return this.param;
 		}
 	}
 
