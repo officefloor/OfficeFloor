@@ -38,6 +38,7 @@ import net.officefloor.frame.api.source.TestSource;
 import net.officefloor.plugin.clazz.Dependency;
 import net.officefloor.plugin.clazz.Qualified;
 import net.officefloor.plugin.section.clazz.Parameter;
+import net.officefloor.plugin.clazz.Property;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -75,6 +76,32 @@ public class ManagedObjectTest {
         Throwable failure = assertThrows(Throwable.class, () -> this.doTest(SimpleService.class, (moArchitect, properties) ->
                 moArchitect.addManagedObject("MO", "officefloor/invalid/misspelt.yml", properties)));
         assertTrue(failure.getMessage().contains("Must configure managed-object for MO"), "Incorrect failure: " + failure.getMessage());
+    }
+
+    /**
+     * Properties configured for the class must be provided to it.
+     */
+    @Test
+    public void classProperties() throws Throwable {
+        PropertyService.managedObject = null;
+        this.doTest(PropertyService.class, (moArchitect, properties) ->
+                moArchitect.addManagedObject("MO", "officefloor/properties/class-properties.yml", properties));
+        assertNotNull(PropertyService.managedObject, "Should have injected managed object");
+        assertEquals("value", PropertyService.managedObject.value, "Should provide properties to class");
+    }
+
+    public static class MockProperty {
+        private final String value;
+        public MockProperty(@Property("configured") String value) {
+            this.value = value;
+        }
+    }
+
+    public static class PropertyService {
+        private static MockProperty managedObject;
+        public void service(MockProperty managedObject) {
+            PropertyService.managedObject = managedObject;
+        }
     }
 
     public static class SimpleService {

@@ -87,6 +87,18 @@ public class ComposeArchitectTest {
         assertTrue(MockCustomProcedureSource.isRun, "Should run custom procedure");
     }
 
+    /**
+     * Properties configured for the custom procedure must be provided to it.
+     */
+    @Test
+    public void customProcedureProperties() throws Throwable {
+        MockCustomProcedureSource.isRun = false;
+        MockCustomProcedureSource.property = null;
+        this.doTest("customProcedureProperties.yaml", null);
+        assertTrue(MockCustomProcedureSource.isRun, "Should run custom procedure");
+        assertEquals("configured", MockCustomProcedureSource.property, "Should provide properties to custom procedure");
+    }
+
     @Test
     public void sectionSource() throws Throwable {
         MockSectionSource.clear();

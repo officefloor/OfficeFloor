@@ -1,0 +1,4 @@
+managed-object:
+  class: ${TestClass}$MockProperty
+  properties:
+    configured: value

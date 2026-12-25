@@ -524,6 +524,39 @@ public class ComposeSectionSource extends AbstractSectionSource {
         }
     }
 
+    /**
+     * Loads the properties for the procedure.
+     *
+     * @param functionName          Name of the function.
+     * @param functionConfiguration {@link FunctionConfiguration}.
+     * @param sectionSourceContext  {@link SectionSourceContext}.
+     * @return {@link PropertyList} for the procedure.
+     */
+    private static PropertyList loadProcedureProperties(String functionName, FunctionConfiguration functionConfiguration,
+                                                        SectionSourceContext sectionSourceContext) {
+        PropertyList properties = sectionSourceContext.createPropertyList();
+
+        // Load procedure properties from context (convention: "{functionName}.procedure.{propertyName}")
+        String procedurePropertyPrefix = functionName + ".procedure.";
+        for (String propName : sectionSourceContext.getPropertyNames()) {
+            if (propName.startsWith(procedurePropertyPrefix)) {
+                String propKey = propName.substring(procedurePropertyPrefix.length());
+                properties.addProperty(propKey).setValue(sectionSourceContext.getProperty(propName));
+            }
+        }
+
+        // Load inline properties from YAML (as fallback if not already set from context)
+        Map<String, String> configProperties = functionConfiguration.getProperties();
+        if (configProperties != null) {
+            for (Map.Entry<String, String> entry : configProperties.entrySet()) {
+                if (properties.getProperty(entry.getKey()) == null) {
+                    properties.addProperty(entry.getKey()).setValue(entry.getValue());
+                }
+            }
+        }
+        return properties;
+    }
+
     private static ComposedFunction loadProcedure(String functionName, String className, FunctionConfiguration functionConfiguration,
                                SectionDesigner sectionDesigner, SectionSourceContext sectionSourceContext,
                                ProcedureLoader procedureLoader, ProcedureArchitect<SubSection> procedureArchitect,
@@ -560,27 +593,8 @@ public class ComposeSectionSource extends AbstractSectionSource {
                     + String.join(", ", methodNames) + ")");
         }
 
-        // Load the configuration
-        PropertyList properties = sectionSourceContext.createPropertyList();
-
-        // Load procedure properties from context (convention: "{functionName}.procedure.{propertyName}")
-        String procedurePropertyPrefix = functionName + ".procedure.";
-        for (String propName : sectionSourceContext.getPropertyNames()) {
-            if (propName.startsWith(procedurePropertyPrefix)) {
-                String propKey = propName.substring(procedurePropertyPrefix.length());
-                properties.addProperty(propKey).setValue(sectionSourceContext.getProperty(propName));
-            }
-        }
-
-        // Load inline properties from YAML (as fallback if not already set from context)
-        Map<String, String> configProperties = functionConfiguration.getProperties();
-        if (configProperties != null) {
-            for (Map.Entry<String, String> entry : configProperties.entrySet()) {
-                if (properties.getProperty(entry.getKey()) == null) {
-                    properties.addProperty(entry.getKey()).setValue(entry.getValue());
-                }
-            }
-        }
+        // Load the properties
+        PropertyList properties = loadProcedureProperties(functionName, functionConfiguration, sectionSourceContext);
 
         // Determine if next
         String next = functionConfiguration.getNext();
@@ -725,8 +739,8 @@ public class ComposeSectionSource extends AbstractSectionSource {
         String next = functionConfiguration.getNext();
         boolean isNext = ((next != null) && (!next.isEmpty()));
 
-        // Load the procedure
-        PropertyList properties = new PropertyListImpl();
+        // Load the procedure (never dropping the properties configured)
+        PropertyList properties = loadProcedureProperties(functionName, functionConfiguration, sectionSourceContext);
         SubSection procedure = procedureArchitect.addProcedure(functionName, resource, procedureSourceName, methodName, isNext, properties);
 
         // Load the procedure type

@@ -110,6 +110,15 @@ public class ManagedObjectEmployer {
                 // Load governance type
                 PropertyList propertyList = officeContext.createPropertyList();
                 propertyList.addProperty(ClassManagedObjectSource.CLASS_NAME_PROPERTY_NAME).setValue(className);
+
+                // Provide the properties (never dropping the properties configured)
+                Map<String, String> properties = configuration.getProperties();
+                if (properties != null) {
+                    properties.forEach((name, value) -> {
+                        managedObjectSource.addProperty(name, value);
+                        propertyList.addProperty(name).setValue(value);
+                    });
+                }
                 managedObjectType = officeContext.loadManagedObjectType(managedObjectName, ClassManagedObjectSource.class.getName(), propertyList);
 
             } else {

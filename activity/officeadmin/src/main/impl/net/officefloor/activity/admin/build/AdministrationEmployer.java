@@ -114,6 +114,15 @@ public class AdministrationEmployer {
                 // Load governance type
                 PropertyList propertyList = officeContext.createPropertyList();
                 propertyList.addProperty(ClassAdministrationSource.CLASS_NAME_PROPERTY_NAME).setValue(className);
+
+                // Provide the properties (never dropping the properties configured)
+                Map<String, String> properties = configuration.getProperties();
+                if (properties != null) {
+                    properties.forEach((name, value) -> {
+                        administration.addProperty(name, value);
+                        propertyList.addProperty(name).setValue(value);
+                    });
+                }
                 administrationType = officeContext.loadAdministrationType(administrationName, ClassAdministrationSource.class.getName(), propertyList);
 
             } else {

@@ -41,6 +41,7 @@ import net.officefloor.plugin.governance.clazz.ClassGovernanceSource;
 import net.officefloor.plugin.governance.clazz.Enforce;
 import net.officefloor.plugin.governance.clazz.Govern;
 import net.officefloor.plugin.section.clazz.Parameter;
+import net.officefloor.plugin.clazz.Property;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -67,6 +68,24 @@ public class AdministrationTest {
         this.doTest((admin, properties) ->
                 Map.of("simple", admin.addAdministration("simple", "officefloor/admin/simple.yml", properties)));
         assertNotNull(MockSimple.managedObjects, "Should have administered managed objects");
+    }
+
+    /**
+     * Properties configured for the class must be provided to it.
+     */
+    @Test
+    public void classProperties() throws Throwable {
+        MockProperty.value = null;
+        this.doTest((admin, properties) ->
+                Map.of("property", admin.addAdministration("property", "officefloor/properties/class-properties.yml", properties)));
+        assertEquals("value", MockProperty.value, "Should provide properties to class");
+    }
+
+    public static class MockProperty {
+        private static String value;
+        public void admin(MockManagedObject[] managedObjects, @Property("configured") String value) {
+            MockProperty.value = value;
+        }
     }
 
     public static class MockSimple {
