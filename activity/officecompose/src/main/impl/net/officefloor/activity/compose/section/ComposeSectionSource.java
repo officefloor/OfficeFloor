@@ -22,6 +22,7 @@ package net.officefloor.activity.compose.section;
 
 import net.officefloor.activity.compose.ComposeConfiguration;
 import net.officefloor.activity.compose.CompositionConfiguration;
+import net.officefloor.frame.impl.construct.escalation.EscalationFlowFactory;
 import tools.jackson.databind.JsonNode;
 import net.officefloor.activity.compose.FunctionConfiguration;
 import net.officefloor.activity.compose.build.ComposeArchitect;
@@ -90,32 +91,77 @@ public class ComposeSectionSource extends AbstractSectionSource {
                                    BiConsumer<F, H> link,
                                    Consumer<F> nonConfiguredFlowHandler, BiConsumer<F, String> noHandlerAvailable,
                                    BiConsumer<String, String> extraConfiguredFlowHandler) {
+        link(configuration, compositionConfiguration, flowTypes, getFlowName, getHandler, link,
+                nonConfiguredFlowHandler, noHandlerAvailable, extraConfiguredFlowHandler, null, null);
+    }
 
-        // Create the mapping configuration
-        Map<String, String> mapping = new HashMap<>();
+    /**
+     * <p>
+     * Links flow to handler based on configuration.
+     * <p>
+     * When able to load classes, the flow is an escalation that is handled by the most specific configured
+     * escalation type it is assignable to. The configuration is used before that of the {@link CompositionConfiguration}.
+     *
+     * @param configuration              Configuration of flow to handler function.
+     * @param compositionConfiguration   {@link CompositionConfiguration} for composition escalation handling. Should be <code>null</code> for flow handling.
+     * @param flowTypes                  Flow types.
+     * @param getFlowName                Means to obtain flow name from flow type.
+     * @param getHandler                 Obtains the handler for the configured handler name.
+     * @param link                       Links the flow to the handler.
+     * @param nonConfiguredFlowHandler   Invoked for flows not configured.
+     * @param noHandlerAvailable         Invoked if <code>null</code> handler provided for flow.
+     * @param extraConfiguredFlowHandler Invoked for configuration of a flow that does not exist in the flow types.
+     * @param loadOptionalClass          Loads the {@link Class} by name (<code>null</code> if unknown). May be <code>null</code> to only match by name.
+     * @param usedCompositionEscalation  Invoked with each escalation type of the {@link CompositionConfiguration} able to handle a flow (even if more specific configuration handles it). May be <code>null</code>.
+     * @param <F>                        Flow type.
+     * @param <H>                        Handler type.
+     */
+    public static <F, H> void link(Map<String, String> configuration, CompositionConfiguration compositionConfiguration,
+                                   F[] flowTypes, Function<F, String> getFlowName, Function<String, H> getHandler,
+                                   BiConsumer<F, H> link,
+                                   Consumer<F> nonConfiguredFlowHandler, BiConsumer<F, String> noHandlerAvailable,
+                                   BiConsumer<String, String> extraConfiguredFlowHandler,
+                                   Function<String, Class<?>> loadOptionalClass,
+                                   Consumer<String> usedCompositionEscalation) {
 
-        // Load compose escalation configuration (if available)
-        if (compositionConfiguration != null) {
-            Map<String, String> compositionEscalations = compositionConfiguration.getEscalations();
-            if (compositionEscalations != null) {
-                mapping.putAll(compositionEscalations);
-            }
-        }
+        // Obtain the specific configuration
+        Map<String, String> specific = (configuration != null) ? configuration : Collections.emptyMap();
 
-        // Overwrite with specific configuration
-        if (configuration != null) {
-            mapping.putAll(configuration);
-        }
+        // Obtain the composition escalation configuration (if available)
+        Map<String, String> compositionEscalations = (compositionConfiguration != null) ? compositionConfiguration.getEscalations() : null;
+        Map<String, String> general = (compositionEscalations != null) ? compositionEscalations : Collections.emptyMap();
 
-        // Capture all configured flows to determine extra configured
-        Set<String> trackConfiguration = new HashSet<>(mapping.keySet());
+        // Capture all specific configuration to determine extra configured
+        Set<String> trackConfiguration = new HashSet<>(specific.keySet());
 
         // Configure the links
         for (F flowType : flowTypes) {
             String flowName = getFlowName.apply(flowType);
 
-            // Determine handler
-            String handlerName = mapping.get(flowName);
+            // Flag the composition escalations able to handle the flow (even if not the one to handle it)
+            if (usedCompositionEscalation != null) {
+                for (String generalName : general.keySet()) {
+                    if (matchConfiguredName(flowName, Collections.singleton(generalName), loadOptionalClass) != null) {
+                        usedCompositionEscalation.accept(generalName);
+                    }
+                }
+            }
+
+            // Determine handler (specific configuration before that of the composition)
+            String handlerName = null;
+            String specificName = matchConfiguredName(flowName, specific.keySet(), loadOptionalClass);
+            if (specificName != null) {
+                handlerName = specific.get(specificName);
+                trackConfiguration.remove(specificName);
+
+            } else {
+                String generalName = matchConfiguredName(flowName, general.keySet(), loadOptionalClass);
+                if (generalName != null) {
+                    handlerName = general.get(generalName);
+                }
+            }
+
+            // Link the handler
             if (handlerName == null) {
                 // Handler for flow not configured
                 nonConfiguredFlowHandler.accept(flowType);
@@ -131,21 +177,48 @@ public class ComposeSectionSource extends AbstractSectionSource {
                     // Link flow to handler
                     link.accept(flowType, handler);
                 }
-
-                // Remove as configuration used
-                trackConfiguration.remove(flowName);
             }
         }
 
-        // Flag any extra configurations (in deterministic order)
+        // Flag any extra specific configurations (in deterministic order)
         for (String flowName : new ArrayList<>(trackConfiguration).stream().sorted().toList()) {
-            if ((configuration != null) && (configuration.containsKey(flowName))) {
+            extraConfiguredFlowHandler.accept(flowName, specific.get(flowName));
+        }
+    }
 
-                // Specific configuration not mapped
-                String handlerName = mapping.get(flowName);
-                extraConfiguredFlowHandler.accept(flowName, handlerName);
+    /**
+     * Obtains the configured name that handles the flow.
+     *
+     * @param flowName          Name of the flow. For an escalation, the name of its type.
+     * @param configuredNames   Configured names.
+     * @param loadOptionalClass Loads the {@link Class} by name (<code>null</code> if unknown). May be <code>null</code> to only match by name.
+     * @return Configured name to handle the flow. <code>null</code> if none.
+     */
+    private static String matchConfiguredName(String flowName, Set<String> configuredNames, Function<String, Class<?>> loadOptionalClass) {
+
+        // Same name always matches
+        if (configuredNames.contains(flowName)) {
+            return flowName;
+        }
+
+        // Determine if escalation type
+        Class<?> escalationType = (loadOptionalClass != null) ? loadOptionalClass.apply(flowName) : null;
+        if (escalationType == null) {
+            return null;
+        }
+
+        // Match to the most specific escalation type configured
+        String matchedName = null;
+        Class<?> matchedType = null;
+        for (String configuredName : configuredNames) {
+            Class<?> configuredType = loadOptionalClass.apply(configuredName);
+            if ((configuredType != null) && (configuredType.isAssignableFrom(escalationType))
+                    && ((matchedType == null) || (EscalationFlowFactory.SPECIFIC_TO_GENERIC.compare(configuredType, matchedType) < 0))) {
+                matchedName = configuredName;
+                matchedType = configuredType;
             }
         }
+        return matchedName;
     }
 
     /**
@@ -162,6 +235,11 @@ public class ComposeSectionSource extends AbstractSectionSource {
      * Names of the <code>composition</code> content that is read, and therefore understood.
      */
     private final Set<String> readCompositionContentNames = new HashSet<>();
+
+    /**
+     * Escalation types configured on the <code>composition</code> that are able to handle an escalation.
+     */
+    private final Set<String> usedCompositionEscalations = new HashSet<>();
 
     /**
      * Instantiate.
@@ -193,6 +271,20 @@ public class ComposeSectionSource extends AbstractSectionSource {
      */
     public void addReadCompositionContent(String contentName) {
         this.readCompositionContentNames.add(contentName);
+    }
+
+    /**
+     * <p>
+     * Flags the escalation type configured on the <code>composition</code> is able to handle an escalation
+     * (even if more specific configuration handles it).
+     * <p>
+     * Escalation types of the <code>composition</code> able to handle nothing by the end of sourcing this section
+     * are reported as an issue.
+     *
+     * @param escalationType Escalation type as configured on the <code>composition</code>.
+     */
+    public void addUsedCompositionEscalation(String escalationType) {
+        this.usedCompositionEscalations.add(escalationType);
     }
 
     /*
@@ -337,7 +429,18 @@ public class ComposeSectionSource extends AbstractSectionSource {
                         sectionDesigner.addIssue("Function " + composedFunctionName + " has escalation " + functionOutput.getOutputName() + " that is configured to unknown function " + handlerName);
                     }, (flowName, handlerName) -> {
                         sectionDesigner.addIssue("Function " + composedFunctionName + " configures escalation " + flowName + " but it does not escalate " + flowName);
-                    });
+                    }, sectionSourceContext::loadOptionalClass, this::addUsedCompositionEscalation);
+        }
+
+        // Ensure all escalations of the composition are able to handle an escalation (in deterministic order)
+        Map<String, String> compositionEscalations = (composition != null) ? composition.getEscalations() : null;
+        if (compositionEscalations != null) {
+            for (String escalationType : compositionEscalations.keySet().stream().sorted().toList()) {
+                if (!this.usedCompositionEscalations.contains(escalationType)) {
+                    sectionDesigner.addIssue("Composition configures escalation " + escalationType + " but "
+                            + ((sectionSourceContext.loadOptionalClass(escalationType) == null) ? "it is an unknown class" : "nothing escalates it"));
+                }
+            }
         }
 
         // Include the start function for external access

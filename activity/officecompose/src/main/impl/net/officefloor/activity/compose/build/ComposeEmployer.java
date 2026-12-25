@@ -337,7 +337,8 @@ public class ComposeEmployer {
                     public <E> void linkEscalations(Map<String, String> configuration, E[] escalationTypes, ComposeLinkHandler<E> linkHandler) {
                         ComposeSectionSource.link(configuration, composeConfiguration.getComposition(), escalationTypes, linkHandler::getFlowName, (handlerName) -> {
                             return this.getFunction(handlerName, null);
-                        }, linkHandler::link, linkHandler::handleNonConfiguredFlow, linkHandler::handleNoHandlingFunction, linkHandler::handleExtraConfiguredFlow);
+                        }, linkHandler::link, linkHandler::handleNonConfiguredFlow, linkHandler::handleNoHandlingFunction, linkHandler::handleExtraConfiguredFlow,
+                                sourceContext::loadOptionalClass, composeSectionSource::addUsedCompositionEscalation);
                     }
 
                     @Override

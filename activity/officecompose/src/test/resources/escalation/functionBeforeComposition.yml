@@ -1,0 +1,14 @@
+composition:
+  escalations:
+    java.io.IOException: specific
+
+flow:
+  class: ${TestClass}$Thrower
+  escalations:
+    java.lang.Exception: generic
+
+generic:
+  class: ${TestClass}$GenericHandler
+
+specific:
+  class: ${TestClass}$SpecificHandler
