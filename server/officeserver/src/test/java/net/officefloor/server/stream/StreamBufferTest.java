@@ -241,6 +241,26 @@ public class StreamBufferTest {
 	}
 
 	/**
+	 * Ensure writes the negative value when the sign is at the end of a
+	 * {@link StreamBuffer} (with each digit and the sign at each position of the
+	 * {@link StreamBuffer}).
+	 */
+	@Test
+	public void negativeAcrossBuffers() throws IOException {
+		for (int prefixLength = 0; prefixLength <= (BUFFER_SIZE * 2); prefixLength++) {
+			MockStreamBufferPool bufferPool = new MockStreamBufferPool(() -> ByteBuffer.allocate(BUFFER_SIZE));
+			StreamBuffer<ByteBuffer> head = bufferPool.getPooledStreamBuffer();
+			String prefix = "ab=:".substring(0, prefixLength);
+			StreamBuffer.write(prefix.getBytes(ServerHttpConnection.HTTP_CHARSET), head, bufferPool);
+			StreamBuffer.write(-1234L, head, bufferPool);
+			MockStreamBufferPool.releaseStreamBuffers(head);
+			String actual = MockStreamBufferPool.getContent(head, ServerHttpConnection.HTTP_CHARSET);
+			assertEquals(prefix + "-1234", actual, "Incorrect integer after " + prefixLength + " bytes");
+			bufferPool.assertAllBuffersReturned();
+		}
+	}
+
+	/**
 	 * Undertakes test of value.
 	 * 
 	 * @param value value.
