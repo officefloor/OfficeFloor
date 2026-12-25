@@ -344,6 +344,11 @@ public class ComposeSectionSource extends AbstractSectionSource {
                         procedureLoader, procedureArchitect, externalObjects);
                 functions.put(functionName, composedFunction);
 
+            } else if (functionConfiguration.getSource() == null) {
+
+                // Nothing configured to provide the function
+                throw sectionDesigner.addIssue("Function " + functionName + " must configure one of class, procedure or source");
+
             } else {
 
                 // Capture the composed function

@@ -112,6 +112,28 @@ public class TeamTest {
     }
 
     /**
+     * Empty team file must be reported (not a {@link NullPointerException}).
+     */
+    @Test
+    public void emptyFile() {
+        Throwable failure = assertThrows(Throwable.class, () -> this.doTest(SimpleSection.class,
+                (office) -> office.addManagedObject("simple", SimpleObject.class, ManagedObjectScope.THREAD),
+                (deployer, properties) -> deployer.addTeam("simple", "officefloor/invalid/empty.yml", properties)));
+        assertTrue(String.valueOf(failure.getMessage()).contains("officefloor/invalid/empty.yml"), "Incorrect failure: " + failure);
+    }
+
+    /**
+     * Team without <code>source</code> must be reported.
+     */
+    @Test
+    public void noSource() {
+        Throwable failure = assertThrows(Throwable.class, () -> this.doTest(SimpleSection.class,
+                (office) -> office.addManagedObject("simple", SimpleObject.class, ManagedObjectScope.THREAD),
+                (deployer, properties) -> deployer.addTeam("simple", "officefloor/invalid/no-source.yml", properties)));
+        assertTrue(String.valueOf(failure.getMessage()).contains("Must configure source for team simple"), "Incorrect failure: " + failure);
+    }
+
+    /**
      * Key configured twice (<code>thread.name</code>) must not have the last one silently win.
      */
     @Test

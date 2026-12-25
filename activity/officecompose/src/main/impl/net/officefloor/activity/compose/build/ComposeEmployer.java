@@ -84,7 +84,17 @@ public class ComposeEmployer {
                 .getConfigurationItem(resourceName, properties)
                 .getReader();
         try {
-            return MAPPER.readValue(compositionConfiguration, configurationClass);
+            C configuration = MAPPER.readValue(compositionConfiguration, configurationClass);
+
+            // Ensure each function is configured (key with no value is read as null)
+            if (configuration instanceof ComposeConfiguration) {
+                for (Map.Entry<String, FunctionConfiguration> function : ((ComposeConfiguration) configuration).getFunctions().entrySet()) {
+                    if (function.getValue() == null) {
+                        throw architect.addIssue("Function " + function.getKey() + " has no configuration in " + resourceName);
+                    }
+                }
+            }
+            return configuration;
         } catch (JacksonException ex) {
             throw architect.addIssue("Failed to read configuration " + resourceName + " for " + configurationClass.getName(), ex);
         }

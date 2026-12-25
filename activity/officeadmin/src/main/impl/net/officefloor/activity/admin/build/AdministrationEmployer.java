@@ -129,6 +129,9 @@ public class AdministrationEmployer {
 
                 // Load the source based administration
                 String source = configuration.getSource();
+                if (source == null) {
+                    throw officeArchitect.addIssue("Must configure class or source for administration " + administrationName);
+                }
                 administration = officeArchitect.addOfficeAdministration(administrationName, source);
                 Map<String, String> properties = configuration.getProperties();
                 PropertyList propertyList = officeContext.createPropertyList();

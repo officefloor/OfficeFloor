@@ -96,6 +96,16 @@ public class AdministrationTest {
     }
 
     /**
+     * Administration with neither <code>class</code> nor <code>source</code> must be reported.
+     */
+    @Test
+    public void noSource() {
+        Throwable failure = assertThrows(Throwable.class, () -> this.doTest((admin, properties) ->
+                Map.of("simple", admin.addAdministration("simple", "officefloor/invalid/no-source.yml", properties))));
+        assertTrue(failure.getMessage().contains("Must configure class or source for administration simple"), "Incorrect failure: " + failure.getMessage());
+    }
+
+    /**
      * Misspelt <code>administration</code> is read as a function, so must report the administration is missing.
      */
     @Test

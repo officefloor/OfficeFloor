@@ -76,6 +76,17 @@ public class GovernanceTest {
     }
 
     /**
+     * Governance with neither <code>class</code> nor <code>source</code> must be reported.
+     */
+    @Test
+    public void noSource() {
+        Throwable failure = assertThrows(Throwable.class, () -> this.doTest(((governArchitect, properties, service) -> {
+            governArchitect.addGovernance("simple", "officefloor/invalid/no-source.yml", properties);
+        })));
+        assertTrue(failure.getMessage().contains("Must configure class or source for governance simple"), "Incorrect failure: " + failure.getMessage());
+    }
+
+    /**
      * Misspelt <code>governance</code> is read as a function, so must report the governance is missing.
      */
     @Test

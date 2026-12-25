@@ -121,6 +121,9 @@ public class GovernanceEmployer {
 
                 // Load the source based governance
                 String source = configuration.getSource();
+                if (source == null) {
+                    throw officeArchitect.addIssue("Must configure class or source for governance " + governanceName);
+                }
                 governance = officeArchitect.addOfficeGovernance(governanceName, source);
                 Map<String, String> properties = configuration.getProperties();
                 PropertyList propertyList = officeContext.createPropertyList();

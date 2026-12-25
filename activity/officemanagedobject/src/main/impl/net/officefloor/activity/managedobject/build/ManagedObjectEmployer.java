@@ -125,6 +125,9 @@ public class ManagedObjectEmployer {
 
                 // Load the source based managed object
                 String source = configuration.getSource();
+                if (source == null) {
+                    throw officeArchitect.addIssue("Must configure class or source for managed-object " + managedObjectName);
+                }
                 managedObjectSource = officeArchitect.addOfficeManagedObjectSource(managedObjectName, source);
                 Map<String, String> properties = configuration.getProperties();
                 PropertyList propertyList = officeContext.createPropertyList();

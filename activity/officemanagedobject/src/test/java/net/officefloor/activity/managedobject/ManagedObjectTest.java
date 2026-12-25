@@ -69,6 +69,16 @@ public class ManagedObjectTest {
     }
 
     /**
+     * Managed object with neither <code>class</code> nor <code>source</code> must be reported.
+     */
+    @Test
+    public void noSource() {
+        Throwable failure = assertThrows(Throwable.class, () -> this.doTest(SimpleService.class, (moArchitect, properties) ->
+                moArchitect.addManagedObject("MO", "officefloor/invalid/no-source.yml", properties)));
+        assertTrue(failure.getMessage().contains("Must configure class or source for managed-object MO"), "Incorrect failure: " + failure.getMessage());
+    }
+
+    /**
      * Misspelt <code>managed-object</code> is read as a function, so must report the managed object is missing.
      */
     @Test

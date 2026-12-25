@@ -1,0 +1,4 @@
+composition:
+
+function:
+  class: ${TestClass}$Service
