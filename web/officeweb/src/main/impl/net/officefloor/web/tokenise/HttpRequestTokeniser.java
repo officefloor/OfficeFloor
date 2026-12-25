@@ -135,11 +135,15 @@ public class HttpRequestTokeniser {
                     break;
 
                 case '=':
-                    // Flag to now obtain value
-                    end = i; // before '='
-                    name = decode(requestUri.substring(begin, end), isRequireDecode, state);
-                    begin = i + 1; // after '='
-                    end = -1;
+                    // Only the first '=' of a query parameter separates name from value
+                    // (not within the path, and further '=' are part of the value)
+                    if (isPathProcessed && (name == null)) {
+                        // Flag to now obtain value
+                        end = i; // before '='
+                        name = decode(requestUri.substring(begin, end), isRequireDecode, state);
+                        begin = i + 1; // after '='
+                        end = -1;
+                    }
                     break;
 
                 case '+': // space
@@ -247,10 +251,14 @@ public class HttpRequestTokeniser {
                 switch (character) {
 
                     case '=':
-                        // Flag to now obtain value
-                        state.length = index; // before '='
-                        name = decode(state, isRequireDecode, state);
-                        index = -1; // reset to start
+                        // Only the first '=' of a parameter separates name from value
+                        // (further '=' are part of the value)
+                        if (name == null) {
+                            // Flag to now obtain value
+                            state.length = index; // before '='
+                            name = decode(state, isRequireDecode, state);
+                            index = -1; // reset to start
+                        }
                         break;
 
                     case '+': // space

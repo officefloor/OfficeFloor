@@ -146,6 +146,42 @@ public class HttpRequestTokeniserTest extends OfficeFrameTestCase {
 	}
 
 	/**
+	 * Ensure <code>=</code> within the query value is part of the value.
+	 */
+	public void testGetValueContainingEquals() throws Exception {
+		this.loader.loadValue("token", "a=b", HttpValueLocation.QUERY);
+		this.loader.loadValue("other", "c==", HttpValueLocation.QUERY);
+		this.doTest(HttpMethod.GET, "/path?token=a=b&other=c==", null);
+	}
+
+	/**
+	 * Ensure <code>=</code> within the path is not a parameter name.
+	 */
+	public void testGetPathContainingEquals() throws Exception {
+		this.loader.loadValue("x", "1", HttpValueLocation.QUERY);
+		this.doTest(HttpMethod.GET, "/a=b?x=1", null);
+	}
+
+	/**
+	 * Ensure <code>=</code> within the path is not a parameter (no query).
+	 */
+	public void testGetPathContainingEqualsWithoutQuery() throws Exception {
+		this.doTest(HttpMethod.GET, "/a=b", null);
+	}
+
+	/**
+	 * Ensure <code>=</code> within the form value is part of the value.
+	 */
+	public void testPostValueContainingEquals() throws Exception {
+		final String entity = "token=a=b&other=c==";
+		this.loader.loadValue("content-type", "application/x-www-form-urlencoded", HttpValueLocation.HEADER);
+		this.loader.loadValue("content-length", String.valueOf(entity.length()), HttpValueLocation.HEADER);
+		this.loader.loadValue("token", "a=b", HttpValueLocation.ENTITY);
+		this.loader.loadValue("other", "c==", HttpValueLocation.ENTITY);
+		this.doTest(HttpMethod.POST, "/path", entity, "content-type", "application/x-www-form-urlencoded");
+	}
+
+	/**
 	 * Ensure can load POST request with multiple parameters.
 	 */
 	public void testPostWithMultipleParameters() throws Exception {
