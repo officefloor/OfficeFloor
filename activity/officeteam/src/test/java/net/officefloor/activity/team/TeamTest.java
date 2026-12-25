@@ -111,6 +111,17 @@ public class TeamTest {
         assertTrue(failure.getMessage().contains("\"teamsize\""), "Incorrect failure: " + failure.getMessage());
     }
 
+    /**
+     * Key configured twice (<code>thread.name</code>) must not have the last one silently win.
+     */
+    @Test
+    public void duplicateKey() {
+        Throwable failure = assertThrows(Throwable.class, () -> this.doTest(SimpleSection.class,
+                (office) -> office.addManagedObject("simple", SimpleObject.class, ManagedObjectScope.THREAD),
+                (deployer, properties) -> deployer.addTeam("simple", "officefloor/invalid/duplicate-key.yml", properties)));
+        assertTrue(failure.getMessage().contains("Duplicate") && failure.getMessage().contains("\"thread.name\""), "Incorrect failure: " + failure.getMessage());
+    }
+
     @Test
     public void qualified() throws Throwable {
         QualifiedSection.invokedThread = null;

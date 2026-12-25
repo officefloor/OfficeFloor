@@ -59,6 +59,16 @@ public class SupplierTest {
         assertTrue(failure.getMessage().contains("\"property\""), "Incorrect failure: " + failure.getMessage());
     }
 
+    /**
+     * Key configured twice (<code>source</code>) must not have the last one silently win.
+     */
+    @Test
+    public void duplicateKey() {
+        Throwable failure = assertThrows(Throwable.class, () -> this.doTest(SimpleService.class, (architect, properties) ->
+                architect.addSupplier("first", "officefloor/invalid/duplicate-key.yml", properties)));
+        assertTrue(failure.getMessage().contains("Duplicate") && failure.getMessage().contains("\"source\""), "Incorrect failure: " + failure.getMessage());
+    }
+
     public static class SimpleService {
         private static MockFirstSupplied supplied;
 

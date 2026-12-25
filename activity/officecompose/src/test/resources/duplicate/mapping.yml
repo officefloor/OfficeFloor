@@ -1,0 +1,11 @@
+service:
+  class: ${TestClass}$Service
+  escalations:
+    java.io.IOException: one
+    java.io.IOException: two
+
+one:
+  class: ${TestClass}$Service
+
+two:
+  class: ${TestClass}$Service
