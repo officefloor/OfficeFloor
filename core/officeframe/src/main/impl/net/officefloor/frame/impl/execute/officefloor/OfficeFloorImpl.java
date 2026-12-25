@@ -534,6 +534,11 @@ public class OfficeFloorImpl implements OfficeFloor {
 			failure = closeStep(failure, () -> team.stopWorking());
 		}
 
+		// Stop the background scheduling (before its scheduler is stopped)
+		for (BackgroundScheduling backgroundScheduling : this.backgroundSchedulings) {
+			failure = closeStep(failure, () -> backgroundScheduling.stopBackgroundScheduling());
+		}
+
 		// Stop managing the OfficeFloor
 		failure = closeStep(failure, () -> this.executive.stopManaging());
 

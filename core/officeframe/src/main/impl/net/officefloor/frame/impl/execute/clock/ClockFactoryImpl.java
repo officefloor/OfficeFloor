@@ -37,14 +37,15 @@ import net.officefloor.frame.internal.structure.BackgroundScheduling;
 public class ClockFactoryImpl implements ClockFactory, BackgroundScheduling {
 
 	/**
-	 * {@link Clock} instances.
+	 * {@link Clock} instances. Guarded by this {@link ClockFactoryImpl}, as
+	 * {@link Clock} instances may be created by any {@link Thread} at any time.
 	 */
 	private final List<ClockImpl<?>> clocks = new LinkedList<>();
 
 	/**
-	 * {@link BackgroundScheduler}.
+	 * Active {@link Scheduling}. <code>null</code> if no background scheduling.
 	 */
-	private volatile BackgroundScheduler scheduler;
+	private volatile Scheduling scheduling = null;
 
 	/**
 	 * Obtains the current time in seconds since Epoch.
@@ -60,9 +61,16 @@ public class ClockFactoryImpl implements ClockFactory, BackgroundScheduling {
 	 */
 
 	@Override
-	public <T> Clock<T> createClock(Function<Long, T> translator) {
+	public synchronized <T> Clock<T> createClock(Function<Long, T> translator) {
 		ClockImpl<T> clock = new ClockImpl<>(translator);
 		this.clocks.add(clock);
+
+		// Created after starting, so start its updates of time
+		Scheduling scheduling = this.scheduling;
+		if (scheduling != null) {
+			scheduling.startUpdates(clock);
+		}
+
 		return clock;
 	}
 
@@ -71,24 +79,118 @@ public class ClockFactoryImpl implements ClockFactory, BackgroundScheduling {
 	 */
 
 	@Override
-	public void startBackgroundScheduling(BackgroundScheduler scheduler) {
+	public synchronized void startBackgroundScheduling(BackgroundScheduler scheduler) {
 
-		// Capture scheduler for further time updates
-		this.scheduler = scheduler;
+		// Start the scheduling (ending any previous scheduling)
+		Scheduling scheduling = new Scheduling(scheduler);
+		this.scheduling = scheduling;
 
 		// Undertake time updates
 		for (ClockImpl<?> clock : this.clocks) {
+			scheduling.startUpdates(clock);
+		}
+	}
+
+	@Override
+	public synchronized void stopBackgroundScheduling() {
+
+		// Stop the scheduling (updates yet to run do nothing)
+		this.scheduling = null;
+
+		// No further updates, so time is no longer kept
+		for (ClockImpl<?> clock : this.clocks) {
+			clock.time = null;
+		}
+	}
+
+	/**
+	 * Scheduling of the updates of time, from start to stop of the
+	 * {@link BackgroundScheduling}.
+	 */
+	private class Scheduling {
+
+		/**
+		 * {@link BackgroundScheduler}.
+		 */
+		private final BackgroundScheduler scheduler;
+
+		/**
+		 * Instantiate.
+		 * 
+		 * @param scheduler {@link BackgroundScheduler}.
+		 */
+		private Scheduling(BackgroundScheduler scheduler) {
+			this.scheduler = scheduler;
+		}
+
+		/**
+		 * Starts the updates of time for the {@link ClockImpl}.
+		 * 
+		 * @param clock {@link ClockImpl}.
+		 */
+		private void startUpdates(ClockImpl<?> clock) {
 
 			// Set time immediately.
 			// (This also schedules the clock for its further updates to time)
-			clock.run();
+			new ClockUpdate(clock).run();
+		}
+
+		/**
+		 * Update of time for a {@link ClockImpl}.
+		 */
+		private class ClockUpdate implements Runnable {
+
+			/**
+			 * {@link ClockImpl}.
+			 */
+			private final ClockImpl<?> clock;
+
+			/**
+			 * Instantiate.
+			 * 
+			 * @param clock {@link ClockImpl}.
+			 */
+			private ClockUpdate(ClockImpl<?> clock) {
+				this.clock = clock;
+			}
+
+			/*
+			 * ================== Runnable ======================
+			 */
+
+			@Override
+			public void run() {
+
+				// Do nothing if this scheduling is stopped
+				if (ClockFactoryImpl.this.scheduling != Scheduling.this) {
+					return;
+				}
+
+				// Register for another time update.
+				// (Before updating the time, so continues to update the time)
+				try {
+					Scheduling.this.scheduler.schedule(1000, this);
+				} catch (Throwable ex) {
+					// No further updates, so not keep time
+					this.clock.time = null;
+					throw ex;
+				}
+
+				// Update the time
+				this.clock.updateTime();
+
+				// Not keep time if stopped while updating
+				if (ClockFactoryImpl.this.scheduling != Scheduling.this) {
+					this.clock.time = null;
+				}
+			}
 		}
 	}
 
 	/**
 	 * {@link Clock} implementation.
 	 */
-	private class ClockImpl<T> implements Clock<T>, Runnable {
+	private class ClockImpl<T> implements Clock<T> {
 
 		/**
 		 * Translator for time.
@@ -109,6 +211,18 @@ public class ClockFactoryImpl implements ClockFactory, BackgroundScheduling {
 			this.translator = translator;
 		}
 
+		/**
+		 * Updates the time.
+		 */
+		private void updateTime() {
+			try {
+				this.time = this.translator.apply(ClockFactoryImpl.this.currentTimeSeconds());
+			} catch (Throwable ex) {
+				// Not keep previous time. Failure is provided on obtaining the time.
+				this.time = null;
+			}
+		}
+
 		/*
 		 * =================== Time =========================
 		 */
@@ -117,20 +231,6 @@ public class ClockFactoryImpl implements ClockFactory, BackgroundScheduling {
 		public T getTime() {
 			T time = this.time;
 			return time != null ? time : this.translator.apply(ClockFactoryImpl.this.currentTimeSeconds());
-		}
-
-		/*
-		 * ================== Runnable ======================
-		 */
-
-		@Override
-		public void run() {
-
-			// Update the time
-			this.time = this.translator.apply(ClockFactoryImpl.this.currentTimeSeconds());
-
-			// Register for another time update
-			ClockFactoryImpl.this.scheduler.schedule(1000, this);
 		}
 	}
 
