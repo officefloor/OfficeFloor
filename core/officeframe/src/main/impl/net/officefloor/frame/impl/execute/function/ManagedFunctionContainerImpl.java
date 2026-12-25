@@ -72,24 +72,62 @@ public class ManagedFunctionContainerImpl<M extends ManagedFunctionLogicMetaData
 		extends AbstractLinkedListSetEntry<FunctionState, Flow> implements ManagedFunctionContainer {
 
 	/**
-	 * Awaiting {@link AsynchronousFlow} instances.
+	 * Awaiting {@link AsynchronousFlow} instances. Created on the first
+	 * {@link AsynchronousFlow} (<code>null</code> until then), as most
+	 * {@link ManagedFunction} instances have none.
 	 */
-	private final LinkedListSet<ActiveAsynchronousFlow, ManagedFunctionContainer> awaitingAsynchronousFlowCompletions = new StrictLinkedListSet<ActiveAsynchronousFlow, ManagedFunctionContainer>() {
-		@Override
-		protected ManagedFunctionContainer getOwner() {
-			return ManagedFunctionContainerImpl.this;
-		}
-	};
+	private LinkedListSet<ActiveAsynchronousFlow, ManagedFunctionContainer> awaitingAsynchronousFlowCompletions = null;
 
 	/**
-	 * Awaiting {@link FlowCompletion} instances.
+	 * Awaiting {@link FlowCompletion} instances. Created on the first
+	 * {@link FlowCompletion} (<code>null</code> until then), as most
+	 * {@link ManagedFunction} instances have none.
 	 */
-	private final LinkedListSet<FlowCompletion, ManagedFunctionContainer> awaitingFlowCompletions = new StrictLinkedListSet<FlowCompletion, ManagedFunctionContainer>() {
-		@Override
-		protected ManagedFunctionContainer getOwner() {
-			return ManagedFunctionContainerImpl.this;
+	private LinkedListSet<FlowCompletion, ManagedFunctionContainer> awaitingFlowCompletions = null;
+
+	/**
+	 * Obtains the head awaiting {@link AsynchronousFlow}.
+	 * 
+	 * @return Head awaiting {@link AsynchronousFlow} or <code>null</code> if none.
+	 */
+	private ActiveAsynchronousFlow getHeadAwaitingAsynchronousFlowCompletion() {
+		return (this.awaitingAsynchronousFlowCompletions != null) ? this.awaitingAsynchronousFlowCompletions.getHead()
+				: null;
+	}
+
+	/**
+	 * Registers the awaiting {@link AsynchronousFlow}.
+	 * 
+	 * @param flow Awaiting {@link AsynchronousFlow}.
+	 */
+	private void addAwaitingAsynchronousFlowCompletion(ActiveAsynchronousFlow flow) {
+		if (this.awaitingAsynchronousFlowCompletions == null) {
+			this.awaitingAsynchronousFlowCompletions = new StrictLinkedListSet<ActiveAsynchronousFlow, ManagedFunctionContainer>() {
+				@Override
+				protected ManagedFunctionContainer getOwner() {
+					return ManagedFunctionContainerImpl.this;
+				}
+			};
 		}
-	};
+		this.awaitingAsynchronousFlowCompletions.addEntry(flow);
+	}
+
+	/**
+	 * Registers the awaiting {@link FlowCompletion}.
+	 * 
+	 * @param completion Awaiting {@link FlowCompletion}.
+	 */
+	private void addAwaitingFlowCompletion(FlowCompletion completion) {
+		if (this.awaitingFlowCompletions == null) {
+			this.awaitingFlowCompletions = new StrictLinkedListSet<FlowCompletion, ManagedFunctionContainer>() {
+				@Override
+				protected ManagedFunctionContainer getOwner() {
+					return ManagedFunctionContainerImpl.this;
+				}
+			};
+		}
+		this.awaitingFlowCompletions.addEntry(completion);
+	}
 
 	/**
 	 * Optional {@link FunctionState} to be executed to setup this
@@ -498,7 +536,7 @@ public class ManagedFunctionContainerImpl<M extends ManagedFunctionLogicMetaData
 			FunctionState executeFunctions = null;
 
 			// Wait on any new asynchronous flows
-			ActiveAsynchronousFlow asynchronousFlow = this.awaitingAsynchronousFlowCompletions.getHead();
+			ActiveAsynchronousFlow asynchronousFlow = this.getHeadAwaitingAsynchronousFlowCompletion();
 			while (asynchronousFlow != null) {
 				if (!asynchronousFlow.isWaiting()) {
 					executeFunctions = Promise.then(executeFunctions, asynchronousFlow.waitOnCompletion());
@@ -507,7 +545,7 @@ public class ManagedFunctionContainerImpl<M extends ManagedFunctionLogicMetaData
 			}
 
 			// Ensure asynchronous flows are complete
-			if (this.awaitingAsynchronousFlowCompletions.getHead() != null) {
+			if (this.getHeadAwaitingAsynchronousFlowCompletion() != null) {
 				return executeFunctions;
 			}
 
@@ -531,7 +569,7 @@ public class ManagedFunctionContainerImpl<M extends ManagedFunctionLogicMetaData
 			}
 
 			// Determine if awaiting on flow
-			if (this.awaitingFlowCompletions.getHead() != null) {
+			if ((this.awaitingFlowCompletions != null) && (this.awaitingFlowCompletions.getHead() != null)) {
 				return this.getParallelBlockToExecute();
 			}
 
@@ -763,7 +801,7 @@ public class ManagedFunctionContainerImpl<M extends ManagedFunctionLogicMetaData
 			FlowCompletion completion = null;
 			if (callback != null) {
 				completion = new FlowCompletionImpl(flowMetaData, callback);
-				container.awaitingFlowCompletions.addEntry(completion);
+				container.addAwaitingFlowCompletion(completion);
 			}
 
 			// Determine if spawn thread
@@ -824,7 +862,7 @@ public class ManagedFunctionContainerImpl<M extends ManagedFunctionLogicMetaData
 
 			// Create and register the asynchronous flow
 			AsynchronousFlowImpl flow = new AsynchronousFlowImpl();
-			container.awaitingAsynchronousFlowCompletions.addEntry(flow);
+			container.addAwaitingAsynchronousFlowCompletion(flow);
 
 			// Return the asynchronous flow
 			return flow;
