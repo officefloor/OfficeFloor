@@ -23,7 +23,6 @@ package net.officefloor.compile.impl.structure;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
@@ -130,6 +129,7 @@ import net.officefloor.frame.api.managedobject.source.ManagedObjectSource;
 import net.officefloor.frame.api.profile.Profiler;
 import net.officefloor.frame.api.source.AbstractSourceError;
 import net.officefloor.frame.api.team.Team;
+import net.officefloor.frame.impl.construct.escalation.EscalationFlowFactory;
 import net.officefloor.frame.internal.structure.ManagedObjectScope;
 
 /**
@@ -1307,24 +1307,9 @@ public class OfficeNodeImpl implements OfficeNode, ManagedFunctionVisitor {
 		}
 
 		// Order by more specific escalation first. Allows finer handling first.
-		Collections.sort(escalationStructs, new Comparator<EscalationStruct>() {
-			@Override
-			public int compare(EscalationStruct a, EscalationStruct b) {
-
-				// Compare based on type
-				if (a.type != b.type) {
-					if (a.type.isAssignableFrom(b.type)) {
-						return 1; // a is super type
-					} else if (b.type.isAssignableFrom(a.type)) {
-						return -1; // b is super type
-					}
-				}
-
-				// Either same type or no inheritance relationship.
-				// Therefore sort alphabetically to have ordering.
-				return String.CASE_INSENSITIVE_ORDER.compare(a.type.getName(), b.type.getName());
-			}
-		});
+		// (Total ordering, so is also deterministic)
+		Collections.sort(escalationStructs,
+				(a, b) -> EscalationFlowFactory.SPECIFIC_TO_GENERIC.compare(a.type, b.type));
 
 		// Build the escalation handling for the office (in deterministic order)
 		for (EscalationStruct escalation : escalationStructs) {
