@@ -95,6 +95,10 @@ public class ManagedObjectEmployer {
 
             ManagedObjectSourceConfiguration configuration = moConfiguration.getManagedObject();
 
+            if (configuration == null) {
+                throw officeArchitect.addIssue("Must configure managed-object for " + managedObjectName);
+            }
+
             // Determine if class
             String className = configuration.getClassName();
             if (className != null) {

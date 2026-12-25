@@ -46,6 +46,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @ExtendWith(TestSupportExtension.class)
 public class TeamTest {
@@ -97,6 +98,17 @@ public class TeamTest {
     }
 
     public static class SimpleObject {
+    }
+
+    /**
+     * Misspelt key (<code>teamsize</code>) must not be dropped.
+     */
+    @Test
+    public void unknownKey() {
+        Throwable failure = assertThrows(Throwable.class, () -> this.doTest(SimpleSection.class,
+                (office) -> office.addManagedObject("simple", SimpleObject.class, ManagedObjectScope.THREAD),
+                (deployer, properties) -> deployer.addTeam("simple", "officefloor/invalid/unknown-key.yml", properties)));
+        assertTrue(failure.getMessage().contains("\"teamsize\""), "Incorrect failure: " + failure.getMessage());
     }
 
     @Test

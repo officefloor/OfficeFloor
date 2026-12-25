@@ -44,6 +44,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class ManagedObjectTest {
 
@@ -53,6 +55,26 @@ public class ManagedObjectTest {
         this.doTest(SimpleService.class, (moArchitect, properties) ->
                 moArchitect.addManagedObject("MO", "officefloor/managedobjects/simple.yml", properties));
         assertNotNull(SimpleService.managedObject, "Should have injected managed object");
+    }
+
+    /**
+     * Misspelt key of the managed object (<code>scop</code>) must not be dropped.
+     */
+    @Test
+    public void unknownKey() {
+        Throwable failure = assertThrows(Throwable.class, () -> this.doTest(SimpleService.class, (moArchitect, properties) ->
+                moArchitect.addManagedObject("MO", "officefloor/invalid/unknown-key.yml", properties)));
+        assertTrue(failure.getMessage().contains("\"scop\""), "Incorrect failure: " + failure.getMessage());
+    }
+
+    /**
+     * Misspelt <code>managed-object</code> is read as a function, so must report the managed object is missing.
+     */
+    @Test
+    public void misspeltManagedObject() {
+        Throwable failure = assertThrows(Throwable.class, () -> this.doTest(SimpleService.class, (moArchitect, properties) ->
+                moArchitect.addManagedObject("MO", "officefloor/invalid/misspelt.yml", properties)));
+        assertTrue(failure.getMessage().contains("Must configure managed-object for MO"), "Incorrect failure: " + failure.getMessage());
     }
 
     public static class SimpleService {

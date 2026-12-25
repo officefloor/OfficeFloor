@@ -21,9 +21,10 @@
 package net.officefloor.activity.compose.build;
 
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.dataformat.yaml.YAMLFactory;
+import tools.jackson.dataformat.yaml.YAMLMapper;
 import io.github.classgraph.ClassGraph;
 import io.github.classgraph.Resource;
 import io.github.classgraph.ScanResult;
@@ -58,7 +59,9 @@ public class ComposeEmployer {
     public static String ADDED_INPUT_PREFIX = "#";
 
     /** {@link ObjectMapper} for YAML. */
-    public static final ObjectMapper MAPPER = new ObjectMapper(new YAMLFactory());
+    public static final ObjectMapper MAPPER = YAMLMapper.builder()
+            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .build();
 
     /**
      * Obtains configuration.
@@ -271,6 +274,9 @@ public class ComposeEmployer {
 
                     @Override
                     public <IC> IC getConfiguration(String contentName, Class<IC> type) {
+
+                        // Content is read, so is understood
+                        composeSectionSource.addReadCompositionContent(contentName);
 
                         // Obtain the composition section
                         CompositionConfiguration composition = composeConfiguration.getComposition();

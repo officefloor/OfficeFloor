@@ -50,6 +50,8 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class GovernanceTest {
 
@@ -71,6 +73,17 @@ public class GovernanceTest {
         @Enforce
         public void enforce() {
         }
+    }
+
+    /**
+     * Misspelt <code>governance</code> is read as a function, so must report the governance is missing.
+     */
+    @Test
+    public void misspeltGovernance() {
+        Throwable failure = assertThrows(Throwable.class, () -> this.doTest(((governArchitect, properties, service) -> {
+            governArchitect.addGovernance("simple", "officefloor/invalid/misspelt.yml", properties);
+        })));
+        assertTrue(failure.getMessage().contains("Must configure governance for simple"), "Incorrect failure: " + failure.getMessage());
     }
 
     @Test

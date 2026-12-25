@@ -91,6 +91,10 @@ public class GovernanceEmployer {
             GovernConfiguration governConfiguration = context.getConfiguration();
             GovernanceConfiguration configuration = governConfiguration.getGovernance();
 
+            if (configuration == null) {
+                throw officeArchitect.addIssue("Must configure governance for " + governanceName);
+            }
+
             // Determine if class
             String className = configuration.getClassName();
             if (className != null) {

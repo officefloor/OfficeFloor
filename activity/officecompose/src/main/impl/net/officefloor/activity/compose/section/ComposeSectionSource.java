@@ -22,6 +22,7 @@ package net.officefloor.activity.compose.section;
 
 import net.officefloor.activity.compose.ComposeConfiguration;
 import net.officefloor.activity.compose.CompositionConfiguration;
+import tools.jackson.databind.JsonNode;
 import net.officefloor.activity.compose.FunctionConfiguration;
 import net.officefloor.activity.compose.build.ComposeArchitect;
 import net.officefloor.activity.compose.build.ComposeEmployer;
@@ -158,6 +159,11 @@ public class ComposeSectionSource extends AbstractSectionSource {
     private final Map<String, Consumer<String>> externalAccessedFunctions = new HashMap<>();
 
     /**
+     * Names of the <code>composition</code> content that is read, and therefore understood.
+     */
+    private final Set<String> readCompositionContentNames = new HashSet<>();
+
+    /**
      * Instantiate.
      *
      * @param composeConfig {@link ComposeConfiguration}.
@@ -176,6 +182,19 @@ public class ComposeSectionSource extends AbstractSectionSource {
         this.externalAccessedFunctions.put(functionName, handleNotConfigured);
     }
 
+    /**
+     * <p>
+     * Flags the <code>composition</code> content is read.
+     * <p>
+     * Content of the <code>composition</code> that is not read by the time this section is sourced is not understood,
+     * so is reported as an issue (rather than being ignored).
+     *
+     * @param contentName Name of the <code>composition</code> content read.
+     */
+    public void addReadCompositionContent(String contentName) {
+        this.readCompositionContentNames.add(contentName);
+    }
+
     /*
      * ==================== SectionSource ===========================
      */
@@ -187,6 +206,17 @@ public class ComposeSectionSource extends AbstractSectionSource {
 
     @Override
     public void sourceSection(SectionDesigner sectionDesigner, SectionSourceContext sectionSourceContext) throws Exception {
+
+        // Ensure all composition content is understood (in deterministic order)
+        CompositionConfiguration composition = this.composeConfiguration.getComposition();
+        Map<String, JsonNode> compositionContent = (composition != null) ? composition.getAllowOtherMetaData() : null;
+        if (compositionContent != null) {
+            for (String contentName : compositionContent.keySet().stream().sorted().toList()) {
+                if (!this.readCompositionContentNames.contains(contentName)) {
+                    sectionDesigner.addIssue("Unknown composition configuration \"" + contentName + "\"");
+                }
+            }
+        }
 
         // Create the procedure architect
         ProcedureLoader procedureLoader = ProcedureEmployer.employProcedureLoader(sectionDesigner, sectionSourceContext);

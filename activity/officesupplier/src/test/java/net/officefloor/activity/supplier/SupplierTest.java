@@ -36,6 +36,8 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class SupplierTest {
 
@@ -45,6 +47,16 @@ public class SupplierTest {
         this.doTest(SimpleService.class, (architect, properties) ->
                 architect.addSupplier("first", "officefloor/suppliers/first.yml", properties));
         assertNotNull(SimpleService.supplied, "Should inject supplied object");
+    }
+
+    /**
+     * Misspelt key (<code>property</code>) must not be dropped.
+     */
+    @Test
+    public void unknownKey() {
+        Throwable failure = assertThrows(Throwable.class, () -> this.doTest(SimpleService.class, (architect, properties) ->
+                architect.addSupplier("first", "officefloor/invalid/unknown-key.yml", properties)));
+        assertTrue(failure.getMessage().contains("\"property\""), "Incorrect failure: " + failure.getMessage());
     }
 
     public static class SimpleService {

@@ -1,0 +1,6 @@
+service:
+  class: ${TestClass}$Service
+  nxt: other
+
+other:
+  class: ${TestClass}$Service

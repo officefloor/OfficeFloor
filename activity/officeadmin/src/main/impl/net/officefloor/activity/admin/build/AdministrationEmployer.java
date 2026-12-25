@@ -99,6 +99,9 @@ public class AdministrationEmployer {
             AdministrationType<?, ?, ?> administrationType;
             AdminConfiguration adminConfiguration = context.getConfiguration();
             AdministrationConfiguration configuration = adminConfiguration.getAdministration();
+            if (configuration == null) {
+                throw officeArchitect.addIssue("Must configure administration for " + administrationName);
+            }
 
             // Determine if class
             String className = configuration.getClassName();

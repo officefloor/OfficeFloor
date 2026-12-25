@@ -51,6 +51,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 public class AdministrationTest {
 
@@ -73,6 +74,16 @@ public class AdministrationTest {
         public void admin(MockManagedObject[] managedObjects) {
             MockSimple.managedObjects = managedObjects;
         }
+    }
+
+    /**
+     * Misspelt <code>administration</code> is read as a function, so must report the administration is missing.
+     */
+    @Test
+    public void misspeltAdministration() {
+        Throwable failure = assertThrows(Throwable.class, () -> this.doTest((admin, properties) ->
+                Map.of("simple", admin.addAdministration("simple", "officefloor/invalid/misspelt.yml", properties))));
+        assertTrue(failure.getMessage().contains("Must configure administration for simple"), "Incorrect failure: " + failure.getMessage());
     }
 
     @Test
