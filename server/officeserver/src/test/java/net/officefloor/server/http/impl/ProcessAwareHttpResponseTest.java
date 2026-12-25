@@ -484,6 +484,95 @@ public class ProcessAwareHttpResponseTest implements HttpResponseWriter<ByteBuff
 	}
 
 	/**
+	 * Ensure the {@link ServerWriter} kept across a reset writes only the content
+	 * after the reset (text before the reset is not sent, text after is not
+	 * lost).
+	 */
+	@Test
+	public void resetWithRetainedWriter() throws IOException {
+
+		// Write text that is not yet flushed
+		this.response.setContentType("text/html", Charset.forName("UTF-16"));
+		ServerWriter writer = this.response.getEntityWriter();
+		writer.write("PARTIAL");
+
+		// Reset, then continue with the same writer
+		this.response.reset();
+		assertSame(writer, this.response.getEntityWriter(), "Should be same writer after reset");
+		writer.write("NEW");
+
+		// Send response
+		this.response.flushResponseToHttpResponseWriter(null);
+
+		// Ensure only the text after the reset (in the reset charset)
+		assertEquals(HttpStatus.OK, this.status, "Incorrect status");
+		assertEquals("text/plain", this.contentType.getValue(), "Incorrect content-type");
+		assertEquals(3, this.contentLength, "Incorrect content-length");
+		MockStreamBufferPool.releaseStreamBuffers(this.contentHeadStreamBuffer);
+		assertEquals("NEW", MockStreamBufferPool.getContent(this.contentHeadStreamBuffer,
+				ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET), "Incorrect content");
+	}
+
+	/**
+	 * Ensure flushing the {@link ServerWriter} kept across a reset does not send
+	 * the text from before the reset.
+	 */
+	@Test
+	public void resetWithRetainedWriterThenFlush() throws IOException {
+
+		// Write text that is not yet flushed
+		ServerWriter writer = this.response.getEntityWriter();
+		writer.write("PARTIAL");
+
+		// Reset (flush with nothing written is nothing sent)
+		this.response.reset();
+		writer.flush();
+		assertFalse(this.bufferPool.isActiveBuffers(), "Should be no content from before the reset");
+
+		// Able to change the content type, as no text since reset
+		this.response.setContentType("application/json", null);
+
+		// Continue with the same writer
+		writer.write("NEW");
+		writer.flush();
+
+		// Send response
+		this.response.flushResponseToHttpResponseWriter(null);
+
+		// Ensure only the text after the reset
+		assertEquals("application/json", this.contentType.getValue(), "Incorrect content-type");
+		MockStreamBufferPool.releaseStreamBuffers(this.contentHeadStreamBuffer);
+		assertEquals("NEW", MockStreamBufferPool.getContent(this.contentHeadStreamBuffer,
+				ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET), "Incorrect content");
+	}
+
+	/**
+	 * Ensure the {@link HttpEscalationHandler} is able to write the error with
+	 * the {@link ServerWriter} obtained before the failure.
+	 */
+	@Test
+	public void escalationWithRetainedWriter() throws IOException {
+
+		// Write text that is not yet flushed
+		ServerWriter writer = this.response.getEntityWriter();
+		writer.write("PARTIAL");
+
+		// Handle escalation with the same writer
+		this.response.setEscalationHandler((context) -> {
+			writer.write("ERROR");
+			return true;
+		});
+		this.response.flushResponseToHttpResponseWriter(new Exception("TEST"));
+
+		// Ensure only the error is sent
+		assertSame(HttpStatus.INTERNAL_SERVER_ERROR, this.status, "Incorrect status");
+		assertEquals("text/plain", this.contentType.getValue(), "Incorrect content-type");
+		MockStreamBufferPool.releaseStreamBuffers(this.contentHeadStreamBuffer);
+		assertEquals("ERROR", MockStreamBufferPool.getContent(this.contentHeadStreamBuffer,
+				ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET), "Incorrect content");
+	}
+
+	/**
 	 * Ensure can send {@link Throwable}.
 	 */
 	@Test
