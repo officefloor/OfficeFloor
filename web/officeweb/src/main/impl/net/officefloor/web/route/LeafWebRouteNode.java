@@ -134,7 +134,7 @@ public class LeafWebRouteNode implements WebRouteNode {
 	 * @return Decoded path parameter value.
 	 */
 	private static String decodePathValue(String path, WebRoutePathValue pathValue) {
-		return HttpRequestTokeniser.decode(path.substring(pathValue.start, pathValue.end));
+		return HttpRequestTokeniser.decodePath(path.substring(pathValue.start, pathValue.end));
 	}
 
 	@Override

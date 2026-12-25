@@ -23,6 +23,12 @@ package net.officefloor.web.tokenise;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.Reader;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CoderResult;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
 import net.officefloor.server.http.HttpException;
@@ -60,6 +66,17 @@ public class HttpRequestTokeniser {
          * Buffer with reasonable default size.
          */
         private char[] buffer = new char[256];
+
+        /**
+         * Bytes of consecutive <code>%HH</code> escapes (to decode together as UTF-8).
+         */
+        private byte[] escapedBytes = new byte[16];
+
+        /**
+         * Decoder of the escaped bytes, that reports bytes that are not UTF-8.
+         */
+        private final CharsetDecoder utf8Decoder = StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT);
 
         /**
          * Length of {@link CharSequence}.
@@ -333,18 +350,45 @@ public class HttpRequestTokeniser {
      * @return Decoded value.
      */
     public static String decode(CharSequence value) {
-        return decode(value, true, parseState.get());
+        return decode(value, true, true, parseState.get());
+    }
+
+    /**
+     * Enables decoding a value of the path. Within the path <code>+</code> is
+     * itself (it is only a space within the query string and form).
+     *
+     * @param value Value of the path to be decoded.
+     * @return Decoded value.
+     */
+    public static String decodePath(CharSequence value) {
+        return decode(value, true, false, parseState.get());
+    }
+
+    /**
+     * Decodes the text (with <code>+</code> being a space).
+     *
+     * @param text            Text to be decoded.
+     * @param isRequireDecode Indicates if requires decoding.
+     * @param state           {@link ParseState}.
+     * @return Decoded text.
+     * @throws HttpException If fails to translate.
+     */
+    private static String decode(CharSequence text, boolean isRequireDecode, ParseState state) throws HttpException {
+        return decode(text, isRequireDecode, true, state);
     }
 
     /**
      * Decodes the text.
      *
-     * @param text  Text to be decoded.
-     * @param state {@link ParseState}.
+     * @param text            Text to be decoded.
+     * @param isRequireDecode Indicates if requires decoding.
+     * @param isPlusSpace     Indicates if <code>+</code> is a space.
+     * @param state           {@link ParseState}.
      * @return Decoded text.
      * @throws HttpException If fails to translate.
      */
-    private static String decode(CharSequence text, boolean isRequireDecode, ParseState state) throws HttpException {
+    private static String decode(CharSequence text, boolean isRequireDecode, boolean isPlusSpace, ParseState state)
+            throws HttpException {
 
         // Determine if require decode
         if (!isRequireDecode) {
@@ -364,6 +408,13 @@ public class HttpRequestTokeniser {
             state.buffer = buffer;
         }
 
+        // Ensure able to hold the escaped bytes (each takes three characters)
+        if (state.escapedBytes.length < (text.length() / 3)) {
+            state.escapedBytes = new byte[text.length() / 3];
+        }
+        byte[] escapedBytes = state.escapedBytes;
+        int escapedCount = 0;
+
         // Iterate over parameter text translating
         int charIndex = 0;
         EscapeState escape = EscapeState.NONE;
@@ -375,22 +426,20 @@ public class HttpRequestTokeniser {
             switch (escape) {
                 case NONE:
                     // Not escaped so handle character
-                    switch (character) {
-                        case '+':
-                            // Translate to space
-                            buffer[charIndex++] = ' ';
-                            break;
-
-                        case '%':
-                            // Escaping
-                            escape = EscapeState.HIGH;
-                            break;
-
-                        default:
-                            // No translation needed of character
-                            buffer[charIndex++] = character;
-                            break;
+                    if (character == '%') {
+                        // Escaping
+                        escape = EscapeState.HIGH;
+                        break;
                     }
+
+                    // End of consecutive escapes, so decode them
+                    if (escapedCount > 0) {
+                        charIndex = decodeEscapedBytes(escapedBytes, escapedCount, buffer, charIndex, text, state);
+                        escapedCount = 0;
+                    }
+
+                    // Load the character (translating to space if required)
+                    buffer[charIndex++] = ((character == '+') && isPlusSpace) ? ' ' : character;
                     break;
 
                 case HIGH:
@@ -400,12 +449,9 @@ public class HttpRequestTokeniser {
                     break;
 
                 case LOW:
-                    // Have low bits, so obtain escaped character
+                    // Have low bits, so obtain escaped byte
                     byte lowBits = decodeEscapedCharToBits(character);
-                    character = (char) ((highBits << 4) | lowBits);
-
-                    // Load the character and no longer escaped
-                    buffer[charIndex++] = character;
+                    escapedBytes[escapedCount++] = (byte) ((highBits << 4) | lowBits);
                     escape = EscapeState.NONE;
                     break;
             }
@@ -417,8 +463,47 @@ public class HttpRequestTokeniser {
                     "Invalid parameter text as escaping not complete: '" + text.toString() + "'");
         }
 
+        // Decode any final escapes
+        if (escapedCount > 0) {
+            charIndex = decodeEscapedBytes(escapedBytes, escapedCount, buffer, charIndex, text, state);
+        }
+
         // Return the translated text
         return new String(buffer, 0, charIndex);
+    }
+
+    /**
+     * Decodes the bytes of consecutive escapes as UTF-8.
+     *
+     * @param escapedBytes Bytes of the consecutive escapes.
+     * @param escapedCount Number of the bytes.
+     * @param buffer       Buffer to load the characters.
+     * @param charIndex    Index into the buffer to load the characters.
+     * @param text         Text being decoded.
+     * @param state        {@link ParseState}.
+     * @return Index into the buffer after the loaded characters.
+     * @throws HttpException If the bytes are not UTF-8.
+     */
+    private static int decodeEscapedBytes(byte[] escapedBytes, int escapedCount, char[] buffer, int charIndex,
+                                          CharSequence text, ParseState state) throws HttpException {
+
+        // Single ASCII character is itself
+        if ((escapedCount == 1) && (escapedBytes[0] >= 0)) {
+            buffer[charIndex] = (char) escapedBytes[0];
+            return charIndex + 1;
+        }
+
+        // Decode (never replacing bytes that are not UTF-8 with another character)
+        CharsetDecoder decoder = state.utf8Decoder.reset();
+        CharBuffer characters = CharBuffer.wrap(buffer, charIndex, buffer.length - charIndex);
+        CoderResult result = decoder.decode(ByteBuffer.wrap(escapedBytes, 0, escapedCount), characters, true);
+        if (result.isUnderflow()) {
+            result = decoder.flush(characters);
+        }
+        if (!result.isUnderflow()) {
+            throw new BadRequestHttpException(null, "Invalid escaping as not UTF-8: '" + text.toString() + "'");
+        }
+        return characters.position();
     }
 
     /**

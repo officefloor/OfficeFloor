@@ -288,7 +288,14 @@ public abstract class AbstractWebRouterTest extends OfficeFrameTestCase {
 	 * Ensure the parameter value is decoded.
 	 */
 	public void testDecodeParameterValue() {
-		this.route("/path/first%20value/second+value", T("/path/{one}/{two}", "one", "first value", "two", "second value"));
+		this.route("/path/first%20value/second+value", T("/path/{one}/{two}", "one", "first value", "two", "second+value"));
+	}
+
+	/**
+	 * Ensure the parameter value is decoded as UTF-8.
+	 */
+	public void testDecodeUtf8ParameterValue() {
+		this.route("/path/caf%C3%A9/%F0%9F%98%80", T("/path/{one}/{two}", "one", "caf\u00e9", "two", "\uD83D\uDE00"));
 	}
 
 	/**

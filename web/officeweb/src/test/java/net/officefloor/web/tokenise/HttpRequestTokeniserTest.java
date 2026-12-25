@@ -128,6 +128,43 @@ public class HttpRequestTokeniserTest extends OfficeFrameTestCase {
 	}
 
 	/**
+	 * Ensure <code>%HH</code> escaping is decoded as UTF-8.
+	 */
+	public void testGetParameterWithUtf8Escape() throws Exception {
+		this.loader.loadValue("caf\u00e9", "caf\u00e9 au lait", HttpValueLocation.QUERY);
+		this.loader.loadValue("emoji", "\uD83D\uDE00", HttpValueLocation.QUERY);
+		this.doTest(HttpMethod.GET, "/path?caf%C3%A9=caf%C3%A9+au%20lait&emoji=%F0%9F%98%80", null);
+	}
+
+	/**
+	 * Ensure <code>%HH</code> escaping of the form is decoded as UTF-8.
+	 */
+	public void testPostParameterWithUtf8Escape() throws Exception {
+		final String entity = "name=caf%C3%A9&emoji=%F0%9F%98%80";
+		this.loader.loadValue("content-type", "application/x-www-form-urlencoded", HttpValueLocation.HEADER);
+		this.loader.loadValue("content-length", String.valueOf(entity.length()), HttpValueLocation.HEADER);
+		this.loader.loadValue("name", "caf\u00e9", HttpValueLocation.ENTITY);
+		this.loader.loadValue("emoji", "\uD83D\uDE00", HttpValueLocation.ENTITY);
+		this.doTest(HttpMethod.POST, "/path", entity, "content-type", "application/x-www-form-urlencoded");
+	}
+
+	/**
+	 * Ensure escaping that is not UTF-8 is rejected (never loaded as another
+	 * character).
+	 */
+	public void testGetParameterWithNonUtf8Escape() throws Exception {
+		for (String invalid : new String[] { "%E9", "caf%E9s", "%C3", "%C3x", "%80", "%F0%9F%98" }) {
+			try {
+				HttpRequestTokeniser.tokeniseHttpRequest(MockHttpServer.mockRequest("/path?Invalid=" + invalid).build(),
+						new HttpArgumentParser[] { new FormHttpArgumentParser() }, this.loader);
+				fail("Should not be successful: " + invalid);
+			} catch (BadRequestHttpException ex) {
+				assertEquals("Incorrect cause", "Invalid escaping as not UTF-8: '" + invalid + "'", ex.getEntity());
+			}
+		}
+	}
+
+	/**
 	 * Ensure can load POST request with no parameters.
 	 */
 	public void testPostNoParameter() throws Exception {
