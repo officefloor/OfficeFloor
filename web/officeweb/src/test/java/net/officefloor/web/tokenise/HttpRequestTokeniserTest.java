@@ -182,6 +182,61 @@ public class HttpRequestTokeniserTest extends OfficeFrameTestCase {
 	}
 
 	/**
+	 * Ensure parameter without a value is loaded with an empty value (never a
+	 * <code>null</code> name).
+	 */
+	public void testGetValuelessParameters() throws Exception {
+		this.loader.loadValue("flag", "", HttpValueLocation.QUERY);
+		this.loader.loadValue("param", "x", HttpValueLocation.QUERY);
+		this.loader.loadValue("last one", "", HttpValueLocation.QUERY);
+		this.doTest(HttpMethod.GET, "/path?flag&param=x&last+one", null);
+	}
+
+	/**
+	 * Ensure parameter without a value before the fragment is loaded.
+	 */
+	public void testGetValuelessParameterWithFragment() throws Exception {
+		this.loader.loadValue("flag", "", HttpValueLocation.QUERY);
+		this.doTest(HttpMethod.GET, "/path?flag#fragment", null);
+	}
+
+	/**
+	 * Ensure empty parameters (repeated or trailing separators) load nothing.
+	 */
+	public void testGetEmptyParameters() throws Exception {
+		this.loader.loadValue("param", "x", HttpValueLocation.QUERY);
+		this.doTest(HttpMethod.GET, "/path?&&param=x&;", null);
+	}
+
+	/**
+	 * Ensure separators within the path are not parameters.
+	 */
+	public void testGetPathContainingSeparators() throws Exception {
+		this.loader.loadValue("param", "x", HttpValueLocation.QUERY);
+		this.doTest(HttpMethod.GET, "/a&b;c?param=x", null);
+	}
+
+	/**
+	 * Ensure separators within the path are not parameters (no query).
+	 */
+	public void testGetPathContainingSeparatorsWithoutQuery() throws Exception {
+		this.doTest(HttpMethod.GET, "/a&b;c", null);
+	}
+
+	/**
+	 * Ensure form parameter without a value is loaded with an empty value.
+	 */
+	public void testPostValuelessParameters() throws Exception {
+		final String entity = "flag&param=x&&last";
+		this.loader.loadValue("content-type", "application/x-www-form-urlencoded", HttpValueLocation.HEADER);
+		this.loader.loadValue("content-length", String.valueOf(entity.length()), HttpValueLocation.HEADER);
+		this.loader.loadValue("flag", "", HttpValueLocation.ENTITY);
+		this.loader.loadValue("param", "x", HttpValueLocation.ENTITY);
+		this.loader.loadValue("last", "", HttpValueLocation.ENTITY);
+		this.doTest(HttpMethod.POST, "/path", entity, "content-type", "application/x-www-form-urlencoded");
+	}
+
+	/**
 	 * Ensure can load POST request with multiple parameters.
 	 */
 	public void testPostWithMultipleParameters() throws Exception {

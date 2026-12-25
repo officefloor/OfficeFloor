@@ -154,10 +154,20 @@ public class HttpRequestTokeniser {
 
                 case '&':
                 case ';':
+                    // Not separating parameters within the path
+                    if (!isPathProcessed) {
+                        break;
+                    }
+
                     // Have parameter name/value, so load
                     end = i; // before terminator
                     value = decode(requestUri.substring(begin, end), isRequireDecode, state);
-                    valueLoader.loadValue(name, value, HttpValueLocation.QUERY);
+                    if (name != null) {
+                        valueLoader.loadValue(name, value, HttpValueLocation.QUERY);
+                    } else if (value.length() > 0) {
+                        // Parameter without value (empty parameter is nothing to load)
+                        valueLoader.loadValue(value, "", HttpValueLocation.QUERY);
+                    }
                     name = null;
 
                     // Reset for next parameter name/value
@@ -177,7 +187,7 @@ public class HttpRequestTokeniser {
         }
 
         // Determine if load final value
-        if ((name != null) && (begin > 0)) {
+        if (isPathProcessed) {
 
             // Obtain the value
             if (end == -1) {
@@ -186,7 +196,12 @@ public class HttpRequestTokeniser {
             value = decode(requestUri.substring(begin, end), isRequireDecode, state);
 
             // Load the value
-            valueLoader.loadValue(name, value, HttpValueLocation.QUERY);
+            if (name != null) {
+                valueLoader.loadValue(name, value, HttpValueLocation.QUERY);
+            } else if (value.length() > 0) {
+                // Parameter without value (empty parameter is nothing to load)
+                valueLoader.loadValue(value, "", HttpValueLocation.QUERY);
+            }
         }
 
         // Load the header arguments (and determine content type)
@@ -272,7 +287,12 @@ public class HttpRequestTokeniser {
                         // Have parameter name/value, so load
                         state.length = index; // before terminator
                         value = decode(state, isRequireDecode, state);
-                        valueLoader.loadValue(name, value, HttpValueLocation.ENTITY);
+                        if (name != null) {
+                            valueLoader.loadValue(name, value, HttpValueLocation.ENTITY);
+                        } else if (value.length() > 0) {
+                            // Parameter without value (empty parameter is nothing to load)
+                            valueLoader.loadValue(value, "", HttpValueLocation.ENTITY);
+                        }
                         name = null;
 
                         // Reset for next parameter name/value
@@ -288,15 +308,14 @@ public class HttpRequestTokeniser {
             throw new HttpException(ex);
         }
 
-        // Determine if load final value
+        // Load the final value
+        state.length = index;
+        value = decode(state, isRequireDecode, state);
         if (name != null) {
-
-            // Ensure have value
-            state.length = index;
-            value = decode(state, isRequireDecode, state);
-
-            // Load the value
             valueLoader.loadValue(name, value, HttpValueLocation.ENTITY);
+        } else if (value.length() > 0) {
+            // Parameter without value (empty parameter is nothing to load)
+            valueLoader.loadValue(value, "", HttpValueLocation.ENTITY);
         }
     }
 
