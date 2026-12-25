@@ -55,6 +55,20 @@ public abstract class AbstractVariableClassDependencyManufacturer
 	 */
 	protected abstract Function<Object, Object> getVariableTransform();
 
+	/**
+	 * Indicates if the dependency reads the {@link Var}.
+	 * 
+	 * @return <code>true</code> if reads the {@link Var}.
+	 */
+	protected abstract boolean isRead();
+
+	/**
+	 * Indicates if the dependency writes the {@link Var}.
+	 * 
+	 * @return <code>true</code> if writes the {@link Var}.
+	 */
+	protected abstract boolean isWrite();
+
 	/*
 	 * =========== ClassDependencyManufacturerServiceFactory ===============
 	 */
@@ -86,7 +100,7 @@ public abstract class AbstractVariableClassDependencyManufacturer
 		for (Annotation annotation : context.getDependencyAnnotations()) {
 			dependency.addAnnotation(annotation);
 		}
-		dependency.addAnnotation(new VariableAnnotation(qualifiedName, type));
+		dependency.addAnnotation(new VariableAnnotation(qualifiedName, type, this.isRead(), this.isWrite()));
 		int objectIndex = dependency.build().getIndex();
 
 		// Return variable

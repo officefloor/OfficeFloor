@@ -73,7 +73,7 @@ public class ValueClassDependencyManufacturer
 		for (Annotation annotation : context.getDependencyAnnotations()) {
 			dependency.addAnnotation(annotation);
 		}
-		dependency.addAnnotation(new VariableAnnotation(qualifiedName, type));
+		dependency.addAnnotation(new VariableAnnotation(qualifiedName, type, true, false));
 		int objectIndex = dependency.build().getIndex();
 
 		// Return value
