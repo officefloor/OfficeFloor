@@ -59,6 +59,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
@@ -502,6 +503,27 @@ public class ComposeSectionSource extends AbstractSectionSource {
         }
     }
 
+    /**
+     * Ensures the keys are not configured, as they are not used by the means providing the function.
+     *
+     * @param functionName    Name of the function.
+     * @param key             Key deciding the means providing the function.
+     * @param sectionDesigner {@link SectionDesigner}.
+     * @param keysAndValues   Pairs of key and its configured value.
+     */
+    private static void ensureNotConfigured(String functionName, String key, SectionDesigner sectionDesigner, String... keysAndValues) {
+        List<String> conflicts = new ArrayList<>();
+        for (int i = 0; i < keysAndValues.length; i += 2) {
+            if (keysAndValues[i + 1] != null) {
+                conflicts.add(keysAndValues[i]);
+            }
+        }
+        if (!conflicts.isEmpty()) {
+            throw sectionDesigner.addIssue("Function " + functionName + " is configured with " + key
+                    + ", so may not also configure " + String.join(", ", conflicts));
+        }
+    }
+
     private static ComposedFunction loadProcedure(String functionName, String className, FunctionConfiguration functionConfiguration,
                                SectionDesigner sectionDesigner, SectionSourceContext sectionSourceContext,
                                ProcedureLoader procedureLoader, ProcedureArchitect<SubSection> procedureArchitect,
@@ -510,22 +532,32 @@ public class ComposeSectionSource extends AbstractSectionSource {
         // Ensure the class available
         sectionSourceContext.loadClass(className);
 
-        // Determine the method name
-        String methodName;
-        Procedure[] procedureOptions = procedureLoader.listProcedures(className);
-        if (procedureOptions != null && procedureOptions.length == 1) {
-            // Use the only method configured
-            methodName = procedureOptions[0].getProcedureName();
-        } else {
-            // Rely on configuration
-            methodName = functionConfiguration.getMethod();
+        // Class is the only means configured to provide the function
+        ensureNotConfigured(functionName, "class", sectionDesigner,
+                "procedure", functionConfiguration.getProcedure(), "resource", functionConfiguration.getResource(),
+                "source", functionConfiguration.getSource(), "location", functionConfiguration.getLocation(),
+                "input", functionConfiguration.getInput());
 
-            // Ensure have method name
-            if (methodName == null) {
-                throw sectionDesigner.addIssue("Require configuring method for " + functionName
-                        + " (" + className + ") as it contains multiple public methods ("
-                        + Arrays.stream(procedureOptions).map((procedure) -> procedure.getProcedureName()).collect(Collectors.joining(", ")) + ")");
+        // Obtain the method names (overloads and bridge methods list the name again)
+        Procedure[] procedureOptions = procedureLoader.listProcedures(className);
+        List<String> methodNames = (procedureOptions == null) ? List.of()
+                : Arrays.stream(procedureOptions).map(Procedure::getProcedureName).distinct().toList();
+
+        // Determine the method name
+        String methodName = functionConfiguration.getMethod();
+        if (methodName != null) {
+            // Never run a method other than the one configured
+            if (!methodNames.contains(methodName)) {
+                throw sectionDesigner.addIssue("Method " + methodName + " not found for " + functionName
+                        + " (" + className + " has public methods: " + String.join(", ", methodNames) + ")");
             }
+        } else if (methodNames.size() == 1) {
+            // Use the only method
+            methodName = methodNames.get(0);
+        } else {
+            throw sectionDesigner.addIssue("Require configuring method for " + functionName
+                    + " (" + className + ") as it contains multiple public methods ("
+                    + String.join(", ", methodNames) + ")");
         }
 
         // Load the configuration
@@ -665,6 +697,11 @@ public class ComposeSectionSource extends AbstractSectionSource {
                                ProcedureLoader procedureLoader, ProcedureArchitect<SubSection> procedureArchitect,
                                Map<String, SectionObject> externalObjects) {
 
+        // Procedure is the only means configured to provide the function
+        ensureNotConfigured(functionName, "procedure", sectionDesigner,
+                "source", functionConfiguration.getSource(), "location", functionConfiguration.getLocation(),
+                "input", functionConfiguration.getInput());
+
         // Resource is optional for custom procedure sources
         String resource = functionConfiguration.getResource();
 
@@ -717,6 +754,10 @@ public class ComposeSectionSource extends AbstractSectionSource {
                                SectionDesigner sectionDesigner, SectionSourceContext sectionSourceContext,
                                Map<String, SectionObject> externalObjects) {
 
+        // Section is the only means configured to provide the function
+        ensureNotConfigured(functionName, "source", sectionDesigner,
+                "method", functionConfiguration.getMethod(), "resource", functionConfiguration.getResource());
+
         String sectionSourceClassName = functionConfiguration.getSource();
         String location = functionConfiguration.getLocation();
 
@@ -735,25 +776,26 @@ public class ComposeSectionSource extends AbstractSectionSource {
         // Determine the input to use
         SectionInputType[] inputTypes = sectionType.getSectionInputTypes();
         SectionInputType inputType;
-        String inputName;
-        if (inputTypes.length == 1) {
-            inputType = inputTypes[0];
-            inputName = inputType.getSectionInputName();
-        } else {
-            inputName = functionConfiguration.getInput();
-            if (inputName == null) {
-                throw sectionDesigner.addIssue("Require configuring input for " + functionName
-                        + " (" + sectionSourceClassName + ") as it contains multiple inputs ("
-                        + Arrays.stream(inputTypes).map(SectionInputType::getSectionInputName).collect(Collectors.joining(", ")) + ")");
-            }
+        String inputName = functionConfiguration.getInput();
+        if (inputName != null) {
+            // Never use an input other than the one configured
             final String finalInputName = inputName;
             inputType = Arrays.stream(inputTypes)
                     .filter(it -> finalInputName.equals(it.getSectionInputName()))
                     .findFirst().orElse(null);
             if (inputType == null) {
                 throw sectionDesigner.addIssue("Configured input '" + inputName + "' not found in " + functionName
-                        + " (" + sectionSourceClassName + ")");
+                        + " (" + sectionSourceClassName + " has inputs: "
+                        + Arrays.stream(inputTypes).map(SectionInputType::getSectionInputName).collect(Collectors.joining(", ")) + ")");
             }
+        } else if (inputTypes.length == 1) {
+            // Use the only input
+            inputType = inputTypes[0];
+            inputName = inputType.getSectionInputName();
+        } else {
+            throw sectionDesigner.addIssue("Require configuring input for " + functionName
+                    + " (" + sectionSourceClassName + ") as it contains multiple inputs ("
+                    + Arrays.stream(inputTypes).map(SectionInputType::getSectionInputName).collect(Collectors.joining(", ")) + ")");
         }
 
         // Create the subsection

@@ -1,0 +1,6 @@
+function:
+  source: net.officefloor.activity.compose.MockSectionSource
+  location: mock
+  input: other
+  properties:
+    functions: function
