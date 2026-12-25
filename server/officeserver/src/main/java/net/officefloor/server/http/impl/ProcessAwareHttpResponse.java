@@ -621,7 +621,8 @@ public class ProcessAwareHttpResponse<B> implements HttpResponse, HttpExternalRe
 			// Specify the content type
 			String nonNullContentType = (contentType != null ? contentType : TEXT_CONTENT.getValue());
 			if (this.charset == ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET) {
-				this.contentType = new HttpHeaderValue(contentType);
+				// (null unsets the content type, so is derived from the entity)
+				this.contentType = (contentType != null) ? new HttpHeaderValue(contentType) : null;
 			} else {
 				// Ensure have content type
 				this.contentType = new HttpHeaderValue(nonNullContentType + "; charset=" + this.charset.name());

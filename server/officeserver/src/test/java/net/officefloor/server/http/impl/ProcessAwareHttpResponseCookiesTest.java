@@ -117,6 +117,19 @@ public class ProcessAwareHttpResponseCookiesTest {
 	}
 
 	/**
+	 * Ensure removing a {@link HttpResponseCookie} that is no longer contained
+	 * indicates not removed (including when there are no cookies).
+	 */
+	@Test
+	public void removeCookieNotContained() {
+		ProcessAwareHttpResponseCookies empty = new ProcessAwareHttpResponseCookies(new MockManagedObjectContext());
+		HttpResponseCookie cookie = empty.setCookie("name", "value");
+		assertTrue(empty.removeCookie(cookie), "Should remove cookie");
+		assertFalse(empty.removeCookie(cookie), "Cookie already removed (now empty)");
+		assertFalse(empty.iterator().hasNext(), "Should be no cookies");
+	}
+
+	/**
 	 * Ensure Cookie names are case sensitive, in both setting and getting the
 	 * Cookie.
 	 */

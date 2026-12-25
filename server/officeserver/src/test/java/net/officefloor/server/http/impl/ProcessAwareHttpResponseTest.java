@@ -628,6 +628,28 @@ public class ProcessAwareHttpResponseTest implements HttpResponseWriter<ByteBuff
 	}
 
 	/**
+	 * Ensure <code>null</code> unsets the <code>Content-Type</code>.
+	 */
+	@Test
+	public void unsetContentType() throws IOException {
+
+		// Unset with default charset
+		this.response.setContentType("text/html", null);
+		this.response.setContentType((String) null, null);
+		assertEquals("application/octet-stream", this.response.getContentType(), "Should unset content-type");
+
+		// Unset with default charset specified
+		this.response.setContentType("text/html", null);
+		this.response.setContentType((String) null, ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET);
+		assertEquals("application/octet-stream", this.response.getContentType(), "Should unset content-type");
+
+		// Unset is text once writing text
+		this.response.getEntityWriter().write("TEST");
+		this.response.flushResponseToHttpResponseWriter(null);
+		assertEquals("text/plain", this.contentType.getValue(), "Incorrect content-type");
+	}
+
+	/**
 	 * Ensure can send {@link Throwable}.
 	 */
 	@Test

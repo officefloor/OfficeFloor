@@ -97,11 +97,11 @@ public class ProcessAwareHttpResponseCookies implements HttpResponseCookies {
 		} else {
 			// Find previous
 			WritableHttpCookie prev = this.head;
-			while (prev.next != cookie) {
+			while ((prev != null) && (prev.next != cookie)) {
 				prev = prev.next;
-				if (prev == null) {
-					throw new NoSuchElementException();
-				}
+			}
+			if (prev == null) {
+				throw new NoSuchElementException(); // not contained (possibly empty)
 			}
 
 			// Drop the current (moving out of linked list)

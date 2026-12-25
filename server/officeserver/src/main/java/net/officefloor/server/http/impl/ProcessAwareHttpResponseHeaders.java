@@ -98,11 +98,11 @@ public class ProcessAwareHttpResponseHeaders implements HttpResponseHeaders {
 		} else {
 			// Find previous
 			WritableHttpHeader prev = this.head;
-			while (prev.next != header) {
+			while ((prev != null) && (prev.next != header)) {
 				prev = prev.next;
-				if (prev == null) {
-					throw new NoSuchElementException();
-				}
+			}
+			if (prev == null) {
+				throw new NoSuchElementException(); // not contained (possibly empty)
 			}
 
 			// Drop the current (moving out of linked list)
