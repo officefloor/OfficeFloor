@@ -102,6 +102,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -1693,6 +1694,55 @@ public class HttpSecurityArchitectTest {
 		 * @param security {@link HttpSecurityArchitect}.
 		 */
 		void initialise(CompileWebContext context, HttpSecurityArchitect security) throws Exception;
+	}
+
+	/**
+	 * Ensure the identifier of the {@link HttpSession} is changed on login.
+	 * Otherwise, an identifier known before login (such as one provided to the
+	 * user by an attacker) gives access after login.
+	 */
+	@Test
+	public void sessionIdChangedOnLogin() throws Exception {
+		this.compile((context, security) -> {
+			OfficeArchitect office = context.getOfficeArchitect();
+			WebArchitect web = context.getWebArchitect();
+
+			// Load the composed Http Security
+			PropertyList properties = context.getOfficeSourceContext().createPropertyList();
+			properties.addProperty("TestClass").setValue(HttpSecurityArchitectTest.class.getName());
+			HttpSecurityBuilder securityBuilder = security.addHttpSecurity("app", "officefloor/security/mock-flow.yml",
+					properties);
+
+			// Wire login endpoint to submit credentials to security
+			OfficeSection loginSection = context.addSection("LOGIN", MockLoginHandler.class);
+			office.link(web.getHttpInput(false, "/login").getInput(), loginSection.getOfficeSectionInput("login"));
+			office.link(loginSection.getOfficeSectionOutput("authenticate"), securityBuilder.getAuthenticateInput());
+
+			// Secured end point
+			context.link(false, "/path", ComposedSecuredServicer.class);
+		});
+
+		// Challenge provides session (to continue the request after login)
+		MockHttpResponse challenged = this.server.send(MockHttpServer.mockRequest("/path"));
+		challenged.assertResponse(200, "CHALLENGED");
+		String beforeLoginId = challenged.getCookie("jsessionid").getValue();
+
+		// Login with the session
+		MockHttpResponse authenticated = this.server.send(new MockCredentials("test", "test")
+				.loadHttpRequest(MockHttpServer.mockRequest("/login").cookie("jsessionid", beforeLoginId)));
+		authenticated.assertResponse(200, "AUTHENTICATED");
+		String afterLoginId = authenticated.getCookie("jsessionid").getValue();
+		assertNotEquals(beforeLoginId, afterLoginId, "Should change session id on login");
+
+		// Identifier of before login should not provide access
+		MockHttpResponse old = this.server
+				.send(MockHttpServer.mockRequest("/path").cookie("jsessionid", beforeLoginId));
+		old.assertResponse(200, "CHALLENGED");
+
+		// Identifier of after login provides access
+		MockHttpResponse accessed = this.server
+				.send(MockHttpServer.mockRequest("/path").cookie("jsessionid", afterLoginId));
+		accessed.assertResponse(200, "AUTHENTICATED");
 	}
 
 	/**

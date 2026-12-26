@@ -159,6 +159,12 @@ public class HttpSessionManagedObject
 	private boolean isNewSession = false;
 
 	/**
+	 * State of the {@link HttpSession} to keep on changing its Session Id.
+	 * <code>null</code> if not changing the Session Id.
+	 */
+	private ChangeSessionIdState changeSessionIdState = null;
+
+	/**
 	 * Initiate.
 	 * 
 	 * @param sessionIdCookieName         Name of the {@link HttpCookie} containing
@@ -286,8 +292,19 @@ public class HttpSessionManagedObject
 		}
 		this.isCreating = false;
 
+		// Keep the state on changing the Session Id
+		boolean isNew = this.isNewSession;
+		ChangeSessionIdState changeState = this.changeSessionIdState;
+		if (changeState != null) {
+			this.changeSessionIdState = null;
+			creationTime = changeState.creationTime;
+			expireTime = changeState.expireTime;
+			isNew = changeState.isNew;
+			attributes.putAll(changeState.attributes);
+		}
+
 		// Load state of session
-		this.session.loadState(this.sessionId, creationTime, expireTime, this.isNewSession, attributes);
+		this.session.loadState(this.sessionId, creationTime, expireTime, isNew, attributes);
 
 		// Add cookie to maintain Session Id by client
 		this.setSessionIdCookieToHttpResponse(this.sessionId, expireTime);
@@ -387,6 +404,35 @@ public class HttpSessionManagedObject
 	}
 
 	/**
+	 * Changes the Session Id, keeping the state of the {@link HttpSession}. The
+	 * {@link HttpSession} of the previous Session Id is invalidated within the
+	 * {@link HttpSessionStore} and a new {@link HttpSession} created with the
+	 * state.
+	 */
+	private void changeSessionId() {
+
+		// Determine if no session within the store
+		if (this.session.isNoSession) {
+			if (this.isCreating) {
+				// Not able to alter while creating
+				throw new StoringSessionHttpException();
+			}
+			return; // provided new Session Id when created
+		}
+
+		// Must have session able to be altered
+		this.session.ensureValid();
+		this.session.ensureCanAlter();
+
+		// Keep the state for the new session
+		this.changeSessionIdState = new ChangeSessionIdState(this.session.creationTime, this.session.expireTime,
+				this.session.isNew, new HashMap<>(this.session.attributes));
+
+		// Invalidate the previous Session Id, creating the new session
+		this.invalidateSession(true);
+	}
+
+	/**
 	 * Flags the invalidation of the {@link HttpSession} is complete.
 	 */
 	private void invalidateComplete() {
@@ -402,6 +448,7 @@ public class HttpSessionManagedObject
 	 */
 	private void loadFailure(Throwable cause) {
 		this.failure = cause;
+		this.changeSessionIdState = null;
 
 		// Flag loaded (as no further loading on failure)
 		this.isIdLoaded = true;
@@ -542,6 +589,48 @@ public class HttpSessionManagedObject
 
 		// No failure so return the Http Session
 		return this.session;
+	}
+
+	/**
+	 * State of the {@link HttpSession} to keep on changing its Session Id.
+	 */
+	private static class ChangeSessionIdState {
+
+		/**
+		 * Creation time.
+		 */
+		private final Instant creationTime;
+
+		/**
+		 * Expire time.
+		 */
+		private final Instant expireTime;
+
+		/**
+		 * Indicates if new.
+		 */
+		private final boolean isNew;
+
+		/**
+		 * Attributes.
+		 */
+		private final Map<String, Serializable> attributes;
+
+		/**
+		 * Instantiate.
+		 * 
+		 * @param creationTime Creation time.
+		 * @param expireTime   Expire time.
+		 * @param isNew        Indicates if new.
+		 * @param attributes   Attributes.
+		 */
+		private ChangeSessionIdState(Instant creationTime, Instant expireTime, boolean isNew,
+				Map<String, Serializable> attributes) {
+			this.creationTime = creationTime;
+			this.expireTime = expireTime;
+			this.isNew = isNew;
+			this.attributes = attributes;
+		}
 	}
 
 	/**
@@ -797,6 +886,19 @@ public class HttpSessionManagedObject
 				HttpSessionManagedObject.this.invalidateSession(isRequireNewSession);
 				return null;
 			});
+		}
+
+		@Override
+		public void changeSessionId() throws Throwable {
+			HttpSessionManagedObject.this.managedContextContext.run(() -> {
+				HttpSessionManagedObject.this.changeSessionId();
+				return null;
+			});
+
+			// Propagate immediate failure to change
+			if (HttpSessionManagedObject.this.failure != null) {
+				throw HttpSessionManagedObject.this.failure;
+			}
 		}
 
 		@Override
