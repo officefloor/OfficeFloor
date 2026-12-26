@@ -1118,14 +1118,17 @@ public abstract class AbstractSocketManagerTestCase extends AbstractSocketManage
 			responseWriter.write(null, this.tester.createStreamBuffer(responseWriter, 1));
 		}
 
-		// Should allow reading again
-		this.threaded.waitForTrue(() -> requestHandlerClosure.get().isReadingInput());
-
-		// Read response until all buffers read
+		// Read response until all buffers read.
+		// (Reading is only resumed once the responses are written to the socket. With
+		// a small socket send buffer, as honoured on Windows, this requires the client
+		// to read the responses.)
 		InputStream input = client.getInputStream();
 		for (long i = 0; i < REQUEST_COUNT; i++) {
 			assertEquals(1, input.read(), "Should read responses");
 		}
+
+		// Should allow reading again
+		this.threaded.waitForTrue(() -> requestHandlerClosure.get().isReadingInput());
 	}
 
 	/**
