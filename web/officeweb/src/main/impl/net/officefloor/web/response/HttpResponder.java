@@ -192,6 +192,14 @@ public class HttpResponder implements HttpEscalationHandler {
     public void sendObject(Object object, HttpStatus httpStatus, ServerHttpConnection connection,
                            ManagedFunctionType<?, ?> managedFunctionType, ManagedFunctionObjectType<?> managedFunctionObjectType) {
 
+        // No object, so no content to send
+        if (object == null) {
+            connection.getResponse()
+                    .setStatus((httpStatus.getStatusCode() == 200) ? HttpStatus.NO_CONTENT : httpStatus);
+            return;
+        }
+
+
         // Lazy obtain the content type cache
         ContentTypeCache[] contentTypeCache = this.objectNegotiator.getHandler(connection.getRequest());
 
@@ -402,8 +410,9 @@ public class HttpResponder implements HttpEscalationHandler {
         Responder<T> responder = null;
         FIND_RESPONDER:
         for (ContentTypeCache contentType : contentTypeCache) {
-            for (int j = 0; j < contentType.responders.length; j++) {
-                ObjectResponderCache<?> cachedResponder = contentType.responders[j];
+            ObjectResponderCache<?>[] cachedResponders = contentType.responders; // read once (may be replaced)
+            for (int j = 0; j < cachedResponders.length; j++) {
+                ObjectResponderCache<?> cachedResponder = cachedResponders[j];
                 if (cachedResponder.objectType == objectType) {
                     responder = (Responder<T>) cachedResponder.responder;
                     break FIND_RESPONDER;
@@ -423,7 +432,9 @@ public class HttpResponder implements HttpEscalationHandler {
                     ObjectResponderCache<T> cachedResponder = new ObjectResponderCache<>(objectType, responder);
 
                     // Append the cached responder to cache
-                    ObjectResponderCache<?>[] responders = Arrays.copyOf(contentType.responders, contentType.responders.length + 1);
+                    // (another thread may add at the same time; an entry lost is created again)
+                    ObjectResponderCache<?>[] existing = contentType.responders;
+                    ObjectResponderCache<?>[] responders = Arrays.copyOf(existing, existing.length + 1);
                     responders[responders.length - 1] = cachedResponder;
                     contentType.responders = responders;
 
@@ -460,7 +471,7 @@ public class HttpResponder implements HttpEscalationHandler {
         /**
          * {@link ObjectResponderCache} items.
          */
-        private ObjectResponderCache<?>[] responders = new ObjectResponderCache[0];
+        private volatile ObjectResponderCache<?>[] responders = new ObjectResponderCache[0];
 
         /**
          * Instantiate.
