@@ -628,6 +628,13 @@ public class ThreadStateImpl extends AbstractLinkedListSetEntry<ThreadState, Pro
 		cleanUpFunctions = Promise.then(cleanUpFunctions,
 				LinkedListSetPromise.all(this.activeFlows, (flow) -> flow.cancel()));
 
+		// Completion of this thread state.
+		// (Undertaken after starting the handling by OfficeFloor, as otherwise this
+		// being the last thread state completes the process before the failure is
+		// handled. The thread state handling the failure would then complete the
+		// process again.)
+		FunctionState completeFunction = null;
+
 		// Handle based on escalation level
 		switch (this.escalationLevel) {
 		case OFFICE:
@@ -639,6 +646,16 @@ public class ThreadStateImpl extends AbstractLinkedListSetEntry<ThreadState, Pro
 
 				// Escalation complete on flow completion
 				escalationCompletion = null;
+
+				// Disregard the active governance, as it is of the failed functions.
+				// (Handler requiring the same governance is to be under new governance.
+				// Otherwise, the changes of the failed functions are enforced with it.)
+				for (int i = 0; i < this.governanceContainers.length; i++) {
+					GovernanceContainer<?> container = this.governanceContainers[i];
+					if ((container != null) && (container.isGovernanceActive())) {
+						cleanUpFunctions = Promise.then(cleanUpFunctions, container.disregardGovernance());
+					}
+				}
 
 				// Next escalation will be flow completion
 				this.escalationLevel = EscalationLevel.FLOW_COMPLETION;
@@ -659,7 +676,7 @@ public class ThreadStateImpl extends AbstractLinkedListSetEntry<ThreadState, Pro
 
 			// Complete the thread (as thread escalation)
 			this.escalationLevel = EscalationLevel.OFFICE_FLOOR;
-			cleanUpFunctions = Promise.then(cleanUpFunctions, this.complete());
+			completeFunction = this.complete();
 
 			// Capture the escalation for the thread
 			// (all further escalations are for clean up of thread state)
@@ -669,7 +686,7 @@ public class ThreadStateImpl extends AbstractLinkedListSetEntry<ThreadState, Pro
 
 				// Determine if completion (as handles thread escalation)
 				if (this.completion != null) {
-					return cleanUpFunctions;
+					return Promise.then(cleanUpFunctions, completeFunction);
 				}
 			}
 
@@ -684,8 +701,11 @@ public class ThreadStateImpl extends AbstractLinkedListSetEntry<ThreadState, Pro
 				// Escalation threads can not spawn further escalations threads
 				if (!this.isEscalationHandling) {
 					// Spawn escalation thread state to handle
-					return Promise.then(cleanUpFunctions, this.processState
-							.spawnThreadState(escalationFlow.getManagedFunctionMetaData(), escalation, null, true));
+					// (registers the thread state with the process before completing this
+					// thread state, so the process stays active for handling the failure)
+					FunctionState handleFunction = this.processState
+							.spawnThreadState(escalationFlow.getManagedFunctionMetaData(), escalation, null, true);
+					return Promise.then(cleanUpFunctions, Promise.then(handleFunction, completeFunction));
 				}
 			}
 
@@ -694,7 +714,7 @@ public class ThreadStateImpl extends AbstractLinkedListSetEntry<ThreadState, Pro
 		}
 
 		// Logged error
-		return cleanUpFunctions;
+		return Promise.then(cleanUpFunctions, completeFunction);
 	}
 
 	@Override
@@ -1063,34 +1083,36 @@ public class ThreadStateImpl extends AbstractLinkedListSetEntry<ThreadState, Pro
 		@Override
 		public FunctionState createFunction(FunctionLogic logic, ThreadState fallbackThreadState) {
 
-			// Determine if active thread state
-			if (this.threadState != null) {
-				// Create function on active thread state
-				Flow flow = this.threadState.createFlow(null, null);
-				FunctionState logicFunction = flow.createFunction(logic);
-				FunctionState completeFlow = new AbstractFunctionState(this.threadState) {
-					@Override
-					public FunctionState execute(FunctionStateContext context) throws Throwable {
-						return ActiveThreadState.this.threadState.flowComplete(flow, null, null);
-					}
-				};
-				return Promise.then(logicFunction, completeFlow);
+			// Use the active thread state (otherwise the fall back thread state)
+			final ThreadState functionThreadState = (this.threadState != null) ? this.threadState
+					: fallbackThreadState;
 
-			} else {
-				// External thread, so use fall back thread state
-				return fallbackThreadState.runThreadSafeOperation(() -> {
-					Flow flow = fallbackThreadState.createFlow(null, null);
+			// Create the flow only on executing the function.
+			// (This may be invoked by a thread not having the thread state locked.
+			// For example, an external thread using the asynchronous context of a
+			// managed object. Creating the flow changes the thread state, so must only
+			// be undertaken with the thread state locked. Functions are only executed
+			// with the required thread state safety.)
+			return new AbstractFunctionState(functionThreadState) {
+
+				@Override
+				public boolean isRequireThreadStateSafety() {
+					return true;
+				}
+
+				@Override
+				public FunctionState execute(FunctionStateContext context) throws Throwable {
+					Flow flow = functionThreadState.createFlow(null, null);
 					FunctionState logicFunction = flow.createFunction(logic);
-					FunctionState completeFlow = new AbstractFunctionState(fallbackThreadState) {
-
+					FunctionState completeFlow = new AbstractFunctionState(functionThreadState) {
 						@Override
 						public FunctionState execute(FunctionStateContext context) throws Throwable {
-							return fallbackThreadState.flowComplete(flow, null, null);
+							return functionThreadState.flowComplete(flow, null, null);
 						}
 					};
 					return Promise.then(logicFunction, completeFlow);
-				});
-			}
+				}
+			};
 		}
 
 		@Override

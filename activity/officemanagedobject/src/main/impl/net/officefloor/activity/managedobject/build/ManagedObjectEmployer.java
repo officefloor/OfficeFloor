@@ -95,6 +95,10 @@ public class ManagedObjectEmployer {
 
             ManagedObjectSourceConfiguration configuration = moConfiguration.getManagedObject();
 
+            if (configuration == null) {
+                throw officeArchitect.addIssue("Must configure managed-object for " + managedObjectName);
+            }
+
             // Determine if class
             String className = configuration.getClassName();
             if (className != null) {
@@ -106,12 +110,24 @@ public class ManagedObjectEmployer {
                 // Load governance type
                 PropertyList propertyList = officeContext.createPropertyList();
                 propertyList.addProperty(ClassManagedObjectSource.CLASS_NAME_PROPERTY_NAME).setValue(className);
+
+                // Provide the properties (never dropping the properties configured)
+                Map<String, String> properties = configuration.getProperties();
+                if (properties != null) {
+                    properties.forEach((name, value) -> {
+                        managedObjectSource.addProperty(name, value);
+                        propertyList.addProperty(name).setValue(value);
+                    });
+                }
                 managedObjectType = officeContext.loadManagedObjectType(managedObjectName, ClassManagedObjectSource.class.getName(), propertyList);
 
             } else {
 
                 // Load the source based managed object
                 String source = configuration.getSource();
+                if (source == null) {
+                    throw officeArchitect.addIssue("Must configure class or source for managed-object " + managedObjectName);
+                }
                 managedObjectSource = officeArchitect.addOfficeManagedObjectSource(managedObjectName, source);
                 Map<String, String> properties = configuration.getProperties();
                 PropertyList propertyList = officeContext.createPropertyList();

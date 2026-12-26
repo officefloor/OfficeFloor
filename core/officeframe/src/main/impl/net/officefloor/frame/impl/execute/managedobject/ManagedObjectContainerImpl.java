@@ -415,14 +415,28 @@ public class ManagedObjectContainerImpl implements ManagedObjectContainer, Asset
 				// Determine if loaded managed object
 				if (container.managedObject == null) {
 
-					// Require thread state safety to load managed object
+					// Not loaded by this thread, so another thread is to provide the managed
+					// object. That thread is not controlled, so may provide the managed object
+					// (or failure) at any time. Therefore, lock the thread state before
+					// determining whether to wait. Otherwise, the other thread may provide
+					// the managed object while this thread is setting up to wait on it.
 					container.isRequireThreadStateSafety = true;
+					container.responsibleThreadState.lockThreadState();
 
-					// Record time that attempted to source the managed object
-					container.asynchronousStartTime = container.metaData.getMonitorClock().currentTimeMillis();
+					// Determine if other thread has since failed to provide managed object
+					if (container.failure != null) {
+						return new FailManagedObjectOperation(container.failure, this.managedFunction);
+					}
 
-					// Register on sourcing latch to proceed
-					return container.sourcingLatch.awaitOnAsset(this);
+					// Determine if other thread has since provided the managed object
+					if (container.managedObject == null) {
+
+						// Record time that attempted to source the managed object
+						container.asynchronousStartTime = container.metaData.getMonitorClock().currentTimeMillis();
+
+						// Register on sourcing latch to proceed
+						return container.sourcingLatch.awaitOnAsset(this);
+					}
 				}
 
 			case LOADING:
@@ -505,8 +519,13 @@ public class ManagedObjectContainerImpl implements ManagedObjectContainer, Asset
 				// Identify the applicable governance for this managed object
 				ManagedObjectGovernanceMetaData<?>[] governanceMetaDatas = container.metaData.getGovernanceMetaData();
 
-				// Iterate over governance and govern by active governance
-				ThreadState managedFunctionThreadState = this.managedFunction.getThreadState();
+				// Iterate over governance and govern by governance of responsible thread state.
+				// (Governance is specific to the thread state. Therefore, managed object
+				// bound to the process state is only governed by the main thread state.
+				// This is regardless of which thread state loads the managed object.
+				// Other thread states use the managed object within the governance of the
+				// main thread state.)
+				ThreadState governanceThreadState = container.responsibleThreadState;
 				FunctionState governanceFunctions = null;
 				NEXT_GOVERNANCE: for (int i = 0; i < governanceMetaDatas.length; i++) {
 					ManagedObjectGovernanceMetaData<?> governanceMetaData = governanceMetaDatas[i];
@@ -519,11 +538,20 @@ public class ManagedObjectContainerImpl implements ManagedObjectContainer, Asset
 
 					// Obtain the governance container
 					int governanceIndex = governanceMetaData.getGovernanceIndex();
-					GovernanceContainer governance = managedFunctionThreadState.getGovernanceContainer(governanceIndex);
+					GovernanceContainer governance = governanceThreadState.getGovernanceContainer(governanceIndex);
+
+					// Obtain the source managed object.
+					// (Pool may wrap the managed object, however the extension is of the
+					// managed object from the managed object source.)
+					ManagedObject sourceManagedObject = container.managedObject;
+					ManagedObjectPool pool = container.metaData.getManagedObjectPool();
+					if (pool != null) {
+						sourceManagedObject = pool.getSourcedManagedObject(sourceManagedObject);
+					}
 
 					// Obtain the extension interface
 					ManagedObjectExtensionExtractor extractor = governanceMetaData.getExtensionInterfaceExtractor();
-					Object extensionInterface = extractor.extractExtension(container.managedObject, container.metaData);
+					Object extensionInterface = extractor.extractExtension(sourceManagedObject, container.metaData);
 
 					// Register the governance for the managed object
 					registeredGovernance = governance.registerManagedObject(extensionInterface, container,
@@ -1183,6 +1211,11 @@ public class ManagedObjectContainerImpl implements ManagedObjectContainer, Asset
 				// Only capture first failure
 				container.failure = this.failure;
 			}
+
+			// Failed, so no longer waiting on sourcing or asynchronous operation.
+			// (Otherwise, checking the managed object is ready waits on the failed
+			// latch. This fails the check, such as failing the governance clean up.)
+			container.asynchronousStartTime = NO_ASYNC_OPERATION;
 
 			// Permanently fail latched functions
 			container.sourcingLatch.failFunctions(this.failure, true);

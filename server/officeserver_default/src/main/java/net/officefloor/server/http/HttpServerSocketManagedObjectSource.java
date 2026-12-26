@@ -46,6 +46,7 @@ import net.officefloor.compile.properties.Property;
 import net.officefloor.compile.properties.PropertyList;
 import net.officefloor.frame.api.build.Indexed;
 import net.officefloor.frame.api.build.None;
+import net.officefloor.frame.api.clock.Clock;
 import net.officefloor.frame.api.escalate.Escalation;
 import net.officefloor.frame.api.executive.ExecutionStrategy;
 import net.officefloor.frame.api.function.ManagedFunction;
@@ -118,6 +119,20 @@ public class HttpServerSocketManagedObjectSource extends AbstractManagedObjectSo
 	 * requests on the socket.
 	 */
 	public static final String SYSTEM_PROPERTY_MAX_ACTIVE_SOCKET_REQUESTS = "officefloor.socket.max.active.socket.requests";
+
+	/**
+	 * Name of {@link System} property to obtain the seconds a connection may
+	 * be idle before it is closed. A connection is idle while it has no request
+	 * being serviced and no data is received from nor sent to the client. Defaults
+	 * to {@link #DEFAULT_IDLE_TIMEOUT}. <code>0</code> to not close idle
+	 * connections.
+	 */
+	public static final String SYSTEM_PROPERTY_IDLE_TIMEOUT = "officefloor.socket.idle.timeout";
+
+	/**
+	 * Default seconds a connection may be idle before it is closed.
+	 */
+	public static final int DEFAULT_IDLE_TIMEOUT = 60;
 
 	/**
 	 * Name of {@link System} property to obtain the send buffer size of the
@@ -262,6 +277,29 @@ public class HttpServerSocketManagedObjectSource extends AbstractManagedObjectSo
 	 */
 	public static SocketManager createSocketManager(ThreadFactory[] executionStrategy,
 			Consumer<ThreadCompletionListener> threadCompletionListenerCapture) throws IOException {
+		return createSocketManager(executionStrategy, threadCompletionListenerCapture,
+				() -> System.currentTimeMillis() / 1000);
+	}
+
+	/**
+	 * Creates the {@link SocketManager} configured from {@link System} properties.
+	 * 
+	 * @param executionStrategy               {@link ThreadFactory} instances for
+	 *                                        the {@link ExecutionStrategy} for the
+	 *                                        {@link SocketManager}.
+	 * @param threadCompletionListenerCapture Captures the
+	 *                                        {@link ThreadCompletionListener} for
+	 *                                        the {@link SocketManager}. May be
+	 *                                        <code>null</code>.
+	 * @param clock                           {@link Clock} providing the current
+	 *                                        time in seconds, to determine if a
+	 *                                        connection is idle.
+	 * @return {@link SocketManager} configured from {@link System} properties.
+	 * @throws IOException If fails to create the {@link SocketManager}.
+	 */
+	public static SocketManager createSocketManager(ThreadFactory[] executionStrategy,
+			Consumer<ThreadCompletionListener> threadCompletionListenerCapture, Clock<Long> clock)
+			throws IOException {
 
 		/*
 		 * Obtain configuration of socket manager.
@@ -285,6 +323,7 @@ public class HttpServerSocketManagedObjectSource extends AbstractManagedObjectSo
 
 		// Allow TCP throttling on high load pipeline connection
 		int maxActiveSocketRequests = getIntegerSystemProperty(SYSTEM_PROPERTY_MAX_ACTIVE_SOCKET_REQUESTS, 32);
+		int idleTimeout = getIntegerSystemProperty(SYSTEM_PROPERTY_IDLE_TIMEOUT, DEFAULT_IDLE_TIMEOUT);
 
 		// Obtain the default pool sizes (based on memory)
 		long maxDirectMemory = SocketManager.getMaxDirectMemory();
@@ -305,7 +344,7 @@ public class HttpServerSocketManagedObjectSource extends AbstractManagedObjectSo
 
 		// Create and return the socket manager
 		return new SocketManager(numberOfSocketListeners, receiveBufferSize, maxReadsOnSelect, maxActiveSocketRequests,
-				bufferPool, sendBufferSize);
+				bufferPool, sendBufferSize, idleTimeout, clock);
 	}
 
 	/**
@@ -336,8 +375,8 @@ public class HttpServerSocketManagedObjectSource extends AbstractManagedObjectSo
 	 * @return {@link SocketManager}.
 	 */
 	private static synchronized SocketManager getSocketManager(HttpServerSocketManagedObjectSource instance,
-			ThreadFactory[] executionStrategy, Consumer<ThreadCompletionListener> threadCompletionListenerCapture)
-			throws IOException {
+			ThreadFactory[] executionStrategy, Consumer<ThreadCompletionListener> threadCompletionListenerCapture,
+			Clock<Long> clock) throws IOException {
 
 		// Lazy create the singleton socket manager
 		if (singletonSocketManager == null) {
@@ -345,7 +384,7 @@ public class HttpServerSocketManagedObjectSource extends AbstractManagedObjectSo
 			// Create the singleton socket manager
 			singletonSocketManager = createSocketManager(executionStrategy, (threadCompletionListener) -> {
 				singletonThreadCompletionListener = threadCompletionListener;
-			});
+			}, clock);
 
 			// Obtain the thread local stream buffer pool
 			ThreadLocalStreamBufferPool threadLocalStreamBufferPool = (ThreadLocalStreamBufferPool) singletonThreadCompletionListener;
@@ -642,10 +681,15 @@ public class HttpServerSocketManagedObjectSource extends AbstractManagedObjectSo
 	private DateHttpHeaderClock dateHttpHeaderClock;
 
 	/**
+	 * {@link Clock} providing the current time in seconds.
+	 */
+	private Clock<Long> clock;
+
+	/**
 	 * Indicates whether to include the {@link Escalation} stack trace in the
 	 * {@link HttpResponse}.
 	 */
-	private boolean isIncludeEscalationStackTrace = true;
+	private boolean isIncludeEscalationStackTrace = false;
 
 	/**
 	 * {@link HttpRequestParserMetaData}.
@@ -790,6 +834,9 @@ public class HttpServerSocketManagedObjectSource extends AbstractManagedObjectSo
 		// Obtain the managed object source context
 		ManagedObjectSourceContext<Indexed> mosContext = context.getManagedObjectSourceContext();
 
+		// Obtain the clock (to determine idle connections)
+		this.clock = mosContext.getClock((time) -> time);
+
 		// Load configuration
 		int maxHeaderCount = Integer.parseInt(mosContext.getProperty(PROPERTY_MAX_HEADER_COUNT, String.valueOf(50)));
 		int maxTextLength = Integer.parseInt(mosContext.getProperty(PROPERTY_MAX_TEXT_LENGTH, String.valueOf(2048)));
@@ -843,7 +890,7 @@ public class HttpServerSocketManagedObjectSource extends AbstractManagedObjectSo
 		// Obtain the socket manager
 		SocketManager socketManager = getSocketManager(this, executionStrategy, (threadCompletionListener) -> {
 			this.threadCompletionListener = threadCompletionListener;
-		});
+		}, this.clock);
 
 		// Easy access to source
 		HttpServerSocketManagedObjectSource source = this;

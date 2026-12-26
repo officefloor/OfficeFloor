@@ -37,6 +37,7 @@ import java.nio.channels.Selector;
 import java.nio.channels.ServerSocketChannel;
 import java.nio.channels.SocketChannel;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
@@ -48,7 +49,9 @@ import java.util.regex.Pattern;
 
 import net.officefloor.frame.api.manage.ProcessManager;
 import net.officefloor.server.stream.BufferJvmFix;
+import net.officefloor.frame.api.clock.Clock;
 import net.officefloor.server.stream.StreamBuffer;
+import net.officefloor.server.stream.StreamBufferUtil;
 import net.officefloor.server.stream.StreamBuffer.FileBuffer;
 import net.officefloor.server.stream.StreamBufferPool;
 
@@ -211,12 +214,41 @@ public class SocketManager {
 	public SocketManager(int listenerCount, int socketReceiveBufferSize, int maxReadsOnSelect,
 			int maxActiveSocketRequests, StreamBufferPool<ByteBuffer> bufferPool, int socketSendBufferSize)
 			throws IOException {
+		this(listenerCount, socketReceiveBufferSize, maxReadsOnSelect, maxActiveSocketRequests, bufferPool,
+				socketSendBufferSize, 0, null);
+	}
+
+	/**
+	 * Instantiate.
+	 * 
+	 * @param listenerCount           Number of {@link SocketListener} instances.
+	 * @param socketReceiveBufferSize Receive buffer size for the {@link Socket}.
+	 * @param maxReadsOnSelect        Maximum number of reads per
+	 *                                {@link SocketChannel} per select.
+	 * @param maxActiveSocketRequests Maximum number of active {@link SocketRequest}
+	 *                                instances per accepted {@link Socket}.
+	 * @param bufferPool              {@link StreamBufferPool}.
+	 * @param socketSendBufferSize    Send buffer size for the {@link Socket}.
+	 * @param idleTimeout             Seconds a connection may be idle before it is
+	 *                                closed. A connection is idle while it has no
+	 *                                request being serviced and no data is received
+	 *                                from nor sent to the client. <code>0</code>
+	 *                                (or negative) to not close idle connections.
+	 * @param clock                   {@link Clock} providing the current time in
+	 *                                seconds, to determine if a connection is idle.
+	 *                                May be <code>null</code> if not closing idle
+	 *                                connections.
+	 * @throws IOException If fails to initialise {@link Socket} management.
+	 */
+	public SocketManager(int listenerCount, int socketReceiveBufferSize, int maxReadsOnSelect,
+			int maxActiveSocketRequests, StreamBufferPool<ByteBuffer> bufferPool, int socketSendBufferSize,
+			long idleTimeout, Clock<Long> clock) throws IOException {
 
 		// Create the listeners
 		this.listeners = new SocketListener[listenerCount];
 		for (int i = 0; i < listeners.length; i++) {
 			listeners[i] = new SocketListener(socketReceiveBufferSize, maxReadsOnSelect, maxActiveSocketRequests,
-					bufferPool, socketSendBufferSize);
+					bufferPool, socketSendBufferSize, idleTimeout, clock);
 		}
 	}
 
@@ -274,7 +306,12 @@ public class SocketManager {
 
 				// Release the stream buffers (if safe, otherwise GC)
 				if (socketListener.isSocketListenerThread()) {
-					if (attachment instanceof AbstractReadHandler) {
+					if (attachment instanceof AcceptedSocketServicer) {
+						// Connection (keeps buffers of requests still being serviced)
+						AcceptedSocketServicer<?> acceptedSocket = (AcceptedSocketServicer<?>) attachment;
+						acceptedSocket.terminate(isShuttingDown);
+
+					} else if (attachment instanceof AbstractReadHandler) {
 						AbstractReadHandler handler = (AbstractReadHandler) attachment;
 						handler.releaseStreamBuffers();
 					}
@@ -416,9 +453,33 @@ public class SocketManager {
 		private final int maxActiveSocketRequests;
 
 		/**
+		 * Seconds a connection may be idle before it is closed. <code>0</code> to not
+		 * close idle connections.
+		 */
+		private final long idleTimeout;
+
+		/**
+		 * {@link Clock} providing the current time in seconds. <code>null</code> if not
+		 * closing idle connections.
+		 */
+		private final Clock<Long> clock;
+
+		/**
+		 * Time in seconds of the current select (only maintained if closing idle
+		 * connections). This avoids obtaining the time on each read and write.
+		 */
+		private long currentTime = 0;
+
+		/**
 		 * {@link Socket} send buffer size.
 		 */
 		private final int socketSendBufferSize;
+
+		/**
+		 * Number of pooled {@link StreamBuffer} instances that fill the {@link Socket}
+		 * send buffer. Determined on first use (<code>0</code> until then).
+		 */
+		private int socketSendBufferCount = 0;
 
 		/**
 		 * {@link Selector}.
@@ -444,6 +505,13 @@ public class SocketManager {
 		 * {@link BulkFlushWritesHandler}.
 		 */
 		private final BulkFlushWritesHandler bulkFlushWritesHandler;
+
+		/**
+		 * Terminated connections that are keeping their request {@link StreamBuffer}
+		 * instances, as they have requests still being serviced. Only accessed by the
+		 * {@link SocketListener} {@link Thread}.
+		 */
+		private final Set<AcceptedSocketServicer<?>> terminatedServicingConnections = new HashSet<>();
 
 		/**
 		 * {@link SafeCloseConnectionHandler}.
@@ -479,12 +547,18 @@ public class SocketManager {
 		 *                     {@link Pipe} facilities.
 		 */
 		private SocketListener(int socketReceiveBufferSize, int maxReadsOnSelect, int maxActiveSocketRequests,
-				StreamBufferPool<ByteBuffer> bufferPool, int socketSendBufferSize) throws IOException {
+				StreamBufferPool<ByteBuffer> bufferPool, int socketSendBufferSize, long idleTimeout, Clock<Long> clock)
+				throws IOException {
+			this.idleTimeout = (clock == null) ? 0 : Math.max(0, idleTimeout);
+			this.clock = clock;
+			if (this.idleTimeout > 0) {
+				this.currentTime = clock.getTime();
+			}
 			this.socketReceiveBufferSize = socketReceiveBufferSize;
 			this.maxReadsOnSelect = maxReadsOnSelect;
 			this.maxActiveSocketRequests = maxActiveSocketRequests;
 			this.bufferPool = bufferPool;
-			this.socketSendBufferSize = socketReceiveBufferSize;
+			this.socketSendBufferSize = socketSendBufferSize;
 
 			// Create the selector
 			this.selector = Selector.open();
@@ -616,6 +690,56 @@ public class SocketManager {
 		}
 
 		/**
+		 * <p>
+		 * Closes the idle connections.
+		 * <p>
+		 * A connection is idle if it has no request being serviced and there has been
+		 * no activity for the idle timeout. This covers the client:
+		 * <ul>
+		 * <li>keeping the connection open without sending a request</li>
+		 * <li>sending only part of a request</li>
+		 * <li>not reading the responses</li>
+		 * <li>not closing the connection, once notified there are no further
+		 * responses</li>
+		 * </ul>
+		 * <p>
+		 * A connection with a request being serviced is not idle, as the request may
+		 * take longer than the idle timeout to service.
+		 */
+		private final void closeIdleConnections() {
+
+			// Only invoked by Socket Listener thread
+
+			// Obtain the idle connections
+			// (terminated after, to not change the keys while iterating over them)
+			List<SelectionKey> idleKeys = null;
+			for (SelectionKey key : this.selector.keys()) {
+				Object attachment = key.attachment();
+				if (!(attachment instanceof AcceptedSocketServicer)) {
+					continue; // not a connection
+				}
+				AcceptedSocketServicer<?> connection = (AcceptedSocketServicer<?>) attachment;
+				if (connection.isTerminated || (connection.head != null)) {
+					continue; // terminated, or request being serviced
+				}
+				if ((this.currentTime - connection.lastActivityTime) >= this.idleTimeout) {
+					if (idleKeys == null) {
+						idleKeys = new ArrayList<>();
+					}
+					idleKeys.add(key);
+				}
+			}
+
+			// Close the idle connections
+			if (idleKeys != null) {
+				for (SelectionKey idleKey : idleKeys) {
+					LOGGER.log(Level.FINE, "Closing idle connection");
+					SocketManager.terminteSelectionKey(false, idleKey, this, null);
+				}
+			}
+		}
+
+		/**
 		 * Indicates if the current {@link Thread} is the {@link SocketListener}
 		 * {@link Thread}.
 		 * 
@@ -682,6 +806,16 @@ public class SocketManager {
 						// Should not occur
 						LOGGER.log(Level.SEVERE, "Selector failure", ex);
 						return; // fatal error, so can not continue
+					}
+
+					// Close the idle connections
+					// (only need check when the time changes)
+					if (this.idleTimeout > 0) {
+						long time = this.clock.getTime();
+						if (time != this.currentTime) {
+							this.currentTime = time;
+							this.closeIdleConnections();
+						}
 					}
 
 					// Obtain the selected keys
@@ -787,7 +921,8 @@ public class SocketManager {
 									// Handle the read
 									handler.handleRead(bytesRead, isNewBuffer);
 
-								} while ((buffer.remaining() == 0) && (readsOnSelect < this.maxReadsOnSelect));
+								} while ((buffer.remaining() == 0) && (readsOnSelect < this.maxReadsOnSelect)
+										&& handler.isContinueReading());
 							}
 
 							// Determine if write content
@@ -800,6 +935,12 @@ public class SocketManager {
 									// Content written, no longer write interest
 									acceptedSocket.writeOps = 0;
 									selectedKey.interestOps(acceptedSocket.readOps() | acceptedSocket.writeOps);
+
+									// May now have sent all responses
+									acceptedSocket.unsafeShutdownOutputOnceResponded();
+
+									// Responses written, so may resume servicing requests
+									acceptedSocket.unsafeResumeServicing();
 								}
 							}
 
@@ -816,6 +957,12 @@ public class SocketManager {
 				threadSocketLister.set(null);
 
 				try {
+					// Release buffers kept for requests of terminated connections
+					for (AcceptedSocketServicer<?> connection : new ArrayList<>(
+							this.terminatedServicingConnections)) {
+						connection.terminate(true);
+					}
+
 					// Release the handler buffers
 					this.acceptSocketHandler.releaseStreamBuffers();
 					this.socketRunnableHandler.releaseStreamBuffers();
@@ -915,6 +1062,15 @@ public class SocketManager {
 		 * @throws Throwable If fails to handle read.
 		 */
 		public abstract void handleRead(long bytesRead, boolean isNewBuffer) throws Throwable;
+
+		/**
+		 * Indicates whether to continue reading further data, after handling a read.
+		 * 
+		 * @return <code>true</code> to continue reading further data.
+		 */
+		public boolean isContinueReading() {
+			return true;
+		}
 
 		/**
 		 * Releases the {@link StreamBuffer} instances used by this
@@ -1021,7 +1177,12 @@ public class SocketManager {
 
 			// Safely handle the events
 			for (int i = 0; i < safeEvents.length; i++) {
-				this.safelyHandleEvent(safeEvents[i]);
+				try {
+					this.safelyHandleEvent(safeEvents[i]);
+				} catch (Throwable ex) {
+					// Must handle the remaining events (they are for other connections)
+					LOGGER.log(Level.WARNING, "Failure handling " + this.getClass().getSimpleName() + " event", ex);
+				}
 			}
 		}
 	}
@@ -1070,7 +1231,7 @@ public class SocketManager {
 			// Accept the socket (registers itself for servicing)
 			try {
 				new AcceptedSocketServicer(acceptedSocket, this.socketListener);
-			} catch (IOException ex) {
+			} catch (Throwable ex) {
 				LOGGER.log(Level.WARNING, "Failed to register accepted socket", ex);
 			}
 		}
@@ -1142,8 +1303,34 @@ public class SocketManager {
 		private boolean isGoingToFlush = false;
 
 		/**
-		 * Request {@link StreamBuffer} instances to be released with the current
-		 * request.
+		 * Last compacted response {@link StreamBuffer} counted in the
+		 * {@link #compactedResponseBufferCount}. <code>null</code> if none counted.
+		 */
+		private StreamBuffer<ByteBuffer> compactedResponseCountedTail = null;
+
+		/**
+		 * Number of compacted response {@link StreamBuffer} instances, up to and
+		 * including the {@link #compactedResponseCountedTail}.
+		 */
+		private int compactedResponseBufferCount = 0;
+
+		/**
+		 * Indicates if servicing data via the {@link SocketServicer}. While servicing,
+		 * the {@link SocketServicer} determines itself whether to continue handling
+		 * requests (so is not to be resumed).
+		 */
+		private boolean isServicing = false;
+
+		/**
+		 * Indicates if reading has been halted, due to too many active requests or the
+		 * client not reading the responses. The {@link SocketServicer} may then have
+		 * data it is yet to service, so is to be resumed once reading again.
+		 */
+		private boolean isReadHalted = false;
+
+		/**
+		 * Filled request {@link StreamBuffer} instances to be released with the next
+		 * {@link SocketRequest}. See {@link SocketRequest#headRequestBuffer}.
 		 */
 		private StreamBuffer<ByteBuffer> releaseRequestBuffers = null;
 
@@ -1186,6 +1373,33 @@ public class SocketManager {
 		private int writeOps = 0;
 
 		/**
+		 * Indicates if the connection has been terminated. No further data is read nor
+		 * written.
+		 */
+		private boolean isTerminated = false;
+
+		/**
+		 * Indicates if closing the connection once the responses have been sent for the
+		 * requests already handled. No further requests are handled, with further data
+		 * from the client being discarded.
+		 */
+		private boolean isCloseAfterResponses = false;
+
+		/**
+		 * Indicates if the output of the {@link SocketChannel} is shut down. This is
+		 * after sending all the responses when closing after responses.
+		 */
+		private boolean isOutputShutdown = false;
+
+		/**
+		 * Time of the last activity on the connection. Activity is receiving data
+		 * from the client, sending data to the client and a request writing its
+		 * response. Only maintained if closing idle connections.
+		 */
+		private long lastActivityTime;
+
+
+		/**
 		 * Instantiate.
 		 * 
 		 * @param acceptedSocket {@link AcceptedSocket}.
@@ -1198,6 +1412,7 @@ public class SocketManager {
 			super(acceptedSocket.socketChannel);
 			this.socketChannel = acceptedSocket.socketChannel;
 			this.socketListener = socketListener;
+			this.lastActivityTime = socketListener.currentTime;
 
 			// Create the socket servicer
 			this.socketServicer = acceptedSocket.acceptHandler.socketServicerFactory.createSocketServicer(this);
@@ -1217,7 +1432,28 @@ public class SocketManager {
 		 * @return Read ops.
 		 */
 		private int readOps() {
-			return (this.activeSocketRequests < this.socketListener.maxActiveSocketRequests) ? SelectionKey.OP_READ : 0;
+
+			// Always read if closing after responses.
+			// (Data is discarded, so no further requests. Reading detects the client
+			// closing the connection.)
+			if (this.isCloseAfterResponses) {
+				return SelectionKey.OP_READ;
+			}
+
+			// Do not read while waiting on the client to read the responses.
+			// (The socket is full, so responses to further requests would queue in
+			// memory. Reading resumes once the queued responses are written.)
+			if (this.writeOps != 0) {
+				this.isReadHalted = true;
+				return 0;
+			}
+
+			// Read only if not too many active requests
+			if (this.activeSocketRequests >= this.socketListener.maxActiveSocketRequests) {
+				this.isReadHalted = true;
+				return 0;
+			}
+			return SelectionKey.OP_READ;
 		}
 
 		/**
@@ -1245,18 +1481,33 @@ public class SocketManager {
 		private final void unsafeWriteResponse(SocketRequest<R> socketRequest,
 				ResponseHeaderWriter responseHeaderWriter, StreamBuffer<ByteBuffer> headResponseBuffer) {
 
+			// Request is no longer using its request buffers
+			socketRequest.isResponseWritten = true;
+
+			// Request has written its response
+			this.lastActivityTime = this.socketListener.currentTime;
+
+			// Determine if connection terminated
+			if (this.isTerminated) {
+
+				// No connection, so discard the response
+				StreamBufferUtil.releaseUnwritten(headResponseBuffer);
+
+				// Request buffers were kept for the requests still being serviced.
+				// Therefore, release them once all the requests have responded.
+				if (!this.isRequestBeingServiced()) {
+					this.releaseRequestStreamBuffers();
+				}
+				return;
+			}
+
 			// Provide the response for the request
 			socketRequest.responseHeaderWriter = responseHeaderWriter;
 			socketRequest.headResponseBuffer = headResponseBuffer;
 
-			// Response written (so release all request buffers)
-			while (socketRequest.headRequestBuffer != null) {
-				StreamBuffer<ByteBuffer> release = socketRequest.headRequestBuffer;
-				socketRequest.headRequestBuffer = socketRequest.headRequestBuffer.next;
-
-				// Must release buffer after released from chain
-				release.release();
-			}
+			// Request buffers are not released here, as they may also contain the
+			// bytes of earlier pipelined requests that are yet to write a response.
+			// They are released below once all earlier requests have responded.
 
 			// Prepare the pooled response buffers
 			StreamBuffer<ByteBuffer> prepareBuffer = headResponseBuffer;
@@ -1285,7 +1536,9 @@ public class SocketManager {
 
 					// Ensure a response for request
 					if ((this.head.responseHeaderWriter == null) && (this.head.headResponseBuffer == null)) {
-						return; // no response yet
+						// No response yet.
+						// Must still flush the responses compacted for the earlier requests.
+						break;
 					}
 
 					// Ensure have space to write content
@@ -1377,6 +1630,16 @@ public class SocketManager {
 						}
 					}
 
+					// Head request and all requests before it have now responded.
+					// Therefore, no request is using the head's request buffers.
+					while (this.head.headRequestBuffer != null) {
+						StreamBuffer<ByteBuffer> release = this.head.headRequestBuffer;
+						this.head.headRequestBuffer = this.head.headRequestBuffer.next;
+
+						// Must release buffer after released from chain
+						release.release();
+					}
+
 					// Compacted head response, so move onto next request
 					this.head = this.head.next;
 
@@ -1384,8 +1647,21 @@ public class SocketManager {
 					this.activeSocketRequests--;
 					if (this.activeSocketRequests == (this.socketListener.maxActiveSocketRequests - 1)) {
 
-						// Gone just below threshold, so reactive reading
-						this.selectionKey.interestOps(this.writeOps | SelectionKey.OP_READ);
+						// Gone just below threshold, so may read again
+						// (unless waiting on the client to read the responses)
+						if (this.isServicing) {
+							// Servicing data, so the servicer continues handling requests.
+							// (Should it have stopped, it is resumed at the end of servicing)
+							this.selectionKey.interestOps(this.writeOps | this.readOps());
+
+						} else {
+							// The servicer may have data it is yet to service. It must service this
+							// before being provided further data. Therefore, resume the servicer
+							// before reading again. Must not resume from here, as part way through
+							// the responses. Therefore, resume from the socket listener.
+							this.socketListener.socketRunnableHandler.safeExecute(this,
+									() -> this.unsafeResumeServicing());
+						}
 					}
 				}
 
@@ -1394,6 +1670,38 @@ public class SocketManager {
 					// Flush the writes in the future
 					// (allows multiple writes to be flush on same packets)
 					this.socketListener.bulkFlushWritesHandler.bulkFlushWrites(this);
+
+				} else {
+					// Count the buffers of responses to be written at the end of the read
+					// (only counting the buffers added, since last counted)
+					StreamBuffer<ByteBuffer> countBuffer = this.compactedResponseCountedTail;
+					if (countBuffer == null) {
+						countBuffer = this.compactedResponseHead;
+						this.compactedResponseBufferCount = 1;
+					}
+					while (countBuffer.next != null) {
+						countBuffer = countBuffer.next;
+						this.compactedResponseBufferCount++;
+					}
+					this.compactedResponseCountedTail = countBuffer;
+
+					// Determine the number of buffers that fills the socket
+					if (this.socketListener.socketSendBufferCount == 0) {
+						this.socketListener.socketSendBufferCount = Math.max(1, this.socketListener.socketSendBufferSize
+								/ this.compactedResponseHead.pooledBuffer.capacity());
+					}
+
+					// Once more responses than the socket can take, write now rather than at
+					// the end of the read. This finds whether the client is reading the
+					// responses. If not, no further requests are serviced from the data
+					// already read.
+					if (this.compactedResponseBufferCount > this.socketListener.socketSendBufferCount) {
+						try {
+							this.unsafeFlushWrites();
+						} catch (IOException ex) {
+							this.unsafeCloseConnection(ex);
+						}
+					}
 				}
 
 			} catch (CancelledKeyException ex) {
@@ -1409,11 +1717,15 @@ public class SocketManager {
 
 			// Do nothing if no compact responses to flush
 			if (this.compactedResponseHead == null) {
+				// May already have sent all responses
+				this.unsafeShutdownOutputOnceResponded();
 				return;
 			}
 
 			// Capture head for sending
 			StreamBuffer<ByteBuffer> response = this.compactedResponseHead;
+			this.compactedResponseCountedTail = null;
+			this.compactedResponseBufferCount = 0;
 
 			// Prepare compacted buffers for writing
 			while (this.compactedResponseHead != null) {
@@ -1429,6 +1741,41 @@ public class SocketManager {
 
 			// Send the data
 			this.unsafeSendWrites();
+
+			// May now have sent all responses
+			this.unsafeShutdownOutputOnceResponded();
+		}
+
+		/**
+		 * <p>
+		 * Shuts down the output of the {@link SocketChannel}, if closing the connection
+		 * after responses and all the responses have been sent.
+		 * <p>
+		 * This notifies the client there are no further responses. The connection is
+		 * then terminated on the client closing its side.
+		 */
+		private final void unsafeShutdownOutputOnceResponded() {
+
+			// Only invoked by Socket Listener thread
+
+			// Determine if closing after responses
+			if ((!this.isCloseAfterResponses) || this.isOutputShutdown || this.isTerminated) {
+				return;
+			}
+
+			// Determine if still responses to send
+			if ((this.head != null) || (this.compactedResponseHead != null) || (this.writeResponseHead != null)) {
+				return;
+			}
+
+			// All responses sent, so no further output
+			this.isOutputShutdown = true;
+			try {
+				this.socketChannel.shutdownOutput();
+			} catch (IOException ex) {
+				// Connection failed, so terminate
+				this.unsafeCloseConnection(ex);
+			}
 		}
 
 		/**
@@ -1480,6 +1827,10 @@ public class SocketManager {
 
 					// Write the file content to the socket
 					long bytesWritten = writeBuffer.file.transferTo(position, count, this.socketChannel);
+					if (bytesWritten > 0) {
+						// Sent data to the client
+						this.lastActivityTime = this.socketListener.currentTime;
+					}
 
 					// Increment the number of bytes written
 					writeBuffer.bytesWritten += bytesWritten;
@@ -1496,11 +1847,6 @@ public class SocketManager {
 						return false; // require further writes
 					}
 
-					// As here, file complete
-					if (writeBuffer.callback != null) {
-						writeBuffer.callback.complete(writeBuffer.file, true);
-					}
-
 				} else {
 					// Pooled / Unpooled buffer
 					ByteBuffer writeBuffer = (this.writeResponseHead.pooledBuffer != null)
@@ -1508,7 +1854,10 @@ public class SocketManager {
 							: this.writeResponseHead.unpooledByteBuffer;
 
 					// Write the buffer to the socket
-					this.socketChannel.write(writeBuffer);
+					if (this.socketChannel.write(writeBuffer) > 0) {
+						// Sent data to the client
+						this.lastActivityTime = this.socketListener.currentTime;
+					}
 
 					// Determine if written all bytes
 					if (writeBuffer.remaining() != 0) {
@@ -1529,6 +1878,12 @@ public class SocketManager {
 
 				// Release the written buffer
 				release.release();
+
+				// Notify file written
+				// (after moving to next buffer, so is only ever notified the once)
+				if ((release.fileBuffer != null) && (release.fileBuffer.callback != null)) {
+					release.fileBuffer.callback.complete(release.fileBuffer.file, true);
+				}
 			}
 
 			// As here, all data written
@@ -1559,6 +1914,18 @@ public class SocketManager {
 
 			// Only invoked by Socket Listener thread
 
+			// Discard the data if closing after responses.
+			// (Discarded data is not activity, so the connection closes on being idle
+			// should the client not close it)
+			if (this.isCloseAfterResponses) {
+				// Read buffer contains no request data, so re-use for next read
+				BufferJvmFix.clear(this.readBuffer.pooledBuffer);
+				return;
+			}
+
+			// Received data from the client
+			this.lastActivityTime = this.socketListener.currentTime;
+
 			// Going to flush at end of read
 			this.isGoingToFlush = true;
 
@@ -1571,17 +1938,171 @@ public class SocketManager {
 			this.previousRequestBuffer = this.readBuffer;
 
 			// Service the socket (if have bytes)
-			this.socketServicer.service(this.readBuffer, bytesRead, isNewBuffer);
+			this.isServicing = true;
+			try {
+				this.socketServicer.service(this.readBuffer, bytesRead, isNewBuffer);
+			} finally {
+				this.isServicing = false;
+			}
 
 			// Ensure flush writes
 			this.isGoingToFlush = false;
 			this.unsafeFlushWrites();
+
+			// Reading may have been halted then allowed again while servicing.
+			// Ensure the servicer has serviced all its data before reading further data.
+			this.unsafeResumeServicing();
+		}
+
+		@Override
+		public boolean isContinueReading() {
+			// Stop reading if halted (or terminated)
+			return (!this.isTerminated)
+					&& (this.isCloseAfterResponses || ((!this.isReadHalted) && (this.readOps() != 0)));
+		}
+
+		/**
+		 * <p>
+		 * Resumes servicing the data already read, if reading was halted and is no
+		 * longer halted.
+		 * <p>
+		 * Must only be invoked directly by the {@link SocketListener} (never from
+		 * within servicing nor writing a response).
+		 */
+		private final void unsafeResumeServicing() throws IOException {
+
+			// Only invoked by Socket Listener thread
+
+			// Resume until all data serviced (or again halted)
+			while (this.isReadHalted) {
+
+				// Nothing to resume if no further requests
+				if (this.isTerminated || this.isCloseAfterResponses) {
+					return;
+				}
+
+				// Determine if still halted
+				int readOps = this.readOps();
+				if (readOps == 0) {
+					return;
+				}
+
+				// No longer halted, so read again
+				this.isReadHalted = false;
+				this.selectionKey.interestOps(this.writeOps | readOps);
+
+				// Service the data already read (flushing at the end, as per a read)
+				this.isGoingToFlush = true;
+				this.isServicing = true;
+				try {
+					this.socketServicer.resume();
+				} finally {
+					this.isServicing = false;
+				}
+
+				// Ensure flush writes
+				this.isGoingToFlush = false;
+				this.unsafeFlushWrites();
+			}
 		}
 
 		@Override
 		public final void releaseStreamBuffers() {
+			// Release all buffers
+			this.terminate(true);
+		}
+
+		/**
+		 * <p>
+		 * Terminates the connection.
+		 * <p>
+		 * Cancelling a request does not stop its function that is already running. The
+		 * function may continue to read the request. Therefore, while a request is
+		 * still being serviced the request {@link StreamBuffer} instances are not
+		 * released. Releasing them would have them re-used by another connection,
+		 * with the request then reading the other connection's data. They are released
+		 * once the requests being serviced have written their response.
+		 * 
+		 * @param isShuttingDown Indicates if shutting down. On shut down, there is no
+		 *                       further use of the {@link StreamBufferPool}, so all
+		 *                       {@link StreamBuffer} instances are released.
+		 */
+		private final void terminate(boolean isShuttingDown) {
 
 			// Only invoked by Socket Listener thread
+
+			// No further reading or writing
+			this.isTerminated = true;
+
+			// Release the compact buffers
+			this.compactedResponseCountedTail = null;
+			this.compactedResponseBufferCount = 0;
+			StreamBuffer<ByteBuffer> unwrittenHead = this.compactedResponseHead;
+			this.compactedResponseHead = null;
+			StreamBufferUtil.releaseUnwritten(unwrittenHead);
+
+			// Release the write buffers
+			unwrittenHead = this.writeResponseHead;
+			this.writeResponseHead = null;
+			StreamBufferUtil.releaseUnwritten(unwrittenHead);
+
+			// Cancel the requests (releasing their responses)
+			SocketRequest<R> socketRequest = this.head;
+			while (socketRequest != null) {
+
+				// No connection (so end processing)
+				if (socketRequest.processManager != null) {
+					socketRequest.processManager.cancel();
+					socketRequest.processManager = null;
+				}
+
+				// Release the response
+				socketRequest.responseHeaderWriter = null;
+				unwrittenHead = socketRequest.headResponseBuffer;
+				socketRequest.headResponseBuffer = null;
+				StreamBufferUtil.releaseUnwritten(unwrittenHead);
+
+				socketRequest = socketRequest.next;
+			}
+
+			// Determine if can release the request buffers
+			if (isShuttingDown || (!this.isRequestBeingServiced())) {
+				// No request using the request buffers
+				this.releaseRequestStreamBuffers();
+
+			} else if (this.socketListener.terminatedServicingConnections.add(this)) {
+				// Keep request buffers for requests being serviced
+				this.socketServicer.terminate();
+			}
+		}
+		/**
+		 * Determines if a request is still being serviced.
+		 * 
+		 * @return <code>true</code> if a request is yet to write its response.
+		 */
+		private final boolean isRequestBeingServiced() {
+			SocketRequest<R> socketRequest = this.head;
+			while (socketRequest != null) {
+				if (!socketRequest.isResponseWritten) {
+					return true; // yet to write response
+				}
+				socketRequest = socketRequest.next;
+			}
+			return false; // all requests have written response
+		}
+
+		/**
+		 * Releases the request {@link StreamBuffer} instances. Must only be invoked
+		 * once no request is being serviced (or shutting down).
+		 */
+		private final void releaseRequestStreamBuffers() {
+
+			// Only invoked by Socket Listener thread
+
+			// No longer keeping request buffers.
+			// Note: may be invoked again, as terminating within a read has the read
+			// obtain a further buffer before finding the connection is closed.
+			this.socketListener.terminatedServicingConnections.remove(this);
 
 			// Release socket read buffer
 			if (this.previousRequestBuffer != null) {
@@ -1603,41 +2124,16 @@ public class SocketManager {
 				release.release();
 			}
 
-			// Release the compact buffers
-			while (this.compactedResponseHead != null) {
-				StreamBuffer<ByteBuffer> release = this.compactedResponseHead;
-				this.compactedResponseHead = this.compactedResponseHead.next;
-				release.release();
-			}
-
-			// Release buffers for requests
+			// Release request buffers for requests
 			while (this.head != null) {
-
-				// Releasing stream buffers (so end processing)
-				if (this.head.processManager != null) {
-					this.head.processManager.cancel();
-				}
-
-				// Release the stream buffers
 				while (this.head.headRequestBuffer != null) {
 					StreamBuffer<ByteBuffer> release = this.head.headRequestBuffer;
 					this.head.headRequestBuffer = this.head.headRequestBuffer.next;
 					release.release();
 				}
-				while (this.head.headResponseBuffer != null) {
-					StreamBuffer<ByteBuffer> release = this.head.headResponseBuffer;
-					this.head.headResponseBuffer = this.head.headResponseBuffer.next;
-					release.release();
-				}
 				this.head = this.head.next;
 			}
-
-			// Release the write buffers
-			while (this.writeResponseHead != null) {
-				StreamBuffer<ByteBuffer> release = this.writeResponseHead;
-				this.writeResponseHead = this.writeResponseHead.next;
-				release.release();
-			}
+			this.tail = null;
 
 			// Allow socket servicer to release buffers
 			this.socketServicer.release();
@@ -1675,6 +2171,12 @@ public class SocketManager {
 			// Ensure only handle requests on socket listener thread
 			this.socketListener.ensureSocketListenerThread();
 
+			// Ensure no further requests if closing after responses
+			if (this.isCloseAfterResponses) {
+				throw new IllegalStateException(
+						"No further requests may be handled, as closing connection after responses");
+			}
+
 			// Create the socket request
 			SocketRequest<R> socketRequest = new SocketRequest<>(this, this.releaseRequestBuffers);
 			this.releaseRequestBuffers = null;
@@ -1693,6 +2195,7 @@ public class SocketManager {
 			// Determine if disable read as too many active socket requests
 			this.activeSocketRequests++;
 			if (this.activeSocketRequests == this.socketListener.maxActiveSocketRequests) {
+				this.isReadHalted = true;
 				this.selectionKey.interestOps(this.writeOps);
 			}
 
@@ -1723,6 +2226,53 @@ public class SocketManager {
 				this.unsafeSendWrites();
 			} catch (IOException ex) {
 				this.unsafeCloseConnection(ex);
+			}
+		}
+
+		@Override
+		public final void closeConnectionAfterResponses() {
+
+			// Ensure only invoked on socket listener thread
+			this.socketListener.ensureSocketListenerThread();
+
+			// Do nothing if already closing (or closed)
+			if (this.isCloseAfterResponses || this.isTerminated) {
+				return;
+			}
+			this.isCloseAfterResponses = true;
+
+			// Further data is discarded. However, the read buffers may contain data of
+			// the requests still being serviced. Therefore, keep them until the
+			// connection is terminated. Further data is read into a new buffer.
+			StreamBuffer<ByteBuffer> currentReadBuffer = this.readBuffer;
+			if (this.previousRequestBuffer != null) {
+				if (currentReadBuffer == this.previousRequestBuffer) {
+					currentReadBuffer = null; // kept as previous
+				}
+				this.previousRequestBuffer.next = this.releaseRequestBuffers;
+				this.releaseRequestBuffers = this.previousRequestBuffer;
+				this.previousRequestBuffer = null;
+			}
+			if (currentReadBuffer != null) {
+				currentReadBuffer.next = this.releaseRequestBuffers;
+				this.releaseRequestBuffers = currentReadBuffer;
+			}
+			this.readBuffer = null;
+
+			try {
+				// Ensure reading (to discard the data and detect the client closing)
+				this.selectionKey.interestOps(this.writeOps | SelectionKey.OP_READ);
+
+			} catch (CancelledKeyException ex) {
+				// Connection cancelled, so ensure cleaned up
+				terminteSelectionKey(false, this.selectionKey, this.socketListener, ex);
+				return;
+			}
+
+			// Responses may already be sent
+			// (if servicing a read, this is checked on flushing the writes of the read)
+			if (!this.isGoingToFlush) {
+				this.unsafeShutdownOutputOnceResponded();
 			}
 		}
 
@@ -1850,8 +2400,13 @@ public class SocketManager {
 		@Override
 		@SuppressWarnings({ "unchecked", "rawtypes" })
 		protected void safelyHandleEvent(SafeWriteResponse response) {
-			response.acceptedSocket.unsafeWriteResponse(response.socketRequest, response.responseHeaderWriter,
-					response.headResponseBuffer);
+			try {
+				response.acceptedSocket.unsafeWriteResponse(response.socketRequest, response.responseHeaderWriter,
+						response.headResponseBuffer);
+			} catch (Throwable ex) {
+				// Failure is only for the connection of the response
+				response.acceptedSocket.unsafeCloseConnection(ex);
+			}
 		}
 	}
 
@@ -1910,8 +2465,16 @@ public class SocketManager {
 		private final AcceptedSocketServicer<R> acceptedSocket;
 
 		/**
+		 * <p>
 		 * Head request {@link StreamBuffer} of the linked list of {@link StreamBuffer}
 		 * instances.
+		 * <p>
+		 * These are the read {@link StreamBuffer} instances filled since the previous
+		 * {@link SocketRequest}. They contain bytes of this {@link SocketRequest} and
+		 * possibly bytes of earlier pipelined {@link SocketRequest} instances, but
+		 * never bytes of a later {@link SocketRequest}. Therefore, they are only
+		 * released once this and all earlier {@link SocketRequest} instances have
+		 * written their response.
 		 */
 		private StreamBuffer<ByteBuffer> headRequestBuffer;
 
@@ -1925,6 +2488,12 @@ public class SocketManager {
 		 * instances.
 		 */
 		private StreamBuffer<ByteBuffer> headResponseBuffer = null;
+
+		/**
+		 * Indicates if the response has been written. Until written, the request is
+		 * being serviced and may read the request {@link StreamBuffer} instances.
+		 */
+		private boolean isResponseWritten = false;
 
 		/**
 		 * Next {@link SocketRequest}.
@@ -2020,7 +2589,8 @@ public class SocketManager {
 		protected void safelyHandleEvent(AcceptedSocketServicer<?> servicer) {
 			try {
 				servicer.unsafeFlushWrites();
-			} catch (IOException ex) {
+			} catch (Throwable ex) {
+				// Failure is only for the connection being flushed
 				servicer.unsafeCloseConnection(ex);
 			}
 		}

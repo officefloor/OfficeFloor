@@ -86,6 +86,38 @@ public interface RequestHandler<R> {
 	void sendImmediateData(StreamBuffer<ByteBuffer> immediateHead) throws IllegalStateException;
 
 	/**
+	 * <p>
+	 * Closes the connection once the responses have been sent for the requests
+	 * already handled.
+	 * <p>
+	 * This is to be used when no further requests can be obtained from the
+	 * connection. For example, on failing to parse a request it is not known where
+	 * the next request starts.
+	 * <p>
+	 * Once invoked:
+	 * <ul>
+	 * <li>no further requests may be handled (see
+	 * {@link #handleRequest(Object)})</li>
+	 * <li>further data from the client is discarded (the {@link SocketServicer} is
+	 * not invoked with it)</li>
+	 * <li>the requests already handled continue to be serviced, with their
+	 * responses sent in order</li>
+	 * <li>once all the responses are sent, the client is notified there is no
+	 * further data (output of the {@link Socket} is shut down)</li>
+	 * <li>the connection is then closed on the client closing its side</li>
+	 * </ul>
+	 * <p>
+	 * The connection is not closed immediately after sending the responses. Should
+	 * there be data from the client that is yet to be read, closing would reset the
+	 * connection. This may have the client lose the responses.
+	 * <p>
+	 * This may only be invoked by the {@link Socket} {@link Thread}.
+	 * 
+	 * @throws IllegalStateException If invoked from another {@link Thread}.
+	 */
+	void closeConnectionAfterResponses() throws IllegalStateException;
+
+	/**
 	 * Allows to close connection.
 	 * 
 	 * @param exception Optional {@link Exception} for the cause of closing the

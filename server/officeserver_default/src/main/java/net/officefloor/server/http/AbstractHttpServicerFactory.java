@@ -163,6 +163,11 @@ public abstract class AbstractHttpServicerFactory
 		private HttpException parseFailure = null;
 
 		/**
+		 * Indicates if data has been provided to parse.
+		 */
+		private boolean isDataProvided = false;
+
+		/**
 		 * Instantiate.
 		 * 
 		 * @param requestHandler {@link RequestHandler}.
@@ -180,20 +185,55 @@ public abstract class AbstractHttpServicerFactory
 		public void service(StreamBuffer<ByteBuffer> readBuffer, long bytesRead, boolean isNewBuffer)
 				throws IOException {
 
+			// Ignore further data after failing to parse a request.
+			// (Not known where the next request starts, so the connection is closing)
+			if (this.parseFailure != null) {
+				return;
+			}
+
 			// Add the buffer
 			this.appendStreamBuffer(readBuffer);
+			this.isDataProvided = true;
 
 			// Parse out the requests
+			this.parseRequests();
+		}
+
+		@Override
+		public void resume() throws IOException {
+
+			// Nothing to resume if no data (or failed to parse a request)
+			if ((!this.isDataProvided) || (this.parseFailure != null)) {
+				return;
+			}
+
+			// Reading again, so parse the remaining requests from the data already read
+			this.parseRequests();
+		}
+
+		/**
+		 * Parses the requests from the data provided.
+		 * 
+		 * @throws IOException If fails to handle a request.
+		 */
+		private void parseRequests() throws IOException {
 			try {
-				while (this.parse()) {
+				// Only parse the next request if reading input.
+				// (If not reading, there are too many requests being serviced or the client
+				// is not reading the responses. The data is kept, with it parsed on resume.)
+				while ((this.parseFailure == null) && this.requestHandler.isReadingInput() && this.parse()) {
 
 					// Create request from parser
 					this.requestHandler.handleRequest(this);
 				}
 			} catch (HttpException ex) {
-				// Failed to parse request
+				// Failed to parse request, so respond with the failure
 				this.parseFailure = ex;
 				this.requestHandler.handleRequest(this);
+
+				// Not known where the next request starts, so no further requests.
+				// Close the connection once the requests so far have their responses sent.
+				this.requestHandler.closeConnectionAfterResponses();
 			}
 		}
 
@@ -278,8 +318,8 @@ public abstract class AbstractHttpServicerFactory
 
 				} catch (IOException ex) {
 					// Propagate as HTTP exception
-					throw new HttpException(
-							new HttpStatus(HttpStatus.INTERNAL_SERVER_ERROR.getStatusCode(), ex.getMessage()));
+					// (message of exception is not a status message, as may contain anything)
+					throw new HttpException(HttpStatus.INTERNAL_SERVER_ERROR, ex);
 				}
 			} catch (HttpException ex) {
 				// Send HTTP exception

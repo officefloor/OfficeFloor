@@ -108,14 +108,18 @@ public class DigestHttpSecurityIntegrateTest extends AbstractHttpSecurityIntegra
 		MockHttpResponse complete = this.doComplete("/service", init, "daniel", "password");
 		complete.assertResponse(200, "Serviced for daniel");
 
+		// Session id before login should not provide access
+		this.doRequest("/service", init, 401, "");
+
 		// Request again to ensure stay logged in
-		this.doRequest("/service", init, 200, "Serviced for daniel");
+		// (session id is changed on login, so use the cookies of the login)
+		this.doRequest("/service", complete, 200, "Serviced for daniel");
 
 		// Logout
-		this.doRequest("/logout", init, 200, "LOGOUT");
+		this.doRequest("/logout", complete, 200, "LOGOUT");
 
 		// Should require to log in (after the log out)
-		this.doRequest("/service", init, 401, "");
+		this.doRequest("/service", complete, 401, "");
 	}
 
 	/**

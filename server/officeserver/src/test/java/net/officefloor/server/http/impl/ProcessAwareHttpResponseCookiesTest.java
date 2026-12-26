@@ -65,7 +65,7 @@ public class ProcessAwareHttpResponseCookiesTest {
 	/**
 	 * Expire time.
 	 */
-	private static final String EXPIRE = "Wed, 9 Jun 2021 10:18:14 GMT";
+	private static final String EXPIRE = "Wed, 09 Jun 2021 10:18:14 GMT";
 
 	/**
 	 * Expire {@link TemporalAccessor}.
@@ -114,6 +114,66 @@ public class ProcessAwareHttpResponseCookiesTest {
 		HttpResponseCookie original = this.cookies.setCookie(name, value);
 		HttpResponseCookie updated = attributeConfigurer.apply(original);
 		assertSame(original, updated, "Incorrect returned cookie");
+	}
+
+	/**
+	 * Ensure <code>Expires</code> is the fixed length HTTP date in GMT (two digit
+	 * day), whatever the time zone of the value.
+	 */
+	@Test
+	public void expiresAsHttpDate() {
+		final String expected = "name=value; Expires=Sun, 03 Jan 2027 04:05:06 GMT";
+		ProcessAwareHttpResponseCookies cookies = new ProcessAwareHttpResponseCookies(new MockManagedObjectContext());
+		WritableHttpCookie cookie = (WritableHttpCookie) cookies.setCookie("name", "value");
+		cookie.setExpires(java.time.Instant.parse("2027-01-03T04:05:06Z"));
+		assertEquals(expected, cookie.toResponseHeaderValue(), "Incorrect expires for instant");
+		cookie.setExpires(java.time.ZonedDateTime.parse("2027-01-03T15:05:06+11:00"));
+		assertEquals(expected, cookie.toResponseHeaderValue(), "Incorrect expires for zoned time");
+	}
+
+	/**
+	 * Ensure <code>Expires</code> without a time zone is refused when specified
+	 * (rather than failing writing the response).
+	 */
+	@Test
+	public void expiresMustBeInstant() {
+		ProcessAwareHttpResponseCookies cookies = new ProcessAwareHttpResponseCookies(new MockManagedObjectContext());
+		HttpResponseCookie cookie = cookies.setCookie("name", "value");
+		try {
+			cookie.setExpires(java.time.LocalDateTime.of(2027, 1, 3, 4, 5, 6));
+			org.junit.jupiter.api.Assertions.fail("Should not be successful");
+		} catch (IllegalArgumentException ex) {
+			assertEquals("Expires must be an instant in time (such as Instant or ZonedDateTime), but was "
+					+ java.time.LocalDateTime.class.getName(), ex.getMessage(), "Incorrect cause");
+		}
+		assertEquals("name=value", ((WritableHttpCookie) cookie).toResponseHeaderValue(), "Should not set expires");
+	}
+
+	/**
+	 * Ensure removing a {@link HttpResponseCookie} that is no longer contained
+	 * indicates not removed (including when there are no cookies).
+	 */
+	@Test
+	public void removeCookieNotContained() {
+		ProcessAwareHttpResponseCookies empty = new ProcessAwareHttpResponseCookies(new MockManagedObjectContext());
+		HttpResponseCookie cookie = empty.setCookie("name", "value");
+		assertTrue(empty.removeCookie(cookie), "Should remove cookie");
+		assertFalse(empty.removeCookie(cookie), "Cookie already removed (now empty)");
+		assertFalse(empty.iterator().hasNext(), "Should be no cookies");
+	}
+
+	/**
+	 * Ensure Cookie names are case sensitive, in both setting and getting the
+	 * Cookie.
+	 */
+	@Test
+	public void cookieNameCaseSensitive() {
+		ProcessAwareHttpResponseCookies cookies = new ProcessAwareHttpResponseCookies(new MockManagedObjectContext());
+		cookies.setCookie("NAME", "upper");
+		cookies.setCookie("name", "lower");
+		assertEquals("upper", cookies.getCookie("NAME").getValue(), "Incorrect upper case cookie");
+		assertEquals("lower", cookies.getCookie("name").getValue(), "Incorrect lower case cookie");
+		assertEquals(null, cookies.getCookie("Name"), "Should not match on different case");
 	}
 
 	/**
@@ -293,7 +353,8 @@ public class ProcessAwareHttpResponseCookiesTest {
 			case EXPIRES:
 				expires = (TemporalAccessor) attribute.value;
 				header.append(
-						"; Expires=" + DateTimeFormatter.RFC_1123_DATE_TIME.withZone(ZoneId.of("GMT")).format(expires));
+						"; Expires=" + DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss 'GMT'", java.util.Locale.US)
+								.withZone(ZoneId.of("GMT")).format(expires));
 				break;
 			case MAX_AGE:
 				maxAge = (Long) attribute.value;

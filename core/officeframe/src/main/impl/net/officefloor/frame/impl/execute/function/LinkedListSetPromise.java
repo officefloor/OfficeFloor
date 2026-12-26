@@ -132,7 +132,7 @@ public class LinkedListSetPromise<I, E> extends AbstractDelegateFunctionState {
 			}
 
 			// Attempt to obtain the head function
-			translate.translate(getEntry.apply(head));
+			headFunction = translate.translate(getEntry.apply(head));
 		}
 
 		// Return the promise start at head function
@@ -219,38 +219,33 @@ public class LinkedListSetPromise<I, E> extends AbstractDelegateFunctionState {
 		// Determine if previous chain of functions to complete
 		if (this.previousFunction != null) {
 			FunctionState nextFunction = this.previousFunction.execute(context);
-			if (nextFunction != null) {
-				// Need to complete previous functions before next item in list
-				return new LinkedListSetPromise<I, E>(nextFunction, this.head, this.headFunction, this.getEntry,
-						this.getNext, this.translate);
-			}
+
+			// Continue on as new promise.
+			// (With further previous functions, they are completed before the head.
+			// With none, the head is next. Either way, the new promise indicates the
+			// thread state and team of what it next executes, rather than executing
+			// the head under those of the previous function.)
+			return new LinkedListSetPromise<I, E>(nextFunction, this.head, this.headFunction, this.getEntry,
+					this.getNext, this.translate);
 		}
 
 		// Undertake the head function
 		FunctionState nextPreviousFunction = this.headFunction.execute(context);
+
+		// Continue on for next item in the list having a function
 		I nextHead = this.getNext.apply(this.head);
-		if (nextHead == null) {
-			// Nothing further in list, so complete last chain of functions
-			return nextPreviousFunction;
-		} else {
-			// Continue on for next item in the list
-			E nextHeadEntry = this.getEntry.apply(nextHead);
-			FunctionState nextHeadFunction = this.translate.translate(nextHeadEntry);
-
-			// Ensure have function
-			while (nextHeadFunction == null) {
-				nextHead = this.getNext.apply(nextHead);
-				if (nextHead == null) {
-					return null; // no further items
-				}
-				nextHeadEntry = this.getEntry.apply(nextHead);
-				nextHeadFunction = this.translate.translate(nextHeadEntry);
+		while (nextHead != null) {
+			FunctionState nextHeadFunction = this.translate.translate(this.getEntry.apply(nextHead));
+			if (nextHeadFunction != null) {
+				// Return promise for the function
+				return new LinkedListSetPromise<>(nextPreviousFunction, nextHead, nextHeadFunction, this.getEntry,
+						this.getNext, this.translate);
 			}
-
-			// Return promise for the function
-			return new LinkedListSetPromise<>(nextPreviousFunction, nextHead, nextHeadFunction, this.getEntry,
-					this.getNext, this.translate);
+			nextHead = this.getNext.apply(nextHead);
 		}
+
+		// Nothing further in list, so complete last chain of functions
+		return nextPreviousFunction;
 	}
 
 }

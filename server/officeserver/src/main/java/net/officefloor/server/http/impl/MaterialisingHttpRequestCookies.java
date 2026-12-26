@@ -88,6 +88,7 @@ public class MaterialisingHttpRequestCookies implements HttpRequestCookies {
 		// Load in the cookies
 		String content = header.getValue();
 		HttpRequestCookieImpl head = null;
+		HttpRequestCookieImpl tail = null;
 		ParseState state = ParseState.NEW;
 		int nameStart = -1;
 		int nameEnd = -1;
@@ -130,13 +131,9 @@ public class MaterialisingHttpRequestCookies implements HttpRequestCookies {
 					// Ignore leading zero
 					continue NEXT_CHARACTER;
 
-				case ';':
-					// Invalid cookie (no value), so ignore
-					state = ParseState.NEW;
-					continue NEXT_CHARACTER;
 				}
 
-				// Starting value
+				// Starting value (may be empty value if immediately the separating ;)
 				valueStart = i;
 				state = ParseState.VALUE;
 
@@ -146,9 +143,17 @@ public class MaterialisingHttpRequestCookies implements HttpRequestCookies {
 					continue NEXT_CHARACTER;
 				}
 
-				// Found value (so add cookie)
-				head = this.createCookie(content, nameStart, nameEnd, valueStart, i, head);
-				cookieCount++;
+				// Found value (so add cookie in order of the header)
+				HttpRequestCookieImpl cookie = this.createCookie(content, nameStart, nameEnd, valueStart, i);
+				if (cookie != null) {
+					if (head == null) {
+						head = cookie;
+					} else {
+						tail.next = cookie;
+					}
+					tail = cookie;
+					cookieCount++;
+				}
 
 				// Start new cookie
 				state = ParseState.NEW;
@@ -156,9 +161,21 @@ public class MaterialisingHttpRequestCookies implements HttpRequestCookies {
 		}
 
 		// Last value (with no terminating ;)
-		if (state == ParseState.VALUE) {
-			head = this.createCookie(content, nameStart, nameEnd, valueStart, content.length(), head);
-			cookieCount++;
+		if ((state == ParseState.VALUE) || (state == ParseState.START_VALUE)) {
+			if (state == ParseState.START_VALUE) {
+				valueStart = content.length(); // empty value
+			}
+			HttpRequestCookieImpl cookie = this.createCookie(content, nameStart, nameEnd, valueStart,
+					content.length());
+			if (cookie != null) {
+				if (head == null) {
+					head = cookie;
+				} else {
+					tail.next = cookie;
+				}
+				tail = cookie;
+				cookieCount++;
+			}
 		}
 
 		// Return the head cookie
@@ -179,19 +196,18 @@ public class MaterialisingHttpRequestCookies implements HttpRequestCookies {
 	 *            Start index of value.
 	 * @param valueEnd
 	 *            End index of value.
-	 * @param next
-	 *            Next {@link HttpRequestCookieImpl}. May be <code>null</code>.
-	 * @return Created {@link HttpRequestCookieImpl}.
+	 * @return Created {@link HttpRequestCookieImpl}. <code>null</code> should the
+	 *         Cookie be ignored (as has no name).
 	 */
-	private HttpRequestCookieImpl createCookie(String content, int nameStart, int nameEnd, int valueStart, int valueEnd,
-			HttpRequestCookieImpl next) {
+	private HttpRequestCookieImpl createCookie(String content, int nameStart, int nameEnd, int valueStart,
+			int valueEnd) {
 
 		// Ignore end spacing of name
 		while ((nameEnd > nameStart) && (content.charAt(nameEnd - 1) == ' ')) {
 			nameEnd--;
 		}
 		if (nameEnd == nameStart) {
-			return next; // no name, so no cookie
+			return null; // no name, so no cookie
 		}
 
 		// Ignore end spacing of value
@@ -199,15 +215,11 @@ public class MaterialisingHttpRequestCookies implements HttpRequestCookies {
 			valueEnd--;
 		}
 
-		// Determine if ignore quoted value
-		if ((content.charAt(valueStart) == '"') && (content.charAt(valueEnd - 1) == '"')) {
+		// Determine if quoted value (requires both the opening and closing quote)
+		if (((valueEnd - valueStart) >= 2) && (content.charAt(valueStart) == '"')
+				&& (content.charAt(valueEnd - 1) == '"')) {
 			valueStart++;
 			valueEnd--;
-		}
-
-		// Ensure value
-		if (valueEnd <= nameStart) {
-			return next; // no value, so no cookie
 		}
 
 		// Obtain the name and value
@@ -215,7 +227,7 @@ public class MaterialisingHttpRequestCookies implements HttpRequestCookies {
 		String value = content.substring(valueStart, valueEnd);
 
 		// Create and return the cookie
-		return new HttpRequestCookieImpl(name, value, next);
+		return new HttpRequestCookieImpl(name, value);
 	}
 
 	/*
@@ -249,8 +261,8 @@ public class MaterialisingHttpRequestCookies implements HttpRequestCookies {
 		HttpRequestCookieImpl cookie = this.getHead().head;
 		while (cookie != null) {
 
-			// Determine if cookie
-			if (name.equalsIgnoreCase(cookie.name)) {
+			// Determine if cookie (names are case sensitive)
+			if (name.equals(cookie.name)) {
 				return cookie;
 			}
 
@@ -337,7 +349,7 @@ public class MaterialisingHttpRequestCookies implements HttpRequestCookies {
 		/**
 		 * Next {@link HttpRequestCookieImpl}.
 		 */
-		private final HttpRequestCookieImpl next;
+		private HttpRequestCookieImpl next = null;
 
 		/**
 		 * Instantiate.
@@ -346,14 +358,10 @@ public class MaterialisingHttpRequestCookies implements HttpRequestCookies {
 		 *            Name.
 		 * @param value
 		 *            Value.
-		 * @param next
-		 *            Next {@link HttpRequestCookieImpl}. May be
-		 *            <code>null</code> for first {@link HttpRequestCookie}.
 		 */
-		private HttpRequestCookieImpl(String name, String value, HttpRequestCookieImpl next) {
+		private HttpRequestCookieImpl(String name, String value) {
 			this.name = name;
 			this.value = value;
-			this.next = next;
 		}
 
 		/*

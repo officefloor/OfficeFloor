@@ -20,6 +20,8 @@
 
 package net.officefloor.compile.integrate.office;
 
+import java.sql.SQLException;
+
 import net.officefloor.compile.spi.office.OfficeEscalation;
 import net.officefloor.compile.spi.office.OfficeSection;
 import net.officefloor.compile.spi.section.SectionOutput;
@@ -88,6 +90,68 @@ public class OfficeSectionEscalationTest extends OfficeFrameTestCase {
 		HandleSection.failure = null;
 		function.invokeProcess(null, null);
 		assertEquals("Incorrect handling of escalation", "TEST", HandleSection.failure.getMessage());
+	}
+
+	/**
+	 * Ensure the most specific {@link OfficeEscalation} handles the
+	 * {@link Escalation}. The types are such that ordering by sub type, otherwise
+	 * by name, is not consistent: {@link RuntimeException} is by name before
+	 * {@link SQLException}, that is by name before
+	 * {@link SpecificRuntimeException}, that as sub type is before
+	 * {@link RuntimeException}.
+	 */
+	public void testMostSpecificOfficeEscalation() throws Exception {
+
+		// Construct the office
+		OfficeFloor officeFloor = new CompileOffice().compileAndOpenOffice((extender, context) -> {
+
+			// Section that escalates
+			extender.addOfficeSection("FAIL", ClassSectionSource.class.getName(),
+					SpecificEscalatingSection.class.getName());
+
+			// Configure Office exception handling
+			OfficeSection handler = extender.addOfficeSection("HANDLE", ClassSectionSource.class.getName(),
+					SpecificHandleSection.class.getName());
+			extender.link(extender.addOfficeEscalation(RuntimeException.class.getName()),
+					handler.getOfficeSectionInput("handleRuntime"));
+			extender.link(extender.addOfficeEscalation(SQLException.class.getName()),
+					handler.getOfficeSectionInput("handleSql"));
+			extender.link(extender.addOfficeEscalation(SpecificRuntimeException.class.getName()),
+					handler.getOfficeSectionInput("handleSpecific"));
+		});
+		FunctionManager function = officeFloor.getOffice("OFFICE").getFunctionManager("FAIL.escalate");
+
+		// Ensure escalation handled by most specific
+		SpecificHandleSection.handler = null;
+		function.invokeProcess(null, null);
+		assertEquals("Incorrect handling of escalation", "handleSpecific", SpecificHandleSection.handler);
+	}
+
+	public static class SpecificRuntimeException extends RuntimeException {
+		private static final long serialVersionUID = 1L;
+	}
+
+	public static class SpecificEscalatingSection {
+		public void escalate() {
+			throw new SpecificRuntimeException();
+		}
+	}
+
+	public static class SpecificHandleSection {
+
+		private static String handler = null;
+
+		public void handleRuntime(@Parameter RuntimeException exception) {
+			handler = "handleRuntime";
+		}
+
+		public void handleSql(@Parameter SQLException exception) {
+			handler = "handleSql";
+		}
+
+		public void handleSpecific(@Parameter SpecificRuntimeException exception) {
+			handler = "handleSpecific";
+		}
 	}
 
 	public static class EscalatingSection {

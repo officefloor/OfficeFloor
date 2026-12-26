@@ -205,6 +205,115 @@ public class JwtHttpSecurityIntegrateTest {
 	}
 
 	/**
+	 * Ensure invalid if no JWT provided with the scheme.
+	 */
+	@Test
+	public void noJwtWithBearerScheme() throws Exception {
+		this.doJwtTest("Bearer", HttpStatus.UNAUTHORIZED, "NO JWT");
+		this.doJwtTest("Bearer ", HttpStatus.UNAUTHORIZED, "INVALID JWT");
+		this.doJwtTest("Bearer ..", HttpStatus.UNAUTHORIZED, "INVALID JWT");
+	}
+
+	/**
+	 * Ensure invalid if claims are not base64.
+	 */
+	@Test
+	public void invalidBase64ClaimsJwt() throws Exception {
+		this.doJwtTest("Bearer " + base64("{\"alg\":\"RS256\"}") + ".%%%.SIGNATURE", HttpStatus.UNAUTHORIZED,
+				"INVALID JWT");
+	}
+
+	/**
+	 * Ensure invalid if header is not base64.
+	 */
+	@Test
+	public void invalidBase64HeaderJwt() throws Exception {
+		this.doJwtTest("Bearer %%%." + base64("{}") + ".SIGNATURE", HttpStatus.UNAUTHORIZED, "INVALID JWT");
+	}
+
+	/**
+	 * Ensure invalid if claims are JSON <code>null</code>.
+	 */
+	@Test
+	public void nullClaimsJwt() throws Exception {
+		this.doJwtTest("Bearer " + base64("{\"alg\":\"RS256\"}") + "." + base64("null") + ".SIGNATURE",
+				HttpStatus.UNAUTHORIZED, "INVALID JWT");
+	}
+
+	/**
+	 * Ensure invalid if header is JSON <code>null</code>.
+	 */
+	@Test
+	public void nullHeaderJwt() throws Exception {
+		this.doJwtTest("Bearer " + base64("null") + "." + base64("{}") + ".SIGNATURE", HttpStatus.UNAUTHORIZED,
+				"INVALID JWT");
+	}
+
+	/**
+	 * Ensure invalid if unknown algorithm.
+	 */
+	@Test
+	public void unknownAlgorithmJwt() throws Exception {
+		this.doJwtTest("Bearer " + base64("{\"alg\":\"FOO\"}") + "." + base64("{}") + ".SIGNATURE",
+				HttpStatus.UNAUTHORIZED, "INVALID JWT");
+	}
+
+	/**
+	 * Ensure invalid if not signed.
+	 */
+	@Test
+	public void noneAlgorithmJwt() throws Exception {
+		for (String none : new String[] { "none", "NONE", "None" }) {
+			this.doJwtTest("Bearer " + base64("{\"alg\":\"" + none + "\"}") + "." + base64("{}") + ".SIGNATURE",
+					HttpStatus.UNAUTHORIZED, "INVALID JWT");
+			this.doJwtTest("Bearer " + base64("{\"alg\":\"" + none + "\"}") + "." + base64("{}") + ".",
+					HttpStatus.UNAUTHORIZED, "INVALID JWT");
+		}
+	}
+
+	/**
+	 * Ensure invalid if the algorithm is not for the type of key (for example
+	 * signing with the public key as a secret).
+	 */
+	@Test
+	public void algorithmNotForKeyJwt() throws Exception {
+		String token = Jwts.builder().signWith(Keys.hmacShaKeyFor(keyPair.getPublic().getEncoded()))
+				.claim("sub", "Daniel").compact();
+		this.doJwtTest("Bearer " + token, HttpStatus.UNAUTHORIZED, "INVALID JWT");
+	}
+
+	/**
+	 * Ensure valid when there are also keys of another type.
+	 */
+	@Test
+	public void validWithKeysOfDifferentTypes() throws Exception {
+		KeyPair ecKeyPair = Keys.keyPairFor(SignatureAlgorithm.ES256);
+		MockClaims claims = new MockClaims().setSub("Daniel");
+
+		// RSA signed
+		jwtDecodeCollectorHandler = (collector) -> collector.setKeys(new JwtValidateKey(ecKeyPair.getPublic()),
+				new JwtValidateKey(keyPair.getPublic()));
+		this.doValidJwtTest(claims);
+		jwtDecodeCollectorHandler = (collector) -> collector.setKeys(new JwtValidateKey(keyPair.getPublic()),
+				new JwtValidateKey(ecKeyPair.getPublic()));
+		this.doValidJwtTest(claims);
+
+		// EC signed
+		String ecToken = Jwts.builder().signWith(ecKeyPair.getPrivate()).setSubject("Daniel").compact();
+		this.doJwtTest("Bearer " + ecToken, HttpStatus.OK, mapper.writeValueAsString(claims));
+	}
+
+	/**
+	 * Base64 URL encodes the text.
+	 * 
+	 * @param text Text.
+	 * @return Base64 URL encoded text.
+	 */
+	private static String base64(String text) {
+		return Base64.getUrlEncoder().withoutPadding().encodeToString(text.getBytes());
+	}
+
+	/**
 	 * Ensure invalid signature.
 	 */
 	@Test

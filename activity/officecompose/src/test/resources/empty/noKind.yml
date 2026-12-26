@@ -1,0 +1,5 @@
+function:
+  next: other
+
+other:
+  class: ${TestClass}$Service

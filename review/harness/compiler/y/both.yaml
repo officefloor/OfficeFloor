@@ -1,0 +1,4 @@
+service:
+  class: H$One
+  source: not.a.real.SectionSource
+  procedure: NotReal

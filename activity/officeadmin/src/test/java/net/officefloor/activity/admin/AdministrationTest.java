@@ -41,6 +41,8 @@ import net.officefloor.plugin.governance.clazz.ClassGovernanceSource;
 import net.officefloor.plugin.governance.clazz.Enforce;
 import net.officefloor.plugin.governance.clazz.Govern;
 import net.officefloor.plugin.section.clazz.Parameter;
+import net.officefloor.plugin.clazz.Property;
+import net.officefloor.frame.api.administration.GovernanceManager;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -51,14 +53,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 public class AdministrationTest {
 
-    // TODO handle flows by compiler
-    private static boolean isSupportFlows = false;
+    private static final boolean isSupportFlows = true;
 
-    // TODO handle governance by compiler
-    private static boolean isSupportGovernance = false;
+    private static final boolean isSupportGovernance = true;
 
     @Test
     public void simple() throws Throwable {
@@ -68,11 +69,49 @@ public class AdministrationTest {
         assertNotNull(MockSimple.managedObjects, "Should have administered managed objects");
     }
 
+    /**
+     * Properties configured for the class must be provided to it.
+     */
+    @Test
+    public void classProperties() throws Throwable {
+        MockProperty.value = null;
+        this.doTest((admin, properties) ->
+                Map.of("property", admin.addAdministration("property", "officefloor/properties/class-properties.yml", properties)));
+        assertEquals("value", MockProperty.value, "Should provide properties to class");
+    }
+
+    public static class MockProperty {
+        private static String value;
+        public void admin(MockManagedObject[] managedObjects, @Property("configured") String value) {
+            MockProperty.value = value;
+        }
+    }
+
     public static class MockSimple {
         private static MockManagedObject[] managedObjects;
         public void admin(MockManagedObject[] managedObjects) {
             MockSimple.managedObjects = managedObjects;
         }
+    }
+
+    /**
+     * Administration with neither <code>class</code> nor <code>source</code> must be reported.
+     */
+    @Test
+    public void noSource() {
+        Throwable failure = assertThrows(Throwable.class, () -> this.doTest((admin, properties) ->
+                Map.of("simple", admin.addAdministration("simple", "officefloor/invalid/no-source.yml", properties))));
+        assertTrue(failure.getMessage().contains("Must configure class or source for administration simple"), "Incorrect failure: " + failure.getMessage());
+    }
+
+    /**
+     * Misspelt <code>administration</code> is read as a function, so must report the administration is missing.
+     */
+    @Test
+    public void misspeltAdministration() {
+        Throwable failure = assertThrows(Throwable.class, () -> this.doTest((admin, properties) ->
+                Map.of("simple", admin.addAdministration("simple", "officefloor/invalid/misspelt.yml", properties))));
+        assertTrue(failure.getMessage().contains("Must configure administration for simple"), "Incorrect failure: " + failure.getMessage());
     }
 
     @Test
@@ -97,11 +136,22 @@ public class AdministrationTest {
     @Test
     public void handleException() throws Throwable {
         ComplexAdministrationSource.exceptionToThrow = new IOException("TEST");
+        HandleIOException.exception = null;
         this.doTest((admin, properties) ->
                 Map.of("complex", admin.addAdministration("complex", "officefloor/admin/complex.yml", properties)));
         if (isSupportFlows) {
             assertSame(ComplexAdministrationSource.exceptionToThrow, HandleIOException.exception, "Should handle escalation");
         }
+    }
+
+    /**
+     * Governance not known must be reported.
+     */
+    @Test
+    public void unknownGovernance() {
+        Throwable failure = assertThrows(Throwable.class, () -> this.doTest((admin, properties) ->
+                Map.of("complex", admin.addAdministration("complex", "officefloor/invalid/unknown-governance.yml", properties))));
+        assertTrue(failure.getMessage().contains("Unknown governance missing"), "Incorrect failure: " + failure.getMessage());
     }
 
     public static enum FlowKeys {
@@ -152,7 +202,9 @@ public class AdministrationTest {
                 context.doFlow(FlowKeys.HANDLE_FLOW, "TEST", null);
             }
             if (isSupportGovernance) {
-                context.getGovernance(GovernanceKeys.GOVERNANCE).enforceGovernance();
+                GovernanceManager governance = context.getGovernance(GovernanceKeys.GOVERNANCE);
+                governance.activateGovernance();
+                governance.enforceGovernance();
             }
             if (isSupportFlows) {
                 if (exceptionToThrow != null) {
@@ -182,6 +234,7 @@ public class AdministrationTest {
         ComplexAdministrationSource.requiredProperty = null;
         ComplexAdministrationSource.managedObjects = null;
         HandleFlowService.parameter = null;
+        ComplexAdministrationSource.exceptionToThrow = null;
         this.doTest((admin, properties) ->
                 admin.addAdministrations("officefloor/admin", properties));
         assertNotNull(MockSimple.managedObjects, "Should have administered managed objects");
@@ -231,6 +284,10 @@ public class AdministrationTest {
 
             // Configure pre-administration
             office.getOfficeArchitect().addManagedFunctionAugmentor((augmentContext) -> {
+                // Only administer the service (not the handlers of the administration)
+                if (!"service.service".equals(augmentContext.getManagedFunctionName())) {
+                    return;
+                }
                 for (OfficeAdministration admin : admins) {
                     augmentContext.addPreAdministration(admin);
                 }

@@ -1,0 +1,9 @@
+composition:
+  escalation:
+    java.lang.Exception: handle
+
+service:
+  class: ${TestClass}$Service
+
+handle:
+  class: ${TestClass}$Service

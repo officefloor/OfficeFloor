@@ -454,6 +454,31 @@ public abstract class AbstractHttpRequestParserTestCase {
 	}
 
 	/**
+	 * <p>
+	 * Ensures fails if Content-Length is beyond the range of a long.
+	 * <p>
+	 * Such a value must not wrap around to a negative (or small) entity length.
+	 * Otherwise, the parser moves backwards over the bytes of the request to
+	 * re-parse them as further requests.
+	 */
+	@Test
+	public void tooLong_ContentLengthBeyondLong() {
+		// 2^64 - 56, which wraps a long to -56
+		this.doInvalidMethodTest("POST /path HTTP/1.1\nContent-Length: 18446744073709551560\n\n",
+				HttpStatus.REQUEST_ENTITY_TOO_LARGE,
+				"Request entity must be less than maximum of " + MAX_ENTITY_LENGTH + " bytes");
+	}
+
+	/**
+	 * Ensures Content-Length beyond the range of a long must still be all digits.
+	 */
+	@Test
+	public void nonIntegerContentLengthValueBeyondLong() {
+		this.doInvalidMethodTest("POST /path HTTP/1.1\nContent-Length: 18446744073709551560X\n\nTEST",
+				HttpStatus.LENGTH_REQUIRED, "Content-Length header value must be an integer");
+	}
+
+	/**
 	 * Ensures the Content-Length contains a value.
 	 */
 	@Test
@@ -469,6 +494,112 @@ public abstract class AbstractHttpRequestParserTestCase {
 	public void nonIntegerContentLengthValue() {
 		this.doInvalidMethodTest("POST /path HTTP/1.1\nContent-Length: INVALID\n\nTEST", HttpStatus.LENGTH_REQUIRED,
 				"Content-Length header value must be an integer");
+	}
+
+	/**
+	 * Ensures blank lines before the request are skipped, up to the maximum.
+	 */
+	@Test
+	public void maximumLeadingBlankLines() {
+		this.doMethodTest("\n".repeat(16) + "GET /path HTTP/1.1\n\n", HttpMethod.GET, "/path", HttpVersion.HTTP_1_1,
+				"");
+	}
+
+	/**
+	 * <p>
+	 * Ensures too many blank lines before the request is rejected.
+	 * <p>
+	 * Otherwise, a client sending only blank lines never has a request. The server
+	 * would continue reading (and keeping) the blank lines without limit.
+	 */
+	@Test
+	public void tooManyLeadingBlankLines() {
+		this.doInvalidMethodTest("\n".repeat(17) + "GET /path HTTP/1.1\n\n", HttpStatus.BAD_REQUEST,
+				"Too many blank lines before request");
+	}
+
+	/**
+	 * Ensures only blank lines (never providing a request) is rejected.
+	 */
+	@Test
+	public void onlyBlankLines() {
+		this.doInvalidMethodTest("\n".repeat(1000), HttpStatus.BAD_REQUEST, "Too many blank lines before request");
+	}
+
+	/**
+	 * <p>
+	 * Ensures Transfer-Encoding is rejected, as it is not supported.
+	 * <p>
+	 * Ignoring it would have the request appear to have no entity. The entity
+	 * (chunks) would then be parsed as the next request.
+	 */
+	@Test
+	public void transferEncodingNotSupported() {
+		this.doInvalidMethodTest(
+				"POST /path HTTP/1.1\nTransfer-Encoding: chunked\n\n4\nTEST\n0\n\nGET /smuggled HTTP/1.1\n\n",
+				HttpStatus.NOT_IMPLEMENTED, "Transfer-Encoding is not supported");
+	}
+
+	/**
+	 * Ensures Transfer-Encoding is rejected regardless of case, value or having a
+	 * Content-Length.
+	 */
+	@Test
+	public void transferEncodingNotSupportedWithContentLength() {
+		this.doInvalidMethodTest("POST /path HTTP/1.1\nContent-Length: 4\ntransfer-ENCODING: identity\n\nTEST",
+				HttpStatus.NOT_IMPLEMENTED, "Transfer-Encoding is not supported");
+	}
+
+	/**
+	 * Ensures conflicting Content-Length headers are rejected, as not able to
+	 * determine the length of the entity.
+	 */
+	@Test
+	public void conflictingContentLengths() {
+		this.doInvalidMethodTest("POST /path HTTP/1.1\nContent-Length: 4\nContent-Length: 10\n\nTEST",
+				HttpStatus.BAD_REQUEST, "Conflicting Content-Length headers");
+	}
+
+	/**
+	 * Ensures conflicting Content-Length headers are rejected, even if the second
+	 * is the length of no entity.
+	 */
+	@Test
+	public void conflictingZeroContentLength() {
+		this.doInvalidMethodTest("POST /path HTTP/1.1\nContent-Length: 4\nContent-Length: 0\n\nTEST",
+				HttpStatus.BAD_REQUEST, "Conflicting Content-Length headers");
+	}
+
+	/**
+	 * Ensures repeated Content-Length headers of the same length are accepted, as
+	 * the length of the entity is not in question.
+	 */
+	@Test
+	public void repeatedSameContentLength() {
+		this.doMethodTest("POST /path HTTP/1.1\nContent-Length: 4\nContent-Length: 4\n\nTEST", HttpMethod.POST,
+				"/path", HttpVersion.HTTP_1_1, "TEST", "Content-Length", "4", "Content-Length", "4");
+	}
+
+	/**
+	 * <p>
+	 * Ensures white spacing between the header name and colon is rejected.
+	 * <p>
+	 * Otherwise, a proxy not recognising the header (due to the spacing) would
+	 * disagree with this server on the length of the entity.
+	 */
+	@Test
+	public void whiteSpaceBetweenHeaderNameAndColon() {
+		this.doInvalidMethodTest("POST /path HTTP/1.1\nContent-Length : 4\n\nTEST", HttpStatus.BAD_REQUEST,
+				"White spacing between HTTP header name and colon");
+	}
+
+	/**
+	 * Ensures tab between the header name and colon is rejected.
+	 */
+	@Test
+	public void tabBetweenHeaderNameAndColon() {
+		this.doInvalidMethodTest("POST /path HTTP/1.1\nTransfer-Encoding\t: chunked\n\n", HttpStatus.BAD_REQUEST,
+				"White spacing between HTTP header name and colon");
 	}
 
 	/**

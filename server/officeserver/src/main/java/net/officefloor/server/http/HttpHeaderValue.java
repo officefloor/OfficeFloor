@@ -48,9 +48,12 @@ public class HttpHeaderValue {
 	 * Instantiate.
 	 * 
 	 * @param value {@link HttpHeaderValue}.
+	 * @throws IllegalArgumentException If the value contains characters not valid
+	 *                                  for a HTTP header value (such as a line
+	 *                                  break).
 	 */
-	public HttpHeaderValue(String value) {
-		this.value = value;
+	public HttpHeaderValue(String value) throws IllegalArgumentException {
+		this.value = HttpContentValidator.validateValue(value, "HTTP header value");
 		this.encodedValue = this.value.getBytes(ServerHttpConnection.HTTP_CHARSET);
 	}
 

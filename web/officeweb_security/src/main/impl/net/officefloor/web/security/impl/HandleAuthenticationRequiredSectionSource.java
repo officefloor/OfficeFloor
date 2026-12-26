@@ -67,6 +67,12 @@ public class HandleAuthenticationRequiredSectionSource extends AbstractSectionSo
 	private final String[] httpSecurityNames;
 
 	/**
+	 * Indicates by index of {@link HttpSecurity} name whether it may continue the
+	 * request after login within the application.
+	 */
+	private final boolean[] isContinueAfterLogin;
+
+	/**
 	 * Challenge {@link AcceptNegotiator}.
 	 */
 	private final AcceptNegotiator<int[]> challengeNegotiator;
@@ -75,11 +81,15 @@ public class HandleAuthenticationRequiredSectionSource extends AbstractSectionSo
 	 * Instantiate.
 	 * 
 	 * @param httpSecurityNames   Names of the {@link HttpSecurity} instances.
+	 * @param isContinueAfterLogin Indicates by index of {@link HttpSecurity} name
+	 *                             whether it may continue the request after
+	 *                             login within the application.
 	 * @param challengeNegotiator Challenge {@link AcceptNegotiator}.
 	 */
-	public HandleAuthenticationRequiredSectionSource(String[] httpSecurityNames,
+	public HandleAuthenticationRequiredSectionSource(String[] httpSecurityNames, boolean[] isContinueAfterLogin,
 			AcceptNegotiator<int[]> challengeNegotiator) {
 		this.httpSecurityNames = httpSecurityNames;
+		this.isContinueAfterLogin = isContinueAfterLogin;
 		this.challengeNegotiator = challengeNegotiator;
 	}
 
@@ -157,6 +167,7 @@ public class HandleAuthenticationRequiredSectionSource extends AbstractSectionSo
 			// Configure the handle function
 			HandleAuthenticationRequiredFunction handleFactory = new HandleAuthenticationRequiredFunction(
 					HandleAuthenticationRequiredSectionSource.this.httpSecurityNames,
+					HandleAuthenticationRequiredSectionSource.this.isContinueAfterLogin,
 					HandleAuthenticationRequiredSectionSource.this.challengeNegotiator);
 			ManagedFunctionTypeBuilder<Dependencies, Indexed> handleFunction = functionNamespaceTypeBuilder
 					.addManagedFunctionType("handler", Dependencies.class, Indexed.class)

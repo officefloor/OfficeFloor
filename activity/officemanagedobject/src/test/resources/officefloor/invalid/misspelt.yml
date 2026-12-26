@@ -1,0 +1,2 @@
+managedobject:
+  class: ${TestClass}$MockSimple

@@ -20,8 +20,11 @@
 
 package net.officefloor.activity.team.build;
 
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.StreamReadFeature;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.dataformat.yaml.YAMLFactory;
+import tools.jackson.dataformat.yaml.YAMLMapper;
 import io.github.classgraph.ClassGraph;
 import io.github.classgraph.Resource;
 import io.github.classgraph.ScanResult;
@@ -42,7 +45,10 @@ import java.util.Map;
 
 public class TeamEmployer {
 
-    private static final ObjectMapper MAPPER = new ObjectMapper(new YAMLFactory());
+    private static final ObjectMapper MAPPER = YAMLMapper.builder()
+            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+            .build();
 
     /**
      * Employs the {@link TeamDeployer}.
@@ -60,9 +66,7 @@ public class TeamEmployer {
             @Override
             public OfficeFloorTeam addTeam(String teamName, String teamLocation,
                                            PropertyList properties) throws Exception {
-                TeamConfiguration config = MAPPER.readValue(
-                        context.getConfigurationItem(teamLocation, properties).getReader(),
-                        TeamConfiguration.class);
+                TeamConfiguration config = readConfiguration(teamName, teamLocation, properties, deployer, context);
                 deployer.enableAutoWireTeams();
                 return createTeam(teamName, config, deployer);
             }
@@ -84,9 +88,7 @@ public class TeamEmployer {
                             String path = resource.getPath();
                             String teamName = path.substring(dir.length(),
                                     path.length() - ".".length() - yamlExtension.length());
-                            TeamConfiguration config = MAPPER.readValue(
-                                    context.getConfigurationItem(path, properties).getReader(),
-                                    TeamConfiguration.class);
+                            TeamConfiguration config = readConfiguration(teamName, path, properties, deployer, context);
                             teams.put(teamName, createTeam(teamName, config, deployer));
                         }
                     }
@@ -127,6 +129,34 @@ public class TeamEmployer {
                 }
             }
         }
+    }
+
+    /**
+     * Reads the {@link TeamConfiguration}.
+     *
+     * @param teamName     Name of the team.
+     * @param teamLocation Location of the team configuration.
+     * @param properties   {@link PropertyList}.
+     * @param deployer     {@link OfficeFloorDeployer}.
+     * @param context      {@link OfficeFloorSourceContext}.
+     * @return {@link TeamConfiguration}.
+     */
+    private static TeamConfiguration readConfiguration(String teamName, String teamLocation, PropertyList properties,
+                                                       OfficeFloorDeployer deployer, OfficeFloorSourceContext context) {
+        TeamConfiguration config;
+        try {
+            config = MAPPER.readValue(context.getConfigurationItem(teamLocation, properties).getReader(),
+                    TeamConfiguration.class);
+        } catch (JacksonException ex) {
+            throw deployer.addIssue("Failed to read configuration " + teamLocation + " for team " + teamName, ex);
+        }
+        if (config == null) {
+            throw deployer.addIssue("No configuration in " + teamLocation + " for team " + teamName);
+        }
+        if ((config.getSource() == null) || (config.getSource().isBlank())) {
+            throw deployer.addIssue("Must configure source for team " + teamName + " (" + teamLocation + ")");
+        }
+        return config;
     }
 
     private static OfficeFloorTeam createTeam(String teamName, TeamConfiguration config,

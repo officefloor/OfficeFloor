@@ -1,0 +1,6 @@
+function:
+  class: ${TestClass}$Service
+  outputs:
+  escalations:
+  properties:
+  govern:

@@ -1137,6 +1137,38 @@ public abstract class AbstractHttpServerImplementationTestCase {
 	 */
 	@Test
 	public void handleError() throws Exception {
+		new SystemPropertiesRule(HttpServer.PROPERTY_INCLUDE_STACK_TRACE, "true").run(() -> {
+			this.startHttpServer(FailServicer.class);
+			try (CloseableHttpClient client = HttpClientTestUtil.createHttpClient()) {
+				HttpResponse response = client
+						.execute(new HttpGet(this.serverLocation.createClientUrl(false, "/test")));
+
+				// Ensure flag as internal server error
+				assertEquals(500, response.getStatusLine().getStatusCode(), "Incorrect status");
+
+				// Ensure exception in response
+				StringWriter content = new StringWriter();
+				TEST_EXCEPTION.printStackTrace(new PrintWriter(content));
+				String contentText = content.toString();
+				assertEquals(contentText, HttpClientTestUtil.entityToString(response), "Incorrect response");
+
+				// Ensure correct header information
+				assertEquals(String.valueOf(contentText.length()),
+						response.getFirstHeader("Content-Length").getValue(), "Incorrect error Content-Length");
+				assertEquals("text/plain", response.getFirstHeader("Content-Type").getValue(),
+						"Incorrect error Content-Type");
+			}
+		});
+	}
+
+	/**
+	 * Ensure by default the {@link Escalation} is not sent to the client, as it
+	 * shows the insides of the application.
+	 * 
+	 * @throws Exception If test failure.
+	 */
+	@Test
+	public void handleErrorNotSendingStackTraceByDefault() throws Exception {
 		this.startHttpServer(FailServicer.class);
 		try (CloseableHttpClient client = HttpClientTestUtil.createHttpClient()) {
 			HttpResponse response = client.execute(new HttpGet(this.serverLocation.createClientUrl(false, "/test")));
@@ -1144,17 +1176,9 @@ public abstract class AbstractHttpServerImplementationTestCase {
 			// Ensure flag as internal server error
 			assertEquals(500, response.getStatusLine().getStatusCode(), "Incorrect status");
 
-			// Ensure exception in response
-			StringWriter content = new StringWriter();
-			TEST_EXCEPTION.printStackTrace(new PrintWriter(content));
-			String contentText = content.toString();
-			assertEquals(contentText, HttpClientTestUtil.entityToString(response), "Incorrect response");
-
-			// Ensure correct header information
-			assertEquals(String.valueOf(contentText.length()), response.getFirstHeader("Content-Length").getValue(),
-					"Incorrect error Content-Length");
-			assertEquals("text/plain", response.getFirstHeader("Content-Type").getValue(),
-					"Incorrect error Content-Type");
+			// Ensure no detail of the failure
+			String responseBody = (response.getEntity() == null) ? "" : EntityUtils.toString(response.getEntity());
+			assertEquals("", responseBody, "Should not send detail of failure");
 		}
 	}
 
@@ -1165,26 +1189,28 @@ public abstract class AbstractHttpServerImplementationTestCase {
 	 */
 	@Test
 	public void teamPressureOverload() throws Exception {
-		this.startHttpServer(PressureOverloadServicer.class, null, (deployer, context) -> {
+		new SystemPropertiesRule(HttpServer.PROPERTY_INCLUDE_STACK_TRACE, "true").run(() -> {
+			this.startHttpServer(PressureOverloadServicer.class, null, (deployer, context) -> {
 
-			// Configure marker
-			addManagedObject(deployer, "MARKER", TeamMarker.class, ManagedObjectScope.THREAD);
+				// Configure marker
+				addManagedObject(deployer, "MARKER", TeamMarker.class, ManagedObjectScope.THREAD);
 
-			// Configure teams
-			OfficeFloorTeam team = deployer.addTeam("TEAM", BackPressureTeamSource.class.getName());
-			team.addTypeQualification(null, TeamMarker.class.getName());
-			team.requestNoTeamOversight();
+				// Configure teams
+				OfficeFloorTeam team = deployer.addTeam("TEAM", BackPressureTeamSource.class.getName());
+				team.addTypeQualification(null, TeamMarker.class.getName());
+				team.requestNoTeamOversight();
+			});
+			try (CloseableHttpClient client = HttpClientTestUtil.createHttpClient()) {
+				HttpResponse response = client.execute(new HttpGet(this.serverLocation.createClientUrl(false, "/test")));
+
+				// Ensure notify of overloaded server
+				String responseBody = EntityUtils.toString(response.getEntity());
+				assertEquals(503, response.getStatusLine().getStatusCode(),
+						"Response status should indicate that server is overloaded:\n" + responseBody);
+				assertTrue(responseBody.contains(BackPressureTeamSource.BACK_PRESSURE_EXCEPTION.getMessage()),
+						"Should provide detail of failure:\n" + responseBody);
+			}
 		});
-		try (CloseableHttpClient client = HttpClientTestUtil.createHttpClient()) {
-			HttpResponse response = client.execute(new HttpGet(this.serverLocation.createClientUrl(false, "/test")));
-
-			// Ensure notify of overloaded server
-			String responseBody = EntityUtils.toString(response.getEntity());
-			assertEquals(503, response.getStatusLine().getStatusCode(),
-					"Response status should indicate that server is overloaded:\n" + responseBody);
-			assertTrue(responseBody.contains(BackPressureTeamSource.BACK_PRESSURE_EXCEPTION.getMessage()),
-					"Should provide detail of failure:\n" + responseBody);
-		}
 	}
 
 	/**

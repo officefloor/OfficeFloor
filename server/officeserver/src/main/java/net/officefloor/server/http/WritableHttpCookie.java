@@ -23,6 +23,7 @@ package net.officefloor.server.http;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoField;
 import java.time.temporal.TemporalAccessor;
 import java.util.ArrayList;
 import java.util.List;
@@ -69,8 +70,7 @@ public class WritableHttpCookie implements HttpResponseCookie {
 	 * {@link Instant#now()} (and derived {@link TemporalAccessor} instances) to be
 	 * formatted.
 	 */
-	private static final DateTimeFormatter EXPIRE_FORMATTER = DateTimeFormatter.RFC_1123_DATE_TIME
-			.withZone(ZoneId.of("GMT"));
+	private static final DateTimeFormatter EXPIRE_FORMATTER = HttpDateFormat.FORMATTER;
 
 	/**
 	 * <code>Max-Age</code> prefix.
@@ -216,8 +216,8 @@ public class WritableHttpCookie implements HttpResponseCookie {
 	 * @param context {@link ManagedObjectContext}.
 	 */
 	public WritableHttpCookie(String name, String value, ManagedObjectContext context) {
-		this.name = name;
-		this.value = value;
+		this.name = HttpContentValidator.validateToken(name, "HTTP cookie name");
+		this.value = HttpContentValidator.validateCookieValue(value, "HTTP cookie value");
 		this.context = context;
 	}
 
@@ -324,6 +324,7 @@ public class WritableHttpCookie implements HttpResponseCookie {
 
 	@Override
 	public HttpResponseCookie setValue(String value) {
+		HttpContentValidator.validateCookieValue(value, "HTTP cookie value");
 		return this.context.run(() -> {
 			this.value = value;
 			return this;
@@ -337,6 +338,14 @@ public class WritableHttpCookie implements HttpResponseCookie {
 
 	@Override
 	public HttpResponseCookie setExpires(TemporalAccessor expires) {
+
+		// Must be an instant, to be able to provide in GMT
+		if ((expires != null) && (!expires.isSupported(ChronoField.INSTANT_SECONDS))) {
+			throw new IllegalArgumentException(
+					"Expires must be an instant in time (such as Instant or ZonedDateTime), but was "
+							+ expires.getClass().getName());
+		}
+
 		return this.context.run(() -> {
 			this.expires = expires;
 			return this;
@@ -363,6 +372,7 @@ public class WritableHttpCookie implements HttpResponseCookie {
 
 	@Override
 	public HttpResponseCookie setDomain(String domain) {
+		HttpContentValidator.validateCookieValue(domain, "HTTP cookie domain");
 		return this.context.run(() -> {
 			this.domain = domain;
 			return this;
@@ -376,6 +386,7 @@ public class WritableHttpCookie implements HttpResponseCookie {
 
 	@Override
 	public HttpResponseCookie setPath(String path) {
+		HttpContentValidator.validateCookieValue(path, "HTTP cookie path");
 		return this.context.run(() -> {
 			this.path = path;
 			return this;
@@ -410,6 +421,7 @@ public class WritableHttpCookie implements HttpResponseCookie {
 
 	@Override
 	public HttpResponseCookie addExtension(String extension) {
+		HttpContentValidator.validateCookieValue(extension, "HTTP cookie extension");
 		return this.context.run(() -> {
 
 			// Lazy create the extension list

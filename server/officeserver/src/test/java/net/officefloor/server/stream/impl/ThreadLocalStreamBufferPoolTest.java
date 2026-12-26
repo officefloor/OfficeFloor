@@ -172,6 +172,78 @@ public class ThreadLocalStreamBufferPoolTest {
 	}
 
 	/**
+	 * Ensure the core pool keeps no more than its maximum size.
+	 */
+	@Test
+	public void corePoolMaximumSize() throws Exception {
+		Thread thread = new Thread(() -> {
+			// On thread without thread local pool, so all via core pool
+			@SuppressWarnings("unchecked")
+			StreamBuffer<ByteBuffer>[] buffers = new StreamBuffer[CORE_POOL_SIZE + 3];
+			for (int i = 0; i < buffers.length; i++) {
+				buffers[i] = this.pool.getPooledStreamBuffer();
+			}
+			for (int i = 0; i < buffers.length; i++) {
+				buffers[i].release();
+			}
+		});
+		thread.start();
+		thread.join();
+		assertEquals(CORE_POOL_SIZE, this.pool.getStreamBufferCount(), "Should only keep core pool size");
+
+		// Buffers of core pool are reused (and replaced on release)
+		for (int repeat = 0; repeat < 3; repeat++) {
+			Thread reuse = new Thread(() -> {
+				StreamBuffer<ByteBuffer> one = this.pool.getPooledStreamBuffer();
+				StreamBuffer<ByteBuffer> two = this.pool.getPooledStreamBuffer();
+				one.release();
+				two.release();
+			});
+			reuse.start();
+			reuse.join();
+			assertEquals(CORE_POOL_SIZE, this.pool.getStreamBufferCount(), "Should reuse core pool buffers");
+		}
+	}
+
+	/**
+	 * Measures release to (and obtain from) a large core pool. The release should
+	 * not depend on the number of {@link StreamBuffer} instances in the core pool.
+	 */
+	@Test
+	public void releaseToLargeCorePool() throws Exception {
+		final int corePoolSize = 200_000;
+		final int cycles = 20_000;
+		ThreadLocalStreamBufferPool largePool = new ThreadLocalStreamBufferPool(() -> ByteBuffer.allocate(BUFFER_SIZE),
+				0, corePoolSize + 1);
+		long[] nanos = new long[1];
+		Thread thread = new Thread(() -> {
+			// Fill the core pool
+			@SuppressWarnings("unchecked")
+			StreamBuffer<ByteBuffer>[] buffers = new StreamBuffer[corePoolSize];
+			for (int i = 0; i < buffers.length; i++) {
+				buffers[i] = largePool.getPooledStreamBuffer();
+			}
+			for (int i = 0; i < buffers.length; i++) {
+				buffers[i].release();
+			}
+
+			// Obtain and release with the core pool full
+			long start = System.nanoTime();
+			for (int i = 0; i < cycles; i++) {
+				largePool.getPooledStreamBuffer().release();
+			}
+			nanos[0] = System.nanoTime() - start;
+		});
+		thread.start();
+		thread.join();
+		long nanosPerCycle = nanos[0] / cycles;
+		System.out.println("MEASURE ThreadLocalStreamBufferPool core pool of " + corePoolSize + ": " + nanosPerCycle
+				+ " ns per obtain/release");
+		assertTrue(nanosPerCycle < 20_000,
+				"Release should not walk the core pool (" + nanosPerCycle + " ns per obtain/release)");
+	}
+
+	/**
 	 * Ensure same {@link StreamBuffer} returned when only using core.
 	 */
 	@Test

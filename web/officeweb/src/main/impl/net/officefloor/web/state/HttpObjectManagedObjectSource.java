@@ -32,6 +32,9 @@ import net.officefloor.frame.api.managedobject.source.ManagedObjectSource;
 import net.officefloor.frame.api.managedobject.source.impl.AbstractManagedObjectSource;
 import net.officefloor.frame.api.source.PrivateSource;
 import net.officefloor.server.http.HttpHeader;
+import net.officefloor.web.tokenise.HttpRequestTokeniser;
+import net.officefloor.server.http.HttpStatus;
+import net.officefloor.server.http.HttpException;
 import net.officefloor.server.http.HttpRequest;
 import net.officefloor.server.http.ServerHttpConnection;
 import net.officefloor.web.build.HttpObjectParser;
@@ -248,26 +251,21 @@ public class HttpObjectManagedObjectSource<T>
 			}
 			String contentType = header.getValue();
 
-			// Remove parameters to match only on media type
-			int parameterIndex = contentType.indexOf(';');
-			if (parameterIndex != -1) {
-				contentType = contentType.substring(0, parameterIndex);
-			}
-
-			// Search the parsers for matching content type
+			// Search the parsers for matching content type (matching only on media type)
 			for (int i = 0; i < HttpObjectManagedObjectSource.this.parsers.length; i++) {
 				HttpObjectParser<T> parser = HttpObjectManagedObjectSource.this.parsers[i];
 
 				// Determine if can handle content-type
-				if (contentType.equals(parser.getContentType())) {
+				if (HttpRequestTokeniser.isMediaType(contentType, parser.getContentType())) {
 					// Found parser for the object
 					this.httpObject = parser.parse(connection);
 					return; // parsed out the object
 				}
 			}
 
-			// As here, no HTTP object
-			this.httpObject = null;
+			// As here, content sent that is not able to be parsed to the object
+			throw new HttpException(HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+					"Content-Type " + contentType + " is not supported");
 		}
 
 		@Override

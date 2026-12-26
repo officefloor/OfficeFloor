@@ -22,6 +22,8 @@ package net.officefloor.activity.compose.section;
 
 import net.officefloor.activity.compose.ComposeConfiguration;
 import net.officefloor.activity.compose.CompositionConfiguration;
+import net.officefloor.frame.impl.construct.escalation.EscalationFlowFactory;
+import tools.jackson.databind.JsonNode;
 import net.officefloor.activity.compose.FunctionConfiguration;
 import net.officefloor.activity.compose.build.ComposeArchitect;
 import net.officefloor.activity.compose.build.ComposeEmployer;
@@ -57,6 +59,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
@@ -89,32 +92,77 @@ public class ComposeSectionSource extends AbstractSectionSource {
                                    BiConsumer<F, H> link,
                                    Consumer<F> nonConfiguredFlowHandler, BiConsumer<F, String> noHandlerAvailable,
                                    BiConsumer<String, String> extraConfiguredFlowHandler) {
+        link(configuration, compositionConfiguration, flowTypes, getFlowName, getHandler, link,
+                nonConfiguredFlowHandler, noHandlerAvailable, extraConfiguredFlowHandler, null, null);
+    }
 
-        // Create the mapping configuration
-        Map<String, String> mapping = new HashMap<>();
+    /**
+     * <p>
+     * Links flow to handler based on configuration.
+     * <p>
+     * When able to load classes, the flow is an escalation that is handled by the most specific configured
+     * escalation type it is assignable to. The configuration is used before that of the {@link CompositionConfiguration}.
+     *
+     * @param configuration              Configuration of flow to handler function.
+     * @param compositionConfiguration   {@link CompositionConfiguration} for composition escalation handling. Should be <code>null</code> for flow handling.
+     * @param flowTypes                  Flow types.
+     * @param getFlowName                Means to obtain flow name from flow type.
+     * @param getHandler                 Obtains the handler for the configured handler name.
+     * @param link                       Links the flow to the handler.
+     * @param nonConfiguredFlowHandler   Invoked for flows not configured.
+     * @param noHandlerAvailable         Invoked if <code>null</code> handler provided for flow.
+     * @param extraConfiguredFlowHandler Invoked for configuration of a flow that does not exist in the flow types.
+     * @param loadOptionalClass          Loads the {@link Class} by name (<code>null</code> if unknown). May be <code>null</code> to only match by name.
+     * @param usedCompositionEscalation  Invoked with each escalation type of the {@link CompositionConfiguration} able to handle a flow (even if more specific configuration handles it). May be <code>null</code>.
+     * @param <F>                        Flow type.
+     * @param <H>                        Handler type.
+     */
+    public static <F, H> void link(Map<String, String> configuration, CompositionConfiguration compositionConfiguration,
+                                   F[] flowTypes, Function<F, String> getFlowName, Function<String, H> getHandler,
+                                   BiConsumer<F, H> link,
+                                   Consumer<F> nonConfiguredFlowHandler, BiConsumer<F, String> noHandlerAvailable,
+                                   BiConsumer<String, String> extraConfiguredFlowHandler,
+                                   Function<String, Class<?>> loadOptionalClass,
+                                   Consumer<String> usedCompositionEscalation) {
 
-        // Load compose escalation configuration (if available)
-        if (compositionConfiguration != null) {
-            Map<String, String> compositionEscalations = compositionConfiguration.getEscalations();
-            if (compositionEscalations != null) {
-                mapping.putAll(compositionEscalations);
-            }
-        }
+        // Obtain the specific configuration
+        Map<String, String> specific = (configuration != null) ? configuration : Collections.emptyMap();
 
-        // Overwrite with specific configuration
-        if (configuration != null) {
-            mapping.putAll(configuration);
-        }
+        // Obtain the composition escalation configuration (if available)
+        Map<String, String> compositionEscalations = (compositionConfiguration != null) ? compositionConfiguration.getEscalations() : null;
+        Map<String, String> general = (compositionEscalations != null) ? compositionEscalations : Collections.emptyMap();
 
-        // Capture all configured flows to determine extra configured
-        Set<String> trackConfiguration = new HashSet<>(mapping.keySet());
+        // Capture all specific configuration to determine extra configured
+        Set<String> trackConfiguration = new HashSet<>(specific.keySet());
 
         // Configure the links
         for (F flowType : flowTypes) {
             String flowName = getFlowName.apply(flowType);
 
-            // Determine handler
-            String handlerName = mapping.get(flowName);
+            // Flag the composition escalations able to handle the flow (even if not the one to handle it)
+            if (usedCompositionEscalation != null) {
+                for (String generalName : general.keySet()) {
+                    if (matchConfiguredName(flowName, Collections.singleton(generalName), loadOptionalClass) != null) {
+                        usedCompositionEscalation.accept(generalName);
+                    }
+                }
+            }
+
+            // Determine handler (specific configuration before that of the composition)
+            String handlerName = null;
+            String specificName = matchConfiguredName(flowName, specific.keySet(), loadOptionalClass);
+            if (specificName != null) {
+                handlerName = specific.get(specificName);
+                trackConfiguration.remove(specificName);
+
+            } else {
+                String generalName = matchConfiguredName(flowName, general.keySet(), loadOptionalClass);
+                if (generalName != null) {
+                    handlerName = general.get(generalName);
+                }
+            }
+
+            // Link the handler
             if (handlerName == null) {
                 // Handler for flow not configured
                 nonConfiguredFlowHandler.accept(flowType);
@@ -130,21 +178,48 @@ public class ComposeSectionSource extends AbstractSectionSource {
                     // Link flow to handler
                     link.accept(flowType, handler);
                 }
-
-                // Remove as configuration used
-                trackConfiguration.remove(flowName);
             }
         }
 
-        // Flag any extra configurations (in deterministic order)
+        // Flag any extra specific configurations (in deterministic order)
         for (String flowName : new ArrayList<>(trackConfiguration).stream().sorted().toList()) {
-            if ((configuration != null) && (configuration.containsKey(flowName))) {
+            extraConfiguredFlowHandler.accept(flowName, specific.get(flowName));
+        }
+    }
 
-                // Specific configuration not mapped
-                String handlerName = mapping.get(flowName);
-                extraConfiguredFlowHandler.accept(flowName, handlerName);
+    /**
+     * Obtains the configured name that handles the flow.
+     *
+     * @param flowName          Name of the flow. For an escalation, the name of its type.
+     * @param configuredNames   Configured names.
+     * @param loadOptionalClass Loads the {@link Class} by name (<code>null</code> if unknown). May be <code>null</code> to only match by name.
+     * @return Configured name to handle the flow. <code>null</code> if none.
+     */
+    private static String matchConfiguredName(String flowName, Set<String> configuredNames, Function<String, Class<?>> loadOptionalClass) {
+
+        // Same name always matches
+        if (configuredNames.contains(flowName)) {
+            return flowName;
+        }
+
+        // Determine if escalation type
+        Class<?> escalationType = (loadOptionalClass != null) ? loadOptionalClass.apply(flowName) : null;
+        if (escalationType == null) {
+            return null;
+        }
+
+        // Match to the most specific escalation type configured
+        String matchedName = null;
+        Class<?> matchedType = null;
+        for (String configuredName : configuredNames) {
+            Class<?> configuredType = loadOptionalClass.apply(configuredName);
+            if ((configuredType != null) && (configuredType.isAssignableFrom(escalationType))
+                    && ((matchedType == null) || (EscalationFlowFactory.SPECIFIC_TO_GENERIC.compare(configuredType, matchedType) < 0))) {
+                matchedName = configuredName;
+                matchedType = configuredType;
             }
         }
+        return matchedName;
     }
 
     /**
@@ -156,6 +231,16 @@ public class ComposeSectionSource extends AbstractSectionSource {
      * Names of the functions to be accessible externally with handler should function not be configured.
      */
     private final Map<String, Consumer<String>> externalAccessedFunctions = new HashMap<>();
+
+    /**
+     * Names of the <code>composition</code> content that is read, and therefore understood.
+     */
+    private final Set<String> readCompositionContentNames = new HashSet<>();
+
+    /**
+     * Escalation types configured on the <code>composition</code> that are able to handle an escalation.
+     */
+    private final Set<String> usedCompositionEscalations = new HashSet<>();
 
     /**
      * Instantiate.
@@ -176,6 +261,33 @@ public class ComposeSectionSource extends AbstractSectionSource {
         this.externalAccessedFunctions.put(functionName, handleNotConfigured);
     }
 
+    /**
+     * <p>
+     * Flags the <code>composition</code> content is read.
+     * <p>
+     * Content of the <code>composition</code> that is not read by the time this section is sourced is not understood,
+     * so is reported as an issue (rather than being ignored).
+     *
+     * @param contentName Name of the <code>composition</code> content read.
+     */
+    public void addReadCompositionContent(String contentName) {
+        this.readCompositionContentNames.add(contentName);
+    }
+
+    /**
+     * <p>
+     * Flags the escalation type configured on the <code>composition</code> is able to handle an escalation
+     * (even if more specific configuration handles it).
+     * <p>
+     * Escalation types of the <code>composition</code> able to handle nothing by the end of sourcing this section
+     * are reported as an issue.
+     *
+     * @param escalationType Escalation type as configured on the <code>composition</code>.
+     */
+    public void addUsedCompositionEscalation(String escalationType) {
+        this.usedCompositionEscalations.add(escalationType);
+    }
+
     /*
      * ==================== SectionSource ===========================
      */
@@ -187,6 +299,17 @@ public class ComposeSectionSource extends AbstractSectionSource {
 
     @Override
     public void sourceSection(SectionDesigner sectionDesigner, SectionSourceContext sectionSourceContext) throws Exception {
+
+        // Ensure all composition content is understood (in deterministic order)
+        CompositionConfiguration composition = this.composeConfiguration.getComposition();
+        Map<String, JsonNode> compositionContent = (composition != null) ? composition.getAllowOtherMetaData() : null;
+        if (compositionContent != null) {
+            for (String contentName : compositionContent.keySet().stream().sorted().toList()) {
+                if (!this.readCompositionContentNames.contains(contentName)) {
+                    sectionDesigner.addIssue("Unknown composition configuration \"" + contentName + "\"");
+                }
+            }
+        }
 
         // Create the procedure architect
         ProcedureLoader procedureLoader = ProcedureEmployer.employProcedureLoader(sectionDesigner, sectionSourceContext);
@@ -220,6 +343,11 @@ public class ComposeSectionSource extends AbstractSectionSource {
                         functionConfiguration, sectionDesigner, sectionSourceContext,
                         procedureLoader, procedureArchitect, externalObjects);
                 functions.put(functionName, composedFunction);
+
+            } else if (functionConfiguration.getSource() == null) {
+
+                // Nothing configured to provide the function
+                throw sectionDesigner.addIssue("Function " + functionName + " must configure one of class, procedure or source");
 
             } else {
 
@@ -307,7 +435,18 @@ public class ComposeSectionSource extends AbstractSectionSource {
                         sectionDesigner.addIssue("Function " + composedFunctionName + " has escalation " + functionOutput.getOutputName() + " that is configured to unknown function " + handlerName);
                     }, (flowName, handlerName) -> {
                         sectionDesigner.addIssue("Function " + composedFunctionName + " configures escalation " + flowName + " but it does not escalate " + flowName);
-                    });
+                    }, sectionSourceContext::loadOptionalClass, this::addUsedCompositionEscalation);
+        }
+
+        // Ensure all escalations of the composition are able to handle an escalation (in deterministic order)
+        Map<String, String> compositionEscalations = (composition != null) ? composition.getEscalations() : null;
+        if (compositionEscalations != null) {
+            for (String escalationType : compositionEscalations.keySet().stream().sorted().toList()) {
+                if (!this.usedCompositionEscalations.contains(escalationType)) {
+                    sectionDesigner.addIssue("Composition configures escalation " + escalationType + " but "
+                            + ((sectionSourceContext.loadOptionalClass(escalationType) == null) ? "it is an unknown class" : "nothing escalates it"));
+                }
+            }
         }
 
         // Include the start function for external access
@@ -369,33 +508,37 @@ public class ComposeSectionSource extends AbstractSectionSource {
         }
     }
 
-    private static ComposedFunction loadProcedure(String functionName, String className, FunctionConfiguration functionConfiguration,
-                               SectionDesigner sectionDesigner, SectionSourceContext sectionSourceContext,
-                               ProcedureLoader procedureLoader, ProcedureArchitect<SubSection> procedureArchitect,
-                               Map<String, SectionObject> externalObjects) {
-
-        // Ensure the class available
-        sectionSourceContext.loadClass(className);
-
-        // Determine the method name
-        String methodName;
-        Procedure[] procedureOptions = procedureLoader.listProcedures(className);
-        if (procedureOptions != null && procedureOptions.length == 1) {
-            // Use the only method configured
-            methodName = procedureOptions[0].getProcedureName();
-        } else {
-            // Rely on configuration
-            methodName = functionConfiguration.getMethod();
-
-            // Ensure have method name
-            if (methodName == null) {
-                throw sectionDesigner.addIssue("Require configuring method for " + functionName
-                        + " (" + className + ") as it contains multiple public methods ("
-                        + Arrays.stream(procedureOptions).map((procedure) -> procedure.getProcedureName()).collect(Collectors.joining(", ")) + ")");
+    /**
+     * Ensures the keys are not configured, as they are not used by the means providing the function.
+     *
+     * @param functionName    Name of the function.
+     * @param key             Key deciding the means providing the function.
+     * @param sectionDesigner {@link SectionDesigner}.
+     * @param keysAndValues   Pairs of key and its configured value.
+     */
+    private static void ensureNotConfigured(String functionName, String key, SectionDesigner sectionDesigner, String... keysAndValues) {
+        List<String> conflicts = new ArrayList<>();
+        for (int i = 0; i < keysAndValues.length; i += 2) {
+            if (keysAndValues[i + 1] != null) {
+                conflicts.add(keysAndValues[i]);
             }
         }
+        if (!conflicts.isEmpty()) {
+            throw sectionDesigner.addIssue("Function " + functionName + " is configured with " + key
+                    + ", so may not also configure " + String.join(", ", conflicts));
+        }
+    }
 
-        // Load the configuration
+    /**
+     * Loads the properties for the procedure.
+     *
+     * @param functionName          Name of the function.
+     * @param functionConfiguration {@link FunctionConfiguration}.
+     * @param sectionSourceContext  {@link SectionSourceContext}.
+     * @return {@link PropertyList} for the procedure.
+     */
+    private static PropertyList loadProcedureProperties(String functionName, FunctionConfiguration functionConfiguration,
+                                                        SectionSourceContext sectionSourceContext) {
         PropertyList properties = sectionSourceContext.createPropertyList();
 
         // Load procedure properties from context (convention: "{functionName}.procedure.{propertyName}")
@@ -416,6 +559,47 @@ public class ComposeSectionSource extends AbstractSectionSource {
                 }
             }
         }
+        return properties;
+    }
+
+    private static ComposedFunction loadProcedure(String functionName, String className, FunctionConfiguration functionConfiguration,
+                               SectionDesigner sectionDesigner, SectionSourceContext sectionSourceContext,
+                               ProcedureLoader procedureLoader, ProcedureArchitect<SubSection> procedureArchitect,
+                               Map<String, SectionObject> externalObjects) {
+
+        // Ensure the class available
+        sectionSourceContext.loadClass(className);
+
+        // Class is the only means configured to provide the function
+        ensureNotConfigured(functionName, "class", sectionDesigner,
+                "procedure", functionConfiguration.getProcedure(), "resource", functionConfiguration.getResource(),
+                "source", functionConfiguration.getSource(), "location", functionConfiguration.getLocation(),
+                "input", functionConfiguration.getInput());
+
+        // Obtain the method names (overloads and bridge methods list the name again)
+        Procedure[] procedureOptions = procedureLoader.listProcedures(className);
+        List<String> methodNames = (procedureOptions == null) ? List.of()
+                : Arrays.stream(procedureOptions).map(Procedure::getProcedureName).distinct().toList();
+
+        // Determine the method name
+        String methodName = functionConfiguration.getMethod();
+        if (methodName != null) {
+            // Never run a method other than the one configured
+            if (!methodNames.contains(methodName)) {
+                throw sectionDesigner.addIssue("Method " + methodName + " not found for " + functionName
+                        + " (" + className + " has public methods: " + String.join(", ", methodNames) + ")");
+            }
+        } else if (methodNames.size() == 1) {
+            // Use the only method
+            methodName = methodNames.get(0);
+        } else {
+            throw sectionDesigner.addIssue("Require configuring method for " + functionName
+                    + " (" + className + ") as it contains multiple public methods ("
+                    + String.join(", ", methodNames) + ")");
+        }
+
+        // Load the properties
+        PropertyList properties = loadProcedureProperties(functionName, functionConfiguration, sectionSourceContext);
 
         // Determine if next
         String next = functionConfiguration.getNext();
@@ -532,6 +716,11 @@ public class ComposeSectionSource extends AbstractSectionSource {
                                ProcedureLoader procedureLoader, ProcedureArchitect<SubSection> procedureArchitect,
                                Map<String, SectionObject> externalObjects) {
 
+        // Procedure is the only means configured to provide the function
+        ensureNotConfigured(functionName, "procedure", sectionDesigner,
+                "source", functionConfiguration.getSource(), "location", functionConfiguration.getLocation(),
+                "input", functionConfiguration.getInput());
+
         // Resource is optional for custom procedure sources
         String resource = functionConfiguration.getResource();
 
@@ -555,8 +744,8 @@ public class ComposeSectionSource extends AbstractSectionSource {
         String next = functionConfiguration.getNext();
         boolean isNext = ((next != null) && (!next.isEmpty()));
 
-        // Load the procedure
-        PropertyList properties = new PropertyListImpl();
+        // Load the procedure (never dropping the properties configured)
+        PropertyList properties = loadProcedureProperties(functionName, functionConfiguration, sectionSourceContext);
         SubSection procedure = procedureArchitect.addProcedure(functionName, resource, procedureSourceName, methodName, isNext, properties);
 
         // Load the procedure type
@@ -584,6 +773,10 @@ public class ComposeSectionSource extends AbstractSectionSource {
                                SectionDesigner sectionDesigner, SectionSourceContext sectionSourceContext,
                                Map<String, SectionObject> externalObjects) {
 
+        // Section is the only means configured to provide the function
+        ensureNotConfigured(functionName, "source", sectionDesigner,
+                "method", functionConfiguration.getMethod(), "resource", functionConfiguration.getResource());
+
         String sectionSourceClassName = functionConfiguration.getSource();
         String location = functionConfiguration.getLocation();
 
@@ -602,25 +795,26 @@ public class ComposeSectionSource extends AbstractSectionSource {
         // Determine the input to use
         SectionInputType[] inputTypes = sectionType.getSectionInputTypes();
         SectionInputType inputType;
-        String inputName;
-        if (inputTypes.length == 1) {
-            inputType = inputTypes[0];
-            inputName = inputType.getSectionInputName();
-        } else {
-            inputName = functionConfiguration.getInput();
-            if (inputName == null) {
-                throw sectionDesigner.addIssue("Require configuring input for " + functionName
-                        + " (" + sectionSourceClassName + ") as it contains multiple inputs ("
-                        + Arrays.stream(inputTypes).map(SectionInputType::getSectionInputName).collect(Collectors.joining(", ")) + ")");
-            }
+        String inputName = functionConfiguration.getInput();
+        if (inputName != null) {
+            // Never use an input other than the one configured
             final String finalInputName = inputName;
             inputType = Arrays.stream(inputTypes)
                     .filter(it -> finalInputName.equals(it.getSectionInputName()))
                     .findFirst().orElse(null);
             if (inputType == null) {
                 throw sectionDesigner.addIssue("Configured input '" + inputName + "' not found in " + functionName
-                        + " (" + sectionSourceClassName + ")");
+                        + " (" + sectionSourceClassName + " has inputs: "
+                        + Arrays.stream(inputTypes).map(SectionInputType::getSectionInputName).collect(Collectors.joining(", ")) + ")");
             }
+        } else if (inputTypes.length == 1) {
+            // Use the only input
+            inputType = inputTypes[0];
+            inputName = inputType.getSectionInputName();
+        } else {
+            throw sectionDesigner.addIssue("Require configuring input for " + functionName
+                    + " (" + sectionSourceClassName + ") as it contains multiple inputs ("
+                    + Arrays.stream(inputTypes).map(SectionInputType::getSectionInputName).collect(Collectors.joining(", ")) + ")");
         }
 
         // Create the subsection

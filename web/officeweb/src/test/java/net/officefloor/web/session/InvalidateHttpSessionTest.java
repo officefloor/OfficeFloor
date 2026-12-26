@@ -213,7 +213,7 @@ public class InvalidateHttpSessionTest extends AbstractHttpSessionManagedObjectT
 			MockHttpResponse response = this.connection.send(null);
 			assertEquals("Should only be the session cookie", 1, response.getCookies().size());
 			response.assertCookie(
-					MockHttpServer.mockResponseCookie(SESSION_ID_COOKIE_NAME, NEW_SESSION_ID).setExpires(EXPIRE_TIME));
+					AbstractHttpSessionManagedObjectTestCase.sessionCookie(SESSION_ID_COOKIE_NAME, NEW_SESSION_ID, EXPIRE_TIME, false));
 
 		} else {
 			// Ensure HTTP session invalidated (without cause)
@@ -223,7 +223,7 @@ public class InvalidateHttpSessionTest extends AbstractHttpSessionManagedObjectT
 			MockHttpResponse response = this.connection.send(null);
 			assertEquals("Should only be the session cookie", 1, response.getCookies().size());
 			response.assertCookie(
-					MockHttpServer.mockResponseCookie(SESSION_ID_COOKIE_NAME, SESSION_ID).setExpires(Instant.EPOCH));
+					AbstractHttpSessionManagedObjectTestCase.sessionCookie(SESSION_ID_COOKIE_NAME, SESSION_ID, Instant.EPOCH, false));
 		}
 	}
 

@@ -31,6 +31,8 @@ import net.officefloor.frame.api.managedobject.ManagedObject;
 import net.officefloor.frame.test.OfficeFrameTestCase;
 import net.officefloor.frame.util.ManagedObjectSourceStandAlone;
 import net.officefloor.frame.util.ManagedObjectUserStandAlone;
+import net.officefloor.server.http.HttpStatus;
+import net.officefloor.server.http.HttpException;
 import net.officefloor.server.http.EntityUtil;
 import net.officefloor.server.http.ServerHttpConnection;
 import net.officefloor.server.http.mock.MockHttpServer;
@@ -123,6 +125,32 @@ public class HttpObjectManagedObjectSourceTest extends OfficeFrameTestCase {
 		} catch (Exception ex) {
 			assertEquals("Incorrect cause", "No HttpObjectParser available for object " + MockObject.class.getName()
 					+ " for accepting Content-Type unsupported/content", ex.getMessage());
+		}
+	}
+
+	/**
+	 * Ensure the <code>content-type</code> of the request is matched on its media
+	 * type (ignoring parameters, surrounding spaces and case).
+	 */
+	public void testRequestContentTypeVariations() throws Throwable {
+		for (String contentType : new String[] { MOCK_CONTENT_TYPE + ";charset=UTF-8",
+				MOCK_CONTENT_TYPE + " ; charset=UTF-8", " " + MOCK_CONTENT_TYPE + " ", "Application/Mock",
+				"APPLICATION/MOCK; charset=UTF-8" }) {
+			this.doLoadObjectTest(MockObject.class, contentType,
+					(httpObject) -> assertEquals("Incorrect parsed content", "TEST", httpObject.value));
+		}
+	}
+
+	/**
+	 * Ensure request with <code>content-type</code> that is not supported is
+	 * rejected (rather than providing no object).
+	 */
+	public void testRequestContentTypeNotSupported() throws Throwable {
+		try {
+			this.doLoadObjectTest(MockObject.class, "text/unsupported", null);
+			fail("Should not be successful");
+		} catch (HttpException ex) {
+			assertEquals("Incorrect status", HttpStatus.UNSUPPORTED_MEDIA_TYPE, ex.getHttpStatus());
 		}
 	}
 

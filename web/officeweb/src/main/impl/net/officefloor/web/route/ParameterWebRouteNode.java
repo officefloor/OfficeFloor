@@ -27,14 +27,12 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import net.officefloor.frame.api.build.Indexed;
 import net.officefloor.frame.api.function.ManagedFunctionContext;
 import net.officefloor.server.http.HttpMethod;
 import net.officefloor.server.http.ServerHttpConnection;
-import net.officefloor.web.build.HttpValueLocation;
-import net.officefloor.web.state.HttpArgument;
-import net.officefloor.web.tokenise.HttpRequestTokeniser;
 
 /**
  * {@link WebRouteNode} for a path parameter.
@@ -42,6 +40,17 @@ import net.officefloor.web.tokenise.HttpRequestTokeniser;
  * @author Daniel Sagenschneider
  */
 public class ParameterWebRouteNode implements WebRouteNode {
+
+	/**
+	 * Provides unique identifier for each {@link ParameterWebRouteNode}.
+	 */
+	private static final AtomicInteger nextNodeId = new AtomicInteger(0);
+
+	/**
+	 * Identifier of this {@link ParameterWebRouteNode} for the
+	 * {@link WebRouteMatchState}.
+	 */
+	private final int nodeId = nextNodeId.getAndIncrement();
 
 	/**
 	 * Terminating characters for the parameter.
@@ -119,30 +128,36 @@ public class ParameterWebRouteNode implements WebRouteNode {
 		}
 	}
 
-	/**
-	 * Includes the {@link HttpArgument}.
-	 * 
-	 * @param headPathArgument Head {@link HttpArgument}.of arguments.
-	 * @param argumentValue    {@link HttpArgument} value.
-	 * @return Head {@link HttpArgument} of arguments including the argument.
-	 */
-	private HttpArgument includePathArgument(HttpArgument headPathArgument, String argumentValue) {
-		String decodedArgumentValue = HttpRequestTokeniser.decode(argumentValue);
-		HttpArgument argumentIncluded = new HttpArgument(null, decodedArgumentValue, HttpValueLocation.PATH);
-		argumentIncluded.next = headPathArgument;
-		return argumentIncluded;
-	}
-
 	/*
 	 * ======================== WebRouteNode ==================
 	 */
 
 	@Override
-	public WebServicer handle(HttpMethod method, String path, int index, HttpArgument headPathArgument,
-			ServerHttpConnection connection, ManagedFunctionContext<?, Indexed> context) {
+	public WebServicer handle(HttpMethod method, String path, int index, WebRoutePathValue headPathValue,
+			ServerHttpConnection connection, ManagedFunctionContext<?, Indexed> context,
+			WebRouteMatchState matchState) {
 
 		// Capture starting position of parameter value
 		final int parameterStart = index;
+
+		// Determine if already attempted from this position.
+		// (Whether matches from here does not depend on the earlier path. Without
+		// this, the same matching is repeated for each combination of candidate
+		// values of the earlier parameters.)
+		// (First parameter of the path is only attempted the once, so need not
+		// remember its result.)
+		final boolean isRemember = (matchState != null);
+		if (!isRemember) {
+			matchState = new WebRouteMatchState();
+		} else {
+			WebServicer notMatched = matchState.getNotMatched(this.nodeId, parameterStart);
+			if (notMatched != null) {
+				return notMatched;
+			}
+		}
+
+		// Candidate value of the parameter (start of path to current index)
+		final WebRoutePathValue pathValue = new WebRoutePathValue(parameterStart, headPathValue);
 
 		// Loop until match, or end of path
 		while (index < path.length()) {
@@ -155,41 +170,50 @@ public class ParameterWebRouteNode implements WebRouteNode {
 				char terminatingCharacter = this.terminatingCharacters[c];
 				if (character == terminatingCharacter) {
 
-					// Obtain parameter value
-					String parameterValue = path.substring(parameterStart, index);
+					// Candidate parameter value is up to the terminating character
+					// (only decoded if the route matches)
+					pathValue.end = index;
 
 					// Attempt to terminate parameter
 					WebRouteNode[] nodes = this.characterToChildren.get(character);
 					WebServicer servicer = WebServicer.getBestMatch(method, path, index,
-							this.includePathArgument(headPathArgument, parameterValue), connection, context, nodes);
+							pathValue, connection, context, matchState, nodes);
 					if (WebServicer.isMatch(servicer)) {
 						return servicer; // parameter terminated (route matched)
 					}
 				}
 			}
 
+			// Parameter is within the one segment of the path.
+			// (As here, the route does not continue with this segment's end. Leaf
+			// then only matches if the rest is ending '/' characters.)
+			if (character == '/') {
+				break;
+			}
+
 			// Increment for next character
 			index++;
 		}
 
-		// As here, reached end of path
+		// As here, reached end of segment (or path)
 		if (this.leafNode != null) {
 
-			// Ignore trailing '/' characters (also handle / for {path} match)
-			int parameterEnd = index - 1; // last index
-			while ((parameterEnd > parameterStart) && (path.charAt(parameterEnd) == '/')) {
-				parameterEnd--;
-			}
-
-			// Obtain the parameter value (+1 as exclusive)
-			String parameterValue = path.substring(parameterStart, parameterEnd + 1);
+			// Parameter value is the segment
+			pathValue.end = index;
 
 			// Handle by leaf
-			return this.leafNode.handle(method, path, index, this.includePathArgument(headPathArgument, parameterValue),
-					connection, context);
+			WebServicer servicer = this.leafNode.handle(method, path, index, pathValue, connection, context,
+					matchState);
+			if (isRemember && (!WebServicer.isMatch(servicer))) {
+				matchState.setNotMatched(this.nodeId, parameterStart, servicer);
+			}
+			return servicer;
 		}
 
 		// As here, no match
+		if (isRemember) {
+			matchState.setNotMatched(this.nodeId, parameterStart, WebServicer.NO_MATCH);
+		}
 		return WebServicer.NO_MATCH;
 	}
 

@@ -130,7 +130,25 @@ public class FunctionLoopImpl implements FunctionLoop {
 		} catch (Throwable ex) {
 			FunctionState handlerFunction = this.handleOverloadedTeam(function, responsibleTeam, ex);
 			if (handlerFunction != null) {
-				this.delegateFunction(handlerFunction);
+
+				// Determine the team to handle the overload
+				TeamManagement handlerTeam = handlerFunction.getResponsibleTeam();
+				if (handlerTeam == null) {
+					handlerTeam = this.defaultTeam;
+				}
+
+				// Determine if handled by the overloaded team
+				if (handlerTeam.getIdentifier() == responsibleTeam.getIdentifier()) {
+					// Overloaded team is to handle its overload (typically the default team).
+					// Delegating would only have the team reject again (without end).
+					// Therefore, handle with current thread. This also applies the back
+					// pressure to the thread attempting to use the overloaded team.
+					new SafeLoop(handlerFunction, responsibleTeam.getIdentifier()).run();
+
+				} else {
+					// Delegate to the other team to handle
+					this.delegateFunction(handlerFunction);
+				}
 			}
 		}
 	}

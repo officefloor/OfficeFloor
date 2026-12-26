@@ -1,0 +1,5 @@
+service:
+  class: H$Prod
+  next: cons
+cons:
+  class: H$Cons

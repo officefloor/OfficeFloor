@@ -20,6 +20,7 @@
 
 package net.officefloor.server.stream.impl;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -119,6 +120,42 @@ public class BufferPoolServerOutputStreamTest {
 		this.assertBuffers((buffer) -> assertPooledBuffer(buffer, 1, 2, 3, 4),
 				(buffer) -> assertUnpooledBuffer(buffer, 5, 6, 7, 8, 9, 10),
 				(buffer) -> assertPooledBuffer(buffer, 11, 12, 13, 14));
+	}
+
+	/**
+	 * <p>
+	 * Ensure the {@link ByteBuffer} provided is not changed by the server sending
+	 * its content.
+	 * <p>
+	 * The {@link ByteBuffer} is typically cached content that is written for many
+	 * responses. The server sending the content moves the position of the
+	 * {@link ByteBuffer} it is sending. This must not be the position of the
+	 * {@link ByteBuffer} provided. Otherwise, the content is only sent for the
+	 * first response.
+	 */
+	@Test
+	public void byteBufferNotChangedBySending() throws IOException {
+
+		// Cached content written for each response
+		final ByteBuffer cachedContent = ByteBuffer.wrap(new byte[] { 1, 2, 3, 4, 5, 6 });
+
+		// Write the cached content for multiple responses
+		for (int response = 0; response < 3; response++) {
+			this.outputStream.clear();
+			this.outputStream.write(cachedContent);
+
+			// Server sends the content
+			StreamBuffer<ByteBuffer> buffer = this.outputStream.getBuffers();
+			ByteBuffer sendBuffer = buffer.unpooledByteBuffer;
+			byte[] sent = new byte[sendBuffer.remaining()];
+			sendBuffer.get(sent);
+			assertArrayEquals(new byte[] { 1, 2, 3, 4, 5, 6 }, sent, "Incorrect content for response " + response);
+
+			// Cached content should not be changed
+			assertEquals(0, cachedContent.position(), "Should not change position (response " + response + ")");
+			assertEquals(6, cachedContent.remaining(), "Should not change remaining (response " + response + ")");
+		}
+		this.outputStream.clear();
 	}
 
 	/**

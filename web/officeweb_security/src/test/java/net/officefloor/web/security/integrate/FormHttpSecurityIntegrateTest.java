@@ -149,16 +149,21 @@ public class FormHttpSecurityIntegrateTest extends AbstractHttpSecurityIntegrate
 		MockHttpResponse response = this.doRequest("/service", 200, "LOGIN");
 
 		// Send back login credentials and get service page
-		this.doRequest("/login?username=daniel&password=daniel", response, 200, "Serviced for daniel");
+		// (session id is changed on login, so use the cookies of the login)
+		MockHttpResponse login = this.doRequest("/login?username=daniel&password=daniel", response, 200,
+				"Serviced for daniel");
+
+		// Session id before login should not provide access
+		this.doRequest("/service", response, 200, "LOGIN");
 
 		// Request again to ensure stay logged in
-		this.doRequest("/service", response, 200, "Serviced for daniel");
+		this.doRequest("/service", login, 200, "Serviced for daniel");
 
 		// Logout
-		this.doRequest("/logout", response, 200, "LOGOUT");
+		this.doRequest("/logout", login, 200, "LOGOUT");
 
 		// Should require to log in (after the log out)
-		this.doRequest("/service", response, 200, "LOGIN");
+		this.doRequest("/service", login, 200, "LOGIN");
 	}
 
 }

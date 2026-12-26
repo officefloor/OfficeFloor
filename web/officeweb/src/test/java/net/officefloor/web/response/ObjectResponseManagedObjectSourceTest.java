@@ -60,6 +60,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -270,7 +271,7 @@ public class ObjectResponseManagedObjectSourceTest {
 	@Test
 	public void parsingWithSpacing() throws Throwable {
 		MockHttpResponse response = this.doObjectResponse(
-				"\t application/* \t , \t */* \t , application/match \t ; \t q=0.6 ; \t another = value \t ; param",
+				"\t application/* \t ; \t q=0.5 \t , \t */* \t ; q=0.4 , application/match \t ; \t q=0.6 ; \t another = value \t ; param",
 				new MockObject("TEST"), "application/not-match", "application/match");
 		assertResponse(response, "application/match", "{value: 'TEST-1'}");
 	}
@@ -285,6 +286,39 @@ public class ObjectResponseManagedObjectSourceTest {
 				"application/match");
 		assertEquals(201, response.getStatus().getStatusCode(), "Incorrect status");
 		assertResponse(response, "application/match", "{value: 'TEST-0'}");
+	}
+
+	/**
+	 * Ensure sending <code>null</code> (no object) responds with no content.
+	 */
+	@Test
+	public void sendNull() throws Throwable {
+		MockHttpResponse response = this.doObjectResponse("application/match", null, "application/match");
+		assertEquals(204, response.getStatus().getStatusCode(), "Should be no content");
+		assertNull(response.getHeader("content-type"), "Should be no content type");
+		assertEquals("", response.getEntity(null), "Should be no entity");
+	}
+
+	/**
+	 * Ensure sending <code>null</code> (no object) keeps the configured status.
+	 */
+	@Test
+	public void sendNullWithDifferentResponseStatus() throws Throwable {
+		this.httpStatus = HttpStatus.CREATED;
+		MockHttpResponse response = this.doObjectResponse("application/match", null, "application/match");
+		assertEquals(201, response.getStatus().getStatusCode(), "Should keep configured status");
+		assertNull(response.getHeader("content-type"), "Should be no content type");
+		assertEquals("", response.getEntity(null), "Should be no entity");
+	}
+
+	/**
+	 * Ensure sending <code>null</code> (no object) does not require an acceptable
+	 * content type, as there is no content.
+	 */
+	@Test
+	public void sendNullNotMatchAccept() throws Throwable {
+		MockHttpResponse response = this.doObjectResponse("application/not-match", null, "application/match");
+		assertEquals(204, response.getStatus().getStatusCode(), "Should be no content");
 	}
 
 	private static String[] A(String... values) {

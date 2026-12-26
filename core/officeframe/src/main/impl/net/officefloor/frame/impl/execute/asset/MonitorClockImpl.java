@@ -20,7 +20,6 @@
 
 package net.officefloor.frame.impl.execute.asset;
 
-import net.officefloor.frame.api.manage.Office;
 import net.officefloor.frame.internal.structure.MonitorClock;
 
 /**
@@ -30,25 +29,15 @@ import net.officefloor.frame.internal.structure.MonitorClock;
  */
 public class MonitorClockImpl implements MonitorClock {
 
-	/**
-	 * Keeps approximate time for monitoring the {@link Office}.
-	 */
-	private volatile long currentTime = System.currentTimeMillis();
-
-	/**
-	 * Updates the current time.
-	 */
-	public void updateTime() {
-		this.currentTime = System.currentTimeMillis();
-	}
-
 	/*
 	 * ======================== OfficeClock =====================
 	 */
 
 	@Override
 	public long currentTimeMillis() {
-		return this.currentTime;
+		// Actual time (rather than time of last monitoring), as a time that is behind
+		// for the start of a wait has the wait time out early
+		return System.currentTimeMillis();
 	}
 
 }

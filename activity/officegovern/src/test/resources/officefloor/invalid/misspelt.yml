@@ -1,0 +1,2 @@
+govern:
+  class: ${TestClass}$SimpleGovernance

@@ -107,6 +107,19 @@ public class ProcessAwareHttpResponseHeadersTest {
 	}
 
 	/**
+	 * Ensure removing a {@link HttpHeader} that is no longer contained indicates
+	 * not removed (including when there are no {@link HttpHeader} instances).
+	 */
+	@Test
+	public void removeHeaderNotContained() {
+		ProcessAwareHttpResponseHeaders empty = new ProcessAwareHttpResponseHeaders(new MockManagedObjectContext());
+		HttpHeader header = empty.addHeader("name", "value");
+		assertTrue(empty.removeHeader(header), "Should remove header");
+		assertFalse(empty.removeHeader(header), "Header already removed (now empty)");
+		assertFalse(empty.iterator().hasNext(), "Should be no headers");
+	}
+
+	/**
 	 * Ensure can remove {@link HttpHeader} instances by name.
 	 */
 	@Test

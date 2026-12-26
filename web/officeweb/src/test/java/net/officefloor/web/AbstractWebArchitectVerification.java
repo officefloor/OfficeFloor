@@ -50,6 +50,7 @@ import net.officefloor.server.http.HttpException;
 import net.officefloor.server.http.HttpExternalResponse;
 import net.officefloor.server.http.HttpHeader;
 import net.officefloor.server.http.HttpMethod;
+import net.officefloor.server.http.HttpResponseCookie;
 import net.officefloor.server.http.HttpResponse;
 import net.officefloor.server.http.HttpStatus;
 import net.officefloor.server.http.ServerHttpConnection;
@@ -171,7 +172,7 @@ public abstract class AbstractWebArchitectVerification {
      */
     @Test
     public void paramGetRoot() throws Exception {
-        MockHttpResponse response = this.service("GET", "{path}", MockParamSection.class, this.mockRequest("/"));
+        MockHttpResponse response = this.service("GET", "{path+}", MockParamSection.class, this.mockRequest("/"));
         response.assertResponse(200, "/");
     }
 
@@ -187,7 +188,7 @@ public abstract class AbstractWebArchitectVerification {
      */
     @Test
     public void secureParamGetRoot() throws Exception {
-        this.secureService("GET", "{path}", MockParamSection.class, "/", "/");
+        this.secureService("GET", "{path+}", MockParamSection.class, "/", "/");
     }
 
     /**
@@ -195,7 +196,7 @@ public abstract class AbstractWebArchitectVerification {
      */
     @Test
     public void paramNotMatchMethod() throws Exception {
-        MockHttpResponse response = this.service("GET", "{path}", MockParamSection.class,
+        MockHttpResponse response = this.service("GET", "{path+}", MockParamSection.class,
                 this.mockRequest("/").method(HttpMethod.POST).header("accept", "text/html"));
         response.assertResponse(404, "No resource found for " + this.contextUrl("", "/"));
     }
@@ -227,6 +228,28 @@ public abstract class AbstractWebArchitectVerification {
     @Test
     public void securePostRoot() throws Exception {
         this.secureService("POST", "/", MockSection.class, "/", "TEST");
+    }
+
+    /**
+     * Ensure <code>HEAD</code> is serviced as the <code>GET</code> without the
+     * entity.
+     */
+    @Test
+    public void headOfGet() throws Exception {
+        MockHttpResponse response = this.service("GET", "/path", MockSection.class,
+                this.mockRequest("/path").method(HttpMethod.HEAD));
+        response.assertResponse(200, "", "content-length", "4");
+    }
+
+    /**
+     * Ensure <code>OPTIONS</code> provides the allowed {@link HttpMethod}
+     * instances.
+     */
+    @Test
+    public void optionsOfGet() throws Exception {
+        MockHttpResponse response = this.service("GET", "/path", MockSection.class,
+                this.mockRequest("/path").method(HttpMethod.OPTIONS));
+        response.assertResponse(204, "", "Allow", "GET, HEAD, OPTIONS");
     }
 
     /**
@@ -1371,6 +1394,29 @@ public abstract class AbstractWebArchitectVerification {
         response.assertResponse(200, "get=value");
     }
 
+    /**
+     * Ensure the {@link HttpSession} is not created (no cookie sent) when only
+     * read.
+     */
+    @Test
+    public void sessionNotCreatedOnRead() throws Exception {
+
+        // Configure the server
+        this.compile.web((context) -> context.link(false, "/path", MockSessionRead.class));
+        this.officeFloor = this.compile.compileAndOpenOfficeFloor();
+
+        // Send request that only reads the session
+        MockHttpResponse response = this.server.send(this.mockRequest("/path"));
+        response.assertResponse(200, "value=null");
+        assertEquals(0, response.getCookies().size(), "Should not create session (no cookie)");
+    }
+
+    public static class MockSessionRead {
+        public void service(ServerHttpConnection connection, HttpSession session) throws IOException {
+            connection.getResponse().getEntityWriter().write("value=" + session.getAttribute("name"));
+        }
+    }
+
     @HttpSessionStateful
     public static class SessionObject implements Serializable {
         private static final long serialVersionUID = 1L;
@@ -1425,6 +1471,61 @@ public abstract class AbstractWebArchitectVerification {
         MockHttpRequestBuilder redirectRequest = this.mockRequest("/path").cookies(response);
         response = this.server.send(redirectRequest);
         response.assertResponse(200, "Parameter=value");
+    }
+
+    /**
+     * Ensure the state of the original request is applied only once (the cookie
+     * is expired and the state is removed from the {@link HttpSession}).
+     */
+    @Test
+    public void redirectStateUsedOnce() throws Exception {
+
+        // Configure the server
+        this.compile.web((context) -> {
+            OfficeArchitect office = context.getOfficeArchitect();
+            WebArchitect web = context.getWebArchitect();
+            HttpUrlContinuation continuation = context.link(false, "/path", MockQueryParameter.class);
+            OfficeSection section = context.addSection("REDIRECT", MockRedirect.class);
+            office.link(web.getHttpInput(false, "POST", "/redirect").getInput(),
+                    section.getOfficeSectionInput("service"));
+            office.link(section.getOfficeSectionOutput("redirect"), continuation.getRedirect(null));
+        });
+        this.officeFloor = this.compile.compileAndOpenOfficeFloor();
+
+        // Send request that provides redirect
+        MockHttpResponse redirect = this.server.send(this.mockRequest("/redirect?param=value").method(HttpMethod.POST));
+        redirect.assertResponse(303, "", "location", this.contextUrl("", "/path"));
+
+        // Follow the redirect (state of original request applied)
+        MockHttpResponse response = this.server.send(this.mockRequest("/path").cookies(redirect));
+        response.assertResponse(200, "Parameter=value");
+
+        // Ensure the redirect cookie is expired
+        HttpResponseCookie expired = response.getCookie("ofr");
+        assertNotNull(expired, "Should expire the redirect cookie");
+        assertEquals(0, expired.getMaxAge(), "Redirect cookie should be expired");
+        assertEquals(this.contextUrl("", "/path"), expired.getPath(), "Must expire cookie of same path");
+
+        // Ensure state not applied again (even if the cookie is sent again)
+        response = this.server.send(this.mockRequest("/path").cookies(redirect));
+        response.assertResponse(200, "Parameter=null");
+        assertNull(response.getCookie("ofr"), "Nothing further to expire");
+    }
+
+    /**
+     * Ensure a redirect cookie without the state of an original request (such as
+     * after the {@link HttpSession} expires) has the request serviced as it is.
+     */
+    @Test
+    public void redirectCookieWithoutState() throws Exception {
+
+        // Configure the server
+        this.compile.web((context) -> context.link(false, "/path", MockQueryParameter.class));
+        this.officeFloor = this.compile.compileAndOpenOfficeFloor();
+
+        // Request with redirect cookie, but no state
+        MockHttpResponse response = this.server.send(this.mockRequest("/path?param=request").cookie("ofr", "1"));
+        response.assertResponse(200, "Parameter=request");
     }
 
     /**

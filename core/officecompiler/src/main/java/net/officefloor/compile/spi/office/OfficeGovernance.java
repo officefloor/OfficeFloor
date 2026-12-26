@@ -49,4 +49,21 @@ public interface OfficeGovernance extends PropertyConfigurable, OfficeResponsibi
 	 * Enables auto-wiring the {@link GovernerableManagedObject} instances.
 	 */
 	void enableAutoWireExtensions();
+
+	/**
+	 * Obtains the {@link OfficeGovernanceFlow} to link the handling of the flow.
+	 * 
+	 * @param flowName Name of the flow of the {@link Governance}.
+	 * @return {@link OfficeGovernanceFlow}.
+	 */
+	OfficeGovernanceFlow getOfficeGovernanceFlow(String flowName);
+
+	/**
+	 * Obtains the {@link OfficeGovernanceEscalation} to link the handling of the
+	 * escalation.
+	 * 
+	 * @param escalationType Type of escalation from the {@link Governance}.
+	 * @return {@link OfficeGovernanceEscalation}.
+	 */
+	OfficeGovernanceEscalation getOfficeGovernanceEscalation(String escalationType);
 }

@@ -73,6 +73,12 @@ public class ThreadLocalStreamBufferPool extends AbstractStreamBufferPool<ByteBu
 	private Deque<StreamBuffer<ByteBuffer>> corePool = new ConcurrentLinkedDeque<>();
 
 	/**
+	 * Number of {@link StreamBuffer} instances in (or being added to) the core
+	 * pool. Kept as {@link ConcurrentLinkedDeque#size()} walks the whole core pool.
+	 */
+	private final AtomicInteger corePoolSize = new AtomicInteger(0);
+
+	/**
 	 * <p>
 	 * Instantiate with details of pool sizes.
 	 * <p>
@@ -121,16 +127,20 @@ public class ThreadLocalStreamBufferPool extends AbstractStreamBufferPool<ByteBu
 	 */
 	private void releaseToCorePool(StreamBuffer<ByteBuffer> buffer) {
 
-		// Determine if release (keep approximate core pool size)
-		if (this.corePool.size() < this.maxCorePoolSize) {
-
-			// Released to core pool
-			this.corePool.push(buffer);
-			return;
+		// Determine if release (reserving the space in the core pool)
+		for (;;) {
+			int size = this.corePoolSize.get();
+			if (size >= this.maxCorePoolSize) {
+				// Allow buffer to be garbage collected (too many buffers)
+				this.bufferCount.decrementAndGet();
+				return;
+			}
+			if (this.corePoolSize.compareAndSet(size, size + 1)) {
+				// Released to core pool
+				this.corePool.push(buffer);
+				return;
+			}
 		}
-
-		// Allow buffer to be garbage collected (too many buffers)
-		this.bufferCount.decrementAndGet();
 	}
 
 	/**
@@ -179,6 +189,7 @@ public class ThreadLocalStreamBufferPool extends AbstractStreamBufferPool<ByteBu
 		// No thread buffers, so attempt core pool
 		StreamBuffer<ByteBuffer> pooledBuffer = this.corePool.poll();
 		if (pooledBuffer != null) {
+			this.corePoolSize.decrementAndGet();
 
 			// Clear buffer, so reset for use
 			BufferJvmFix.clear(pooledBuffer.pooledBuffer);
@@ -199,7 +210,9 @@ public class ThreadLocalStreamBufferPool extends AbstractStreamBufferPool<ByteBu
 		this.maxCorePoolSize = 0;
 
 		// Release reference to allow GC of core pooled buffers
-		this.corePool.clear();
+		while (this.corePool.poll() != null) {
+			this.corePoolSize.decrementAndGet();
+		}
 	}
 
 	/**

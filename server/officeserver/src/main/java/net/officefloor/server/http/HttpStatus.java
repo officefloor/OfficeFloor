@@ -489,7 +489,7 @@ public class HttpStatus {
 	 */
 	private HttpStatus(int statusCode, String statusMessage, HttpStatusEnum httpStatusEnum) {
 		this.statusCode = statusCode;
-		this.statusMessage = statusMessage;
+		this.statusMessage = HttpContentValidator.validateValue(statusMessage, "HTTP status message");
 		this.byteContent = (this.statusCode + " " + this.statusMessage).getBytes(ServerHttpConnection.HTTP_CHARSET);
 		this.httpStatusEnum = httpStatusEnum;
 	}

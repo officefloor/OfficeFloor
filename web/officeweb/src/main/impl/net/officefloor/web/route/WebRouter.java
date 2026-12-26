@@ -291,7 +291,8 @@ public class WebRouter {
 		String requestUri = request.getUri();
 
 		// Obtain the best matching
-		return WebServicer.getBestMatch(method, requestUri, 0, null, connection, managedFunctionContext, this.nodes);
+		return WebServicer.getBestMatch(method, requestUri, 0, null, connection, managedFunctionContext, null,
+				this.nodes);
 	}
 
 }

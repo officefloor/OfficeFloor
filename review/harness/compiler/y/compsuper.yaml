@@ -1,0 +1,8 @@
+composition:
+  escalations:
+    java.lang.Exception: io
+    java.io.IOExceptoin: io
+service:
+  class: H$Thrower
+io:
+  class: H$IoH

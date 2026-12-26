@@ -226,7 +226,8 @@ public abstract class StreamBuffer<B> {
 
 		// Write sign
 		if (value < 0) {
-			writeByte(MINUS, writeBuffer, bufferPool);
+			// (sign may be written to a new buffer, so continue from that buffer)
+			writeBuffer = writeByte(MINUS, writeBuffer, bufferPool);
 
 			// Make positive to write digits
 			value = -value;

@@ -25,6 +25,8 @@ import java.util.List;
 import java.util.function.Function;
 
 import net.officefloor.frame.test.OfficeFrameTestCase;
+import net.officefloor.server.http.HttpStatus;
+import net.officefloor.server.http.HttpException;
 import net.officefloor.server.http.HttpHeader;
 import net.officefloor.server.http.mock.MockHttpRequestBuilder;
 import net.officefloor.server.http.mock.MockHttpServer;
@@ -150,13 +152,90 @@ public class AcceptNegotiatorBuilderTest {
     }
 
     /**
+     * Ensure an accept type without <code>q</code> is of the highest priority.
+     */
+    @Test
+    public void noQIsHighestPriority() throws Exception {
+        this.doSpecificAndGenericTest("application/match",
+                this.request("application/match,application/not-match;q=0.9"), "application/not-match",
+                "application/match");
+        this.doSpecificAndGenericTest("application/match",
+                this.request("application/not-match;q=0.9,application/match"), "application/not-match",
+                "application/match");
+    }
+
+    /**
+     * Ensure the <code>q</code> of the most specific accept type applies (not
+     * that of a wildcard also matching).
+     */
+    @Test
+    public void mostSpecificQApplies() throws Exception {
+        this.doTest("text/second", this.request("text/first;q=0.1,text/*"), "text/first", "text/second");
+        this.doTest("text/second", this.request("text/*;q=0.1,text/second;q=0.5,*/*;q=0.2"), "text/first",
+                "text/second", "other/type");
+        this.doTest("other/type", this.request("text/*;q=0.1,*/*;q=0.2"), "text/first", "other/type");
+    }
+
+    /**
+     * Ensure <code>q</code> of zero is not acceptable.
+     */
+    @Test
+    public void zeroQNotAcceptable() throws Exception {
+        this.doSpecificAndGenericTest(null, this.request("application/match;q=0"), "application/match");
+        this.doTest("text/second", this.request("text/first;q=0,*/*"), "text/first", "text/second");
+        this.doTest(null, this.request("text/first;q=0.0,text/*"), "text/first");
+    }
+
+    /**
+     * Ensure <code>q</code> is compared by its value.
+     */
+    @Test
+    public void qComparedByValue() throws Exception {
+        this.doSpecificAndGenericTest("application/match",
+                this.request("application/not-match;q=0.9,application/match;q=1.0"), "application/not-match",
+                "application/match");
+        this.doSpecificAndGenericTest("application/match",
+                this.request("application/match;q=1,application/not-match;q=1.000"), "application/not-match",
+                "application/match");
+        this.doSpecificAndGenericTest("application/match",
+                this.request("application/not-match;q=.5,application/match;q=0.75"), "application/not-match",
+                "application/match");
+    }
+
+    /**
+     * Ensure invalid <code>q</code> is rejected.
+     */
+    @Test
+    public void invalidQ() throws Exception {
+        for (String q : new String[]{"abc", "2", "1.5", "-1", "0.1234", "1.001", "0.5x", "."}) {
+            try {
+                this.doTest(null, this.request("application/match;q=" + q + ";other=param"), "application/match");
+                fail("Should not be successful: " + q);
+            } catch (HttpException ex) {
+                assertEquals(HttpStatus.BAD_REQUEST, ex.getHttpStatus(), "Incorrect status for " + q);
+            }
+        }
+    }
+
+    /**
+     * Ensure the last accept type is used when followed by a comma.
+     */
+    @Test
+    public void trailingComma() throws Exception {
+        this.doSpecificAndGenericTest("application/match", this.request("application/match,"),
+                "application/not-match", "application/match");
+        this.doSpecificAndGenericTest("application/match", this.request("application/match;q=0.5, "),
+                "application/not-match", "application/match");
+    }
+
+    /**
      * Ensure can parse out values with spacing.
      */
     @Test
     public void parsingWithSpacing() throws Exception {
         this.doSpecificAndGenericTest("application/match",
                 this.request(
-                        "\t application/* \t , \t */* \t , application/match \t ; \t q=0.6 ; \t another = value \t ; param"),
+                        "\t application/* \t ; \t q=0.5 \t , \t */* \t ; q=0.4 , application/match \t ; \t q=0.6 ; \t another = value \t ; param"),
                 "application/not-match", "application/match");
     }
 

@@ -68,21 +68,33 @@ public class ClassProcedureSource implements ProcedureSource {
 		// Obtain the class
 		Class<?> clazz = context.getResource();
 
-		// Find the method
+		// Find the method (bridge methods are of the compiler, not another method)
 		String methodName = context.getProcedureName();
+		Method found = null;
+		int count = 0;
 		for (Method method : clazz.getMethods()) {
-			if (method.getName().equals(methodName)) {
-
-				// Found the method
-
-				// Determine if static
-				if (Modifier.isStatic(method.getModifiers())) {
-					context.setMethodObjectInstanceFactory(null); // static
-				}
-
-				// Return the method
-				return method;
+			if (method.getName().equals(methodName) && (!method.isBridge())) {
+				found = method;
+				count++;
 			}
+		}
+
+		// Never choose between methods of the same name
+		if (count > 1) {
+			throw new Exception("Method " + methodName + " is overloaded on " + clazz.getName() + " (" + count
+					+ " methods of that name), so unable to determine which to use");
+		}
+
+		// Determine if found the method
+		if (found != null) {
+
+			// Determine if static
+			if (Modifier.isStatic(found.getModifiers())) {
+				context.setMethodObjectInstanceFactory(null); // static
+			}
+
+			// Return the method
+			return found;
 		}
 
 		// Unable to find the method

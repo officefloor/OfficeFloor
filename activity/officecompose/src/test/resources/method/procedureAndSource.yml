@@ -1,0 +1,4 @@
+function:
+  resource: mock-resource
+  procedure: MockCustom
+  source: net.officefloor.activity.compose.MockSectionSource

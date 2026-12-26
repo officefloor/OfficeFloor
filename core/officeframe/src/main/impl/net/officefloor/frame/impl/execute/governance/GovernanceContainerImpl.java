@@ -331,10 +331,15 @@ public class GovernanceContainerImpl<E, F extends Enum<F>> implements Governance
 				// Easy access to container
 				GovernanceContainerImpl<E, F> container = GovernanceContainerImpl.this;
 
-				// Ensure have governance
-				if (container.governance == null) {
-					container.governance = container.metaData.getGovernanceFactory().createGovernance();
+				// Do nothing if already active.
+				// (Registered managed objects are already governed. Governing them
+				// again would have the governance manage each of them twice.)
+				if (container.governance != null) {
+					return null;
 				}
+
+				// Create the governance
+				container.governance = container.metaData.getGovernanceFactory().createGovernance();
 
 				// Activate governance for each registered managed object
 				RegisteredGovernanceEntry registered = container.registeredGovernances.getHead();
@@ -359,8 +364,13 @@ public class GovernanceContainerImpl<E, F extends Enum<F>> implements Governance
 				// Easy access to container
 				GovernanceContainerImpl<E, F> container = GovernanceContainerImpl.this;
 
-				// Enforce the governance
+				// Do nothing if not active (as nothing to enforce)
 				Governance<? super E, F> governance = container.governance;
+				if (governance == null) {
+					return null;
+				}
+
+				// Enforce the governance
 				container.governance = null;
 				governance.enforceGovernance(context);
 
@@ -379,8 +389,13 @@ public class GovernanceContainerImpl<E, F extends Enum<F>> implements Governance
 				// Easy access to container
 				GovernanceContainerImpl<E, F> container = GovernanceContainerImpl.this;
 
-				// Disregard the governance
+				// Do nothing if not active (as nothing to disregard)
 				Governance<? super E, F> governance = container.governance;
+				if (governance == null) {
+					return null;
+				}
+
+				// Disregard the governance
 				container.governance = null;
 				governance.disregardGovernance(context);
 

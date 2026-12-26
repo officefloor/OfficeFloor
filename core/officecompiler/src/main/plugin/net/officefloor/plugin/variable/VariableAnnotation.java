@@ -58,14 +58,39 @@ public class VariableAnnotation {
 	private final String type;
 
 	/**
-	 * Instantiate.
+	 * Indicates if reads the {@link Var}.
+	 */
+	private final boolean isRead;
+
+	/**
+	 * Indicates if writes the {@link Var}.
+	 */
+	private final boolean isWrite;
+
+	/**
+	 * Instantiate for use not known to only read or only write the {@link Var} (so
+	 * is considered to do both).
 	 * 
 	 * @param name Name for the {@link Var}.
 	 * @param type Type for the {@link Var}.
 	 */
 	public VariableAnnotation(String name, String type) {
+		this(name, type, true, true);
+	}
+
+	/**
+	 * Instantiate.
+	 * 
+	 * @param name    Name for the {@link Var}.
+	 * @param type    Type for the {@link Var}.
+	 * @param isRead  Indicates if reads the {@link Var}.
+	 * @param isWrite Indicates if writes the {@link Var}.
+	 */
+	public VariableAnnotation(String name, String type, boolean isRead, boolean isWrite) {
 		this.name = name;
 		this.type = type;
+		this.isRead = isRead;
+		this.isWrite = isWrite;
 	}
 
 	/**
@@ -84,6 +109,24 @@ public class VariableAnnotation {
 	 */
 	public String getVariableType() {
 		return this.type;
+	}
+
+	/**
+	 * Indicates if reads the {@link Var}.
+	 * 
+	 * @return <code>true</code> if reads the {@link Var}.
+	 */
+	public boolean isRead() {
+		return this.isRead;
+	}
+
+	/**
+	 * Indicates if writes the {@link Var}.
+	 * 
+	 * @return <code>true</code> if writes the {@link Var}.
+	 */
+	public boolean isWrite() {
+		return this.isWrite;
 	}
 
 }

@@ -520,7 +520,7 @@ public class StreamBufferByteSequence implements ByteSequence, CharSequence {
 		switch (hi) {
 		case 0x30: // '0'
 			// Digits (low value correct)
-			if (low > 10) {
+			if (low > 9) { // ':' through to '?'
 				throw invalidDecodeExceptionFactory
 						.apply("Invalid encoded character " + Character.toString((char) value));
 			}
@@ -635,16 +635,27 @@ public class StreamBufferByteSequence implements ByteSequence, CharSequence {
 	}
 
 	/**
+	 * <p>
 	 * Obtains this {@link ByteSequence} as a <code>long</code> value.
+	 * <p>
+	 * The value is never altered to fit within a <code>long</code>. Should the
+	 * digits be for a value beyond the range of a <code>long</code>, this fails
+	 * rather than wrapping around (or otherwise changing) the value.
 	 * 
-	 * @param <T>                          Invalid digit {@link Exception} type.
+	 * @param <T>                          {@link Exception} type.
 	 * @param invalidDigitExceptionFactory {@link Function} to create an
 	 *                                     {@link Throwable} should there be an
 	 *                                     invalid HTTP digit.
+	 * @param beyondLongExceptionFactory   {@link Supplier} to create an
+	 *                                     {@link Throwable} should all be digits,
+	 *                                     but the value is beyond the range of a
+	 *                                     <code>long</code>.
 	 * @return <code>long</code> value.
-	 * @throws T If invalid value to convert to long.
+	 * @throws T If invalid value to convert to long, or the value is beyond the
+	 *           range of a <code>long</code>.
 	 */
-	public <T extends Throwable> long toLong(Function<Character, T> invalidDigitExceptionFactory) throws T {
+	public <T extends Throwable> long toLong(Function<Character, T> invalidDigitExceptionFactory,
+			Supplier<T> beyondLongExceptionFactory) throws T {
 
 		// Obtain the HTTP sequence
 		CharSequence httpSequence = this.getHttpCharSequence();
@@ -652,6 +663,7 @@ public class StreamBufferByteSequence implements ByteSequence, CharSequence {
 
 		// Add bytes to create long
 		long value = 0;
+		boolean isBeyondLong = false;
 		for (int i = 0; i < charLength; i++) {
 
 			// Obtain the character
@@ -663,9 +675,21 @@ public class StreamBufferByteSequence implements ByteSequence, CharSequence {
 				throw invalidDigitExceptionFactory.apply(digit);
 			}
 
+			// Determine if digit takes value beyond a long
+			// (continue on to still ensure remaining characters are digits)
+			if (isBeyondLong || (value > ((Long.MAX_VALUE - digit) / 10))) {
+				isBeyondLong = true;
+				continue;
+			}
+
 			// Add the digit to the value
 			value *= 10;
 			value += digit;
+		}
+
+		// Never provide value that is not the value of the digits
+		if (isBeyondLong) {
+			throw beyondLongExceptionFactory.get();
 		}
 
 		// Return the long value

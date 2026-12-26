@@ -91,6 +91,10 @@ public class GovernanceEmployer {
             GovernConfiguration governConfiguration = context.getConfiguration();
             GovernanceConfiguration configuration = governConfiguration.getGovernance();
 
+            if (configuration == null) {
+                throw officeArchitect.addIssue("Must configure governance for " + governanceName);
+            }
+
             // Determine if class
             String className = configuration.getClassName();
             if (className != null) {
@@ -102,12 +106,24 @@ public class GovernanceEmployer {
                 // Load governance type
                 PropertyList propertyList = officeContext.createPropertyList();
                 propertyList.addProperty(ClassGovernanceSource.CLASS_NAME_PROPERTY_NAME).setValue(className);
+
+                // Provide the properties (never dropping the properties configured)
+                Map<String, String> properties = configuration.getProperties();
+                if (properties != null) {
+                    properties.forEach((name, value) -> {
+                        governance.addProperty(name, value);
+                        propertyList.addProperty(name).setValue(value);
+                    });
+                }
                 governanceType = officeContext.loadGovernanceType(governanceName, ClassGovernanceSource.class.getName(), propertyList);
 
             } else {
 
                 // Load the source based governance
                 String source = configuration.getSource();
+                if (source == null) {
+                    throw officeArchitect.addIssue("Must configure class or source for governance " + governanceName);
+                }
                 governance = officeArchitect.addOfficeGovernance(governanceName, source);
                 Map<String, String> properties = configuration.getProperties();
                 PropertyList propertyList = officeContext.createPropertyList();
@@ -131,7 +147,7 @@ public class GovernanceEmployer {
 
                 @Override
                 public void link(GovernanceFlowType<?> flowType, OfficeSectionInput handler) {
-                    // TODO support mapping flows
+                    officeArchitect.link(governance.getOfficeGovernanceFlow(flowType.getFlowName()), handler);
                 }
 
                 @Override
@@ -152,7 +168,7 @@ public class GovernanceEmployer {
 
                 @Override
                 public void link(GovernanceEscalationType flowType, OfficeSectionInput handler) {
-                    // TODO support mapping escalations
+                    officeArchitect.link(governance.getOfficeGovernanceEscalation(flowType.getEscalationType().getName()), handler);
                 }
 
                 @Override

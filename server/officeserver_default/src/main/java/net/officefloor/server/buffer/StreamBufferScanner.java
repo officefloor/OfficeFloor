@@ -184,17 +184,12 @@ public class StreamBufferScanner {
 		if (remaining >= 8) {
 
 			/*
-			 * Buffer contains enough data to read in the full long. Therefore determine
-			 * whether have data to read in the full long in one go (avoid extra build steps
-			 * below, if just built a short or byte). Two scenarios are:
-			 * 
-			 * 1) No previous build of shorter content, so read in entire long from scan
-			 * start
-			 * 
-			 * 2) Or, have already read in some bytes to buffer, so need to ensure those
-			 * bytes are in current buffer for full read
+			 * Buffer contains enough data to read in the full long. May only read it
+			 * directly if no bytes of the long are already built. Otherwise, the bytes
+			 * already built are before the scan start, so reading from the scan start
+			 * would miss them. They are instead appended to below.
 			 */
-			if ((this.bufferLongByteCount == 0) || (this.bufferLongByteCount < this.currentBufferScanStart)) {
+			if (this.bufferLongByteCount == 0) {
 
 				// Obtain the bytes directly from buffer
 				long returnBytes = data.getLong(this.currentBufferScanStart);
@@ -448,10 +443,17 @@ public class StreamBufferScanner {
 	/**
 	 * Scans a specific number of bytes.
 	 * 
-	 * @param numberOfBytes Number of bytes to scan.
+	 * @param numberOfBytes Number of bytes to scan. Must not be negative.
 	 * @return {@link StreamBufferByteSequence} to the scanned bytes.
+	 *         <code>null</code> if further bytes are required.
+	 * @throws IllegalArgumentException If negative number of bytes.
 	 */
 	public StreamBufferByteSequence scanBytes(long numberOfBytes) {
+
+		// Never scan backwards (would provide bytes already scanned)
+		if (numberOfBytes < 0) {
+			throw new IllegalArgumentException("Can not scan negative number of bytes (" + numberOfBytes + ")");
+		}
 
 		// Determine remaining bytes required
 		long requiredBytes = numberOfBytes - this.previousBuffersByteCount;

@@ -61,6 +61,7 @@ import net.officefloor.compile.spi.section.SectionOutput;
 import net.officefloor.compile.spi.section.SubSection;
 import net.officefloor.compile.spi.section.source.SectionSourceContext;
 import net.officefloor.frame.api.escalate.Escalation;
+import net.officefloor.frame.impl.construct.escalation.EscalationFlowFactory;
 import net.officefloor.model.ConnectionModel;
 import net.officefloor.model.impl.repository.ModelRepositoryImpl;
 
@@ -656,18 +657,9 @@ public class ActivityLoaderImpl implements ActivityLoader {
 				catchList.add(new Catch(exceptionType, exceptionModel));
 			}
 
-			// Sort and specify the catches
-			catchList.sort((a, b) -> {
-				if (a.escalationType.equals(b.escalationType)) {
-					return 0; // same
-				} else if (a.escalationType.isAssignableFrom(b.escalationType)) {
-					return 1;
-				} else if (b.escalationType.isAssignableFrom(a.escalationType)) {
-					return -1;
-				} else {
-					return 0; // no relationship, so consider same
-				}
-			});
+			// Sort so the most specific catch handles the escalation
+			catchList.sort(
+					(a, b) -> EscalationFlowFactory.SPECIFIC_TO_GENERIC.compare(a.escalationType, b.escalationType));
 			this.catches = catchList.toArray(new Catch[catchList.size()]);
 		}
 

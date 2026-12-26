@@ -20,7 +20,9 @@
 
 package net.officefloor.frame.api.build;
 
+import net.officefloor.frame.api.function.AsynchronousFlow;
 import net.officefloor.frame.api.manage.Office;
+import net.officefloor.frame.api.managedobject.AsynchronousManagedObject;
 import net.officefloor.frame.api.managedobject.ManagedObject;
 import net.officefloor.frame.api.managedobject.function.ManagedObjectFunctionEnhancer;
 import net.officefloor.frame.api.managedobject.pool.ManagedObjectPoolFactory;
@@ -64,8 +66,12 @@ public interface ManagedObjectBuilder<F extends Enum<F>> {
 	 * <li>to source the {@link ManagedObject}</li>
 	 * <li>have asynchronous operations on the {@link ManagedObject} complete</li>
 	 * </ol>
+	 * <p>
+	 * If not specified (or not positive), the default {@link AsynchronousFlow}
+	 * timeout of the {@link Office} using the {@link ManagedObject} is used. Note
+	 * that an {@link AsynchronousManagedObject} must have the timeout specified.
 	 *
-	 * @param timeout Timeout.
+	 * @param timeout Timeout in milliseconds.
 	 */
 	void setTimeout(long timeout);
 

@@ -30,6 +30,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.IOException;
+import java.util.logging.Logger;
+import java.util.logging.LogRecord;
+import java.util.logging.Level;
+import java.util.logging.Handler;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.List;
+import java.util.ArrayList;
 import java.io.InputStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -477,6 +484,186 @@ public class ProcessAwareHttpResponseTest implements HttpResponseWriter<ByteBuff
 	}
 
 	/**
+	 * Ensure the {@link ServerWriter} kept across a reset writes only the content
+	 * after the reset (text before the reset is not sent, text after is not
+	 * lost).
+	 */
+	@Test
+	public void resetWithRetainedWriter() throws IOException {
+
+		// Write text that is not yet flushed
+		this.response.setContentType("text/html", Charset.forName("UTF-16"));
+		ServerWriter writer = this.response.getEntityWriter();
+		writer.write("PARTIAL");
+
+		// Reset, then continue with the same writer
+		this.response.reset();
+		assertSame(writer, this.response.getEntityWriter(), "Should be same writer after reset");
+		writer.write("NEW");
+
+		// Send response
+		this.response.flushResponseToHttpResponseWriter(null);
+
+		// Ensure only the text after the reset (in the reset charset)
+		assertEquals(HttpStatus.OK, this.status, "Incorrect status");
+		assertEquals("text/plain", this.contentType.getValue(), "Incorrect content-type");
+		assertEquals(3, this.contentLength, "Incorrect content-length");
+		MockStreamBufferPool.releaseStreamBuffers(this.contentHeadStreamBuffer);
+		assertEquals("NEW", MockStreamBufferPool.getContent(this.contentHeadStreamBuffer,
+				ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET), "Incorrect content");
+	}
+
+	/**
+	 * Ensure flushing the {@link ServerWriter} kept across a reset does not send
+	 * the text from before the reset.
+	 */
+	@Test
+	public void resetWithRetainedWriterThenFlush() throws IOException {
+
+		// Write text that is not yet flushed
+		ServerWriter writer = this.response.getEntityWriter();
+		writer.write("PARTIAL");
+
+		// Reset (flush with nothing written is nothing sent)
+		this.response.reset();
+		writer.flush();
+		assertFalse(this.bufferPool.isActiveBuffers(), "Should be no content from before the reset");
+
+		// Able to change the content type, as no text since reset
+		this.response.setContentType("application/json", null);
+
+		// Continue with the same writer
+		writer.write("NEW");
+		writer.flush();
+
+		// Send response
+		this.response.flushResponseToHttpResponseWriter(null);
+
+		// Ensure only the text after the reset
+		assertEquals("application/json", this.contentType.getValue(), "Incorrect content-type");
+		MockStreamBufferPool.releaseStreamBuffers(this.contentHeadStreamBuffer);
+		assertEquals("NEW", MockStreamBufferPool.getContent(this.contentHeadStreamBuffer,
+				ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET), "Incorrect content");
+	}
+
+	/**
+	 * Ensure the {@link HttpEscalationHandler} is able to write the error with
+	 * the {@link ServerWriter} obtained before the failure.
+	 */
+	@Test
+	public void escalationWithRetainedWriter() throws IOException {
+
+		// Write text that is not yet flushed
+		ServerWriter writer = this.response.getEntityWriter();
+		writer.write("PARTIAL");
+
+		// Handle escalation with the same writer
+		this.response.setEscalationHandler((context) -> {
+			writer.write("ERROR");
+			return true;
+		});
+		this.response.flushResponseToHttpResponseWriter(new Exception("TEST"));
+
+		// Ensure only the error is sent
+		assertSame(HttpStatus.INTERNAL_SERVER_ERROR, this.status, "Incorrect status");
+		assertEquals("text/plain", this.contentType.getValue(), "Incorrect content-type");
+		MockStreamBufferPool.releaseStreamBuffers(this.contentHeadStreamBuffer);
+		assertEquals("ERROR", MockStreamBufferPool.getContent(this.contentHeadStreamBuffer,
+				ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET), "Incorrect content");
+	}
+
+	/**
+	 * Ensure no entity is sent for a <code>HEAD</code> request (while still
+	 * indicating the entity a <code>GET</code> would provide).
+	 */
+	@Test
+	public void headRequestHasNoEntity() throws IOException {
+
+		// Create response for HEAD request
+		ProcessAwareServerHttpConnectionManagedObject<ByteBuffer> headConnection = new ProcessAwareServerHttpConnectionManagedObject<ByteBuffer>(
+				new HttpServerLocationImpl(), false, () -> HttpMethod.HEAD, () -> "/", HttpVersion.HTTP_1_1, null, null,
+				null, null, true, this, this.bufferPool);
+		ProcessAwareHttpResponse<ByteBuffer> headResponse = new ProcessAwareHttpResponse<ByteBuffer>(headConnection,
+				HttpVersion.HTTP_1_1, new MockManagedObjectContext());
+
+		// Write the entity (as would for GET)
+		headResponse.getEntityWriter().write("TEST");
+		headResponse.flushResponseToHttpResponseWriter(null);
+
+		// Ensure details of entity, but no entity
+		assertEquals(HttpStatus.OK, this.status, "Incorrect status");
+		assertEquals(4, this.contentLength, "Should indicate the content-length of the GET");
+		assertEquals("text/plain", this.contentType.getValue(), "Should indicate the content-type of the GET");
+		assertNull(this.contentHeadStreamBuffer, "Should be no entity for HEAD");
+		assertFalse(this.bufferPool.isActiveBuffers(), "Should release the buffers of the entity");
+	}
+
+	/**
+	 * Ensure no entity is sent for a status that does not allow an entity.
+	 */
+	@Test
+	public void noEntityForNoContentStatus() throws IOException {
+		this.response.setStatus(HttpStatus.NO_CONTENT);
+		this.response.getEntityWriter().write("TEST");
+		this.response.flushResponseToHttpResponseWriter(null);
+		assertEquals(HttpStatus.NO_CONTENT, this.status, "Incorrect status");
+		assertEquals(0, this.contentLength, "Should be no content");
+		assertNull(this.contentType, "Should be no content-type");
+		assertNull(this.contentHeadStreamBuffer, "Should be no entity");
+		assertFalse(this.bufferPool.isActiveBuffers(), "Should release the buffers of the entity");
+	}
+
+	/**
+	 * Ensure no entity is sent for a status that does not allow an entity.
+	 */
+	@Test
+	public void noEntityForNotModifiedStatus() throws IOException {
+		this.response.setStatus(HttpStatus.NOT_MODIFIED);
+		this.response.getEntity().write("TEST".getBytes(ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET));
+		this.response.flushResponseToHttpResponseWriter(null);
+		assertEquals(HttpStatus.NOT_MODIFIED, this.status, "Incorrect status");
+		assertEquals(0, this.contentLength, "Should be no content");
+		assertNull(this.contentHeadStreamBuffer, "Should be no entity");
+		assertFalse(this.bufferPool.isActiveBuffers(), "Should release the buffers of the entity");
+	}
+
+	/**
+	 * Ensure the entity is in the order written when using both the
+	 * {@link ServerWriter} and {@link ServerOutputStream}.
+	 */
+	@Test
+	public void entityInOrderOfWriterAndOutputStream() throws IOException {
+		this.response.getEntityWriter().write("one-");
+		this.response.getEntity().write("two-".getBytes(ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET));
+		this.response.getEntityWriter().write("three");
+		this.response.flushResponseToHttpResponseWriter(null);
+		assertEquals("one-two-three", MockStreamBufferPool.getContent(this.contentHeadStreamBuffer,
+				ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET), "Incorrect order of entity");
+	}
+
+	/**
+	 * Ensure <code>null</code> unsets the <code>Content-Type</code>.
+	 */
+	@Test
+	public void unsetContentType() throws IOException {
+
+		// Unset with default charset
+		this.response.setContentType("text/html", null);
+		this.response.setContentType((String) null, null);
+		assertEquals("application/octet-stream", this.response.getContentType(), "Should unset content-type");
+
+		// Unset with default charset specified
+		this.response.setContentType("text/html", null);
+		this.response.setContentType((String) null, ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET);
+		assertEquals("application/octet-stream", this.response.getContentType(), "Should unset content-type");
+
+		// Unset is text once writing text
+		this.response.getEntityWriter().write("TEST");
+		this.response.flushResponseToHttpResponseWriter(null);
+		assertEquals("text/plain", this.contentType.getValue(), "Incorrect content-type");
+	}
+
+	/**
 	 * Ensure can send {@link Throwable}.
 	 */
 	@Test
@@ -591,6 +778,7 @@ public class ProcessAwareHttpResponseTest implements HttpResponseWriter<ByteBuff
 		assertEquals("value", this.httpHeader.getValue(), "Incorrect header value");
 		assertNull(this.httpHeader.next, "Should be no further headers");
 		assertNull(this.httpCookie, "Should be no cookies");
+		assertEquals("text/plain", this.contentType.getValue(), "Entity of exception is text");
 		assertEquals("content", MockStreamBufferPool.getContent(this.contentHeadStreamBuffer,
 				ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET), "Incorrect content");
 	}
@@ -622,6 +810,133 @@ public class ProcessAwareHttpResponseTest implements HttpResponseWriter<ByteBuff
 		assertEquals("text/plain", this.contentType.getValue(), "Incorrect content-type");
 		assertEquals(expected, MockStreamBufferPool.getContent(this.contentHeadStreamBuffer,
 				ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET), "Incorrect content");
+	}
+
+	/**
+	 * Ensure the failure is logged, as it may not be sent to the client.
+	 */
+	@Test
+	public void logFailure() throws IOException {
+		final Exception escalation = new Exception("TEST");
+		List<LogRecord> records = this.captureLog(() -> this.response.flushResponseToHttpResponseWriter(escalation));
+		assertSame(HttpStatus.INTERNAL_SERVER_ERROR, this.status, "Incorrect status");
+		assertEquals(1, records.size(), "Should log the failure");
+		assertEquals(Level.SEVERE, records.get(0).getLevel(), "Incorrect level");
+		assertSame(escalation, records.get(0).getThrown(), "Should log the failure with its stack trace");
+	}
+
+	/**
+	 * Ensure the failure is logged when handled by the
+	 * {@link HttpEscalationHandler}.
+	 */
+	@Test
+	public void logFailureHandledByEscalationHandler() throws IOException {
+		final Exception escalation = new Exception("TEST");
+		this.response.setEscalationHandler((context) -> {
+			context.getServerHttpConnection().getResponse().getEntityWriter().write("handled");
+			return true;
+		});
+		List<LogRecord> records = this.captureLog(() -> this.response.flushResponseToHttpResponseWriter(escalation));
+		assertEquals(1, records.size(), "Should log the failure");
+		assertSame(escalation, records.get(0).getThrown(), "Should log the failure with its stack trace");
+	}
+
+	/**
+	 * Ensure {@link HttpException} for a server error is logged.
+	 */
+	@Test
+	public void logServerErrorHttpException() throws IOException {
+		final HttpException escalation = new HttpException(HttpStatus.BAD_GATEWAY, new Exception("TEST"));
+		List<LogRecord> records = this.captureLog(() -> this.response.flushResponseToHttpResponseWriter(escalation));
+		assertSame(HttpStatus.BAD_GATEWAY, this.status, "Incorrect status");
+		assertEquals(1, records.size(), "Should log the failure");
+		assertSame(escalation, records.get(0).getThrown(), "Should log the failure with its stack trace");
+	}
+
+	/**
+	 * Ensure the client is not able to fill the log, by sending requests in error.
+	 */
+	@Test
+	public void notLogClientError() throws IOException {
+		List<LogRecord> records = this.captureLog(
+				() -> this.response.flushResponseToHttpResponseWriter(new HttpException(HttpStatus.NOT_FOUND)));
+		assertSame(HttpStatus.NOT_FOUND, this.status, "Incorrect status");
+		assertEquals(0, records.size(), "Should not log client error");
+	}
+
+	/**
+	 * Ensure being overloaded does not add the load of logging each request turned
+	 * away.
+	 */
+	@Test
+	public void notLogOverload() throws IOException {
+		List<LogRecord> records = this.captureLog(
+				() -> this.response.flushResponseToHttpResponseWriter(new RejectedExecutionException("TEST")));
+		assertSame(HttpStatus.SERVICE_UNAVAILABLE, this.status, "Incorrect status");
+		assertEquals(0, records.size(), "Should not log each request turned away");
+	}
+
+	/**
+	 * Ensure failure of the {@link HttpEscalationHandler} is also logged.
+	 */
+	@Test
+	public void logEscalationHandlerFailure() throws IOException {
+		final Exception escalation = new Exception("UNHANDLED");
+		final RuntimeException failure = new RuntimeException("TEST");
+		this.response.setEscalationHandler((context) -> {
+			throw failure;
+		});
+		List<LogRecord> records = this.captureLog(() -> this.response.flushResponseToHttpResponseWriter(escalation));
+		assertEquals(2, records.size(), "Should log both failures");
+		assertSame(escalation, records.get(0).getThrown(), "Should log the failure in servicing");
+		assertSame(failure, records.get(1).getThrown(), "Should log the failure in handling");
+	}
+
+	/**
+	 * Logic to capture the log of.
+	 */
+	@FunctionalInterface
+	private static interface LoggedLogic {
+		void run() throws IOException;
+	}
+
+	/**
+	 * Captures the {@link LogRecord} instances of the {@link ProcessAwareHttpResponse}.
+	 * 
+	 * @param logic {@link LoggedLogic}.
+	 * @return {@link LogRecord} instances.
+	 * @throws IOException If logic fails.
+	 */
+	private List<LogRecord> captureLog(LoggedLogic logic) throws IOException {
+		List<LogRecord> records = new ArrayList<>();
+		Logger logger = Logger.getLogger(ProcessAwareHttpResponse.class.getName());
+		Handler handler = new Handler() {
+			@Override
+			public void publish(LogRecord record) {
+				records.add(record);
+			}
+
+			@Override
+			public void flush() {
+			}
+
+			@Override
+			public void close() {
+			}
+		};
+		Level level = logger.getLevel();
+		boolean isUseParentHandlers = logger.getUseParentHandlers();
+		logger.setLevel(Level.INFO);
+		logger.setUseParentHandlers(false);
+		logger.addHandler(handler);
+		try {
+			logic.run();
+		} finally {
+			logger.removeHandler(handler);
+			logger.setUseParentHandlers(isUseParentHandlers);
+			logger.setLevel(level);
+		}
+		return records;
 	}
 
 	/**
