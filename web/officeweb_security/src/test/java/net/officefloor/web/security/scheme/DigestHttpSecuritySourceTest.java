@@ -240,7 +240,7 @@ public class DigestHttpSecuritySourceTest extends OfficeFrameTestCase {
 	 * Ensure not authenticated if no authorization header.
 	 */
 	public void testNoAuthorizationHeader() throws Exception {
-		this.doAuthenticate(null, null, null);
+		this.doAuthenticate((String) null, null, null);
 	}
 
 	/**
@@ -261,15 +261,103 @@ public class DigestHttpSecuritySourceTest extends OfficeFrameTestCase {
 	 * Ensure can do simple authentication.
 	 */
 	public void testSimpleAuthenticate() throws Exception {
-		this.doAuthenticate("Digest username=\"Mufasa\", realm=\"" + REALM
-				+ "\", nonce=\"dcd98b7102dd2f0e8b11d0f600bfb0c093\"," + " uri=\"/dir/index.html\","
-				+ " qop=auth, nc=00000001, cnonce=\"0a4f113b\"," + " response=\"6629fae49393a05397450978507c4ef1\","
-				+ " opaque=\"5ccc069c403ebaf9f0171e9517f40e41\"", "Mufasa", (context) -> {
+		this.doDigestAuthenticate("/dir/index.html", "/dir/index.html", 1, "00000001",
+				"6629fae49393a05397450978507c4ef1", true);
+	}
+
+	/**
+	 * Ensure not authenticated if the digest is for another URI. Otherwise, the
+	 * credentials for one resource may be used for another resource.
+	 */
+	public void testNotAuthenticateForDifferentUri() throws Exception {
+		this.doDigestAuthenticate("/admin/delete", "/dir/index.html", 1, "00000001",
+				"6629fae49393a05397450978507c4ef1", false);
+	}
+
+	/**
+	 * Ensure not authenticated if no URI in the digest credentials.
+	 */
+	public void testNotAuthenticateWithoutUri() throws Exception {
+		this.doDigestAuthenticate("/dir/index.html", null, 1, "00000001", "6629fae49393a05397450978507c4ef1",
+				false);
+	}
+
+	/**
+	 * Ensure the URI includes the query string.
+	 */
+	public void testAuthenticateUriWithQueryString() throws Exception {
+		final String uri = "/dir/index.html?name=value";
+		this.doDigestAuthenticate(uri, uri, 1, "00000001", this.createResponse(uri, "00000001"), true);
+	}
+
+	/**
+	 * Ensure can authenticate with nonce count having high bit of byte set (128
+	 * is hex 80).
+	 */
+	public void testAuthenticateNonceCountBeyondByte() throws Exception {
+		this.doDigestAuthenticate("/dir/index.html", "/dir/index.html", 128, "00000080",
+				this.createResponse("/dir/index.html", "00000080"), true);
+	}
+
+	/**
+	 * Ensure can authenticate with nonce count of multiple bytes.
+	 */
+	public void testAuthenticateNonceCountMultipleBytes() throws Exception {
+		this.doDigestAuthenticate("/dir/index.html", "/dir/index.html", 0x1ff, "000001ff",
+				this.createResponse("/dir/index.html", "000001ff"), true);
+	}
+
+	/**
+	 * Ensure not authenticated on replay of the nonce count.
+	 */
+	public void testNotAuthenticateReplayedNonceCount() throws Exception {
+		this.doDigestAuthenticate("/dir/index.html", "/dir/index.html", 2, "00000001",
+				"6629fae49393a05397450978507c4ef1", false);
+	}
+
+	/**
+	 * Creates the response of the client.
+	 */
+	private String createResponse(String uri, String nonceCount) {
+		String a1 = new String(this.createDigest(ALGORITHM, "Mufasa", REALM, "Circle Of Life"),
+				AbstractHttpSecuritySource.UTF_8);
+		String a2 = new String(this.createDigest(ALGORITHM, "GET", uri), AbstractHttpSecuritySource.UTF_8);
+		return new String(this.createDigest(ALGORITHM, a1, "dcd98b7102dd2f0e8b11d0f600bfb0c093", nonceCount,
+				"0a4f113b", "auth", a2), AbstractHttpSecuritySource.UTF_8);
+	}
+
+	/**
+	 * Undertakes the digest authentication.
+	 * 
+	 * @param requestUri         URI of the request.
+	 * @param digestUri          URI within the digest credentials.
+	 *                           <code>null</code> for none.
+	 * @param expectedNonceCount Nonce count the server expects next.
+	 * @param nonceCount         Nonce count sent by the client.
+	 * @param response           Response sent by the client.
+	 * @param isAuthenticated    Indicates if should be authenticated.
+	 */
+	private void doDigestAuthenticate(String requestUri, String digestUri, int expectedNonceCount, String nonceCount,
+			String response, boolean isAuthenticated) throws Exception {
+		String authorization = "Digest username=\"Mufasa\", realm=\"" + REALM
+				+ "\", nonce=\"dcd98b7102dd2f0e8b11d0f600bfb0c093\","
+				+ (digestUri == null ? "" : " uri=\"" + digestUri + "\",") + " qop=auth, nc=" + nonceCount
+				+ ", cnonce=\"0a4f113b\"," + " response=\"" + response + "\","
+				+ " opaque=\"5ccc069c403ebaf9f0171e9517f40e41\"";
+		ServerHttpConnection connection = MockHttpServer
+				.mockConnection(MockHttpServer.mockRequest(requestUri).header("Authorization", authorization));
+		this.doAuthenticate(new MockHttpAuthenticateContext<>(connection), isAuthenticated ? "Mufasa" : null,
+				(context) -> {
 
 					// Load session with digest session key
 					context.getSession().setAttribute(
 							context.getQualifiedAttributeName(DigestHttpSecuritySource.SECURITY_STATE_SESSION_KEY),
-							DigestHttpSecuritySource.Mock.MOCK_SECURITY_STATE);
+							DigestHttpSecuritySource.Mock.createMockSecurityState(expectedNonceCount));
+
+					// Credential store only used if the request is valid
+					if (!isAuthenticated) {
+						return;
+					}
 
 					// Mock values
 					final byte[] digest = this.createDigest(ALGORITHM, "Mufasa", REALM, "Circle Of Life");
@@ -355,10 +443,25 @@ public class DigestHttpSecuritySourceTest extends OfficeFrameTestCase {
 	private void doAuthenticate(String authorizationHttpHeaderValue, String userName,
 			Consumer<MockHttpAuthenticateContext<HttpAccessControl, Dependencies, None>> initialiser, String... roles)
 			throws IOException {
+		this.doAuthenticate(new MockHttpAuthenticateContext<>(authorizationHttpHeaderValue), userName, initialiser,
+				roles);
+	}
 
-		// Create the authenticate context
-		MockHttpAuthenticateContext<HttpAccessControl, Dependencies, None> authenticationContext = new MockHttpAuthenticateContext<>(
-				authorizationHttpHeaderValue);
+	/**
+	 * Undertakes the authentication.
+	 * 
+	 * @param authenticationContext {@link MockHttpAuthenticateContext}.
+	 * @param userName              User name if authenticated. <code>null</code> if
+	 *                              not authenticated.
+	 * @param initialiser           Initialiser.
+	 * @param roles                 Expected roles.
+	 */
+	private void doAuthenticate(
+			MockHttpAuthenticateContext<HttpAccessControl, Dependencies, None> authenticationContext, String userName,
+			Consumer<MockHttpAuthenticateContext<HttpAccessControl, Dependencies, None>> initialiser, String... roles)
+			throws IOException {
+
+		// Provide the credential store
 		authenticationContext.registerObject(Dependencies.CREDENTIAL_STORE, this.store);
 
 		// Determine if initialise
