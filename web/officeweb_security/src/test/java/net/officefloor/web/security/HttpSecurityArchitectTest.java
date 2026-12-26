@@ -430,6 +430,23 @@ public class HttpSecurityArchitectTest {
 	}
 
 	/**
+	 * Ensure no {@link HttpSession} is created for the challenge of security that
+	 * authenticates each request (no login within the application to continue
+	 * from). Otherwise, each request without credentials creates a
+	 * {@link HttpSession} holding the request.
+	 */
+	@Test
+	public void challengeDoesNotCreateSession() throws Exception {
+		this.initialiseMockHttpSecurity("/path", "REALM", HttpAccessServicer.class);
+
+		// Challenge should not create a session
+		MockHttpResponse response = this.server.send(MockHttpServer.mockRequest("/path"));
+		response.assertResponse(401, "", "www-authenticate",
+				MockChallengeHttpSecuritySource.getHeaderChallengeValue("REALM"));
+		assertNull(response.getCookie("jsessionid"), "Should not create session for challenge");
+	}
+
+	/**
 	 * Ensure disallow as not in role.
 	 */
 	@Test
