@@ -37,6 +37,7 @@
 			<action type="fix" dev="sagenschneider">Governance is disregarded for a failed function before its escalation is handled, so a failed transaction is not committed</action>
 			<action type="fix" dev="sagenschneider">Failures are handled by the most specific escalation</action>
 			<action type="update" dev="sagenschneider">Flyway moved to 13.12.2</action>
+			<action type="update" dev="sagenschneider">Jackson 2 moved to 2.18.11 and Guava to 33.7.2, for their security fixes</action>
 		</release>
 		<release version="4.1.0" date="2026-12-10" description="Split Spring and extras into own repositories">
 			<action type="update" dev="sagenschneider">Spring and Spring Boot support moved to OfficeSpring repository</action>
