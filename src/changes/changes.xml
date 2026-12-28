@@ -22,6 +22,22 @@
 	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
 	xsi:schemaLocation="http://maven.apache.org/changes/1.0.0 http://maven.apache.org/xsd/changes-1.0.0.xsd">
 	<body>
+		<release version="4.2.0" date="2026-12-28" description="Framework review of security, correctness and performance">
+			<action type="update" dev="sagenschneider">A path parameter matches only the one segment of the path, with {name+} matching the rest of the path</action>
+			<action type="update" dev="sagenschneider">Unknown, misspelt, duplicate and empty YAML configuration is reported, rather than ignored</action>
+			<action type="update" dev="sagenschneider">A composed function with an ambiguous method, input or kind, and a variable read but never written, are reported</action>
+			<action type="update" dev="sagenschneider">Stack traces are no longer sent in responses by default</action>
+			<action type="update" dev="sagenschneider">HEAD and OPTIONS are serviced, with no entity sent for HEAD, 204 and 304</action>
+			<action type="update" dev="sagenschneider">Requests with Transfer-Encoding, or whose length is in question, are rejected</action>
+			<action type="add" dev="sagenschneider">The session id changes on login, and the session cookie is scoped and protected</action>
+			<action type="add" dev="sagenschneider">Flows and escalations of governance and administration are linked</action>
+			<action type="fix" dev="sagenschneider">HTTP server keeps request buffers until their requests are serviced, limits reading while the client is not reading responses, and closes idle connections</action>
+			<action type="fix" dev="sagenschneider">Response headers, cookies and status message can not change the structure of the HTTP response</action>
+			<action type="fix" dev="sagenschneider">Percent escapes decoded as UTF-8, and query and form values keep their equals signs</action>
+			<action type="fix" dev="sagenschneider">Governance is disregarded for a failed function before its escalation is handled, so a failed transaction is not committed</action>
+			<action type="fix" dev="sagenschneider">Failures are handled by the most specific escalation</action>
+			<action type="update" dev="sagenschneider">Flyway moved to 13.12.2</action>
+		</release>
 		<release version="4.1.0" date="2026-12-10" description="Split Spring and extras into own repositories">
 			<action type="update" dev="sagenschneider">Spring and Spring Boot support moved to OfficeSpring repository</action>
 			<action type="update" dev="sagenschneider">Additional servers, platforms, datastores and persistence providers moved to OfficeExtras repository</action>

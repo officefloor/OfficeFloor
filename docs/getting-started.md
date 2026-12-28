@@ -17,7 +17,7 @@ modules line up on one version, then add WoOF (Web on OfficeFloor):
     <dependency>
       <groupId>net.officefloor</groupId>
       <artifactId>bom</artifactId>
-      <version>4.1.0</version>
+      <version>4.2.0</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>
