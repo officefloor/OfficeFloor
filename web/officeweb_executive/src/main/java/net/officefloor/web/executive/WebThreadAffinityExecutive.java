@@ -26,7 +26,9 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
@@ -214,7 +216,9 @@ public class WebThreadAffinityExecutive implements Executive, BackgroundSchedule
 		this.scheduledExecutors = new ScheduledExecutorService[this.threadFactories.length];
 		for (int i = 0; i < this.threadFactories.length; i++) {
 			this.executors[i] = Executors.newCachedThreadPool(this.threadFactories[i]);
-			this.scheduledExecutors[i] = Executors.newScheduledThreadPool(1, this.threadFactories[i]);
+			// (Only rejects once stopped, so running then can not schedule further)
+			this.scheduledExecutors[i] = new ScheduledThreadPoolExecutor(1, this.threadFactories[i],
+					new ThreadPoolExecutor.DiscardPolicy());
 		}
 
 		// Monitor all the default Offices
