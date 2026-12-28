@@ -101,7 +101,11 @@ public class WebRouterBuilder {
 	 * Adds a route.
 	 *
 	 * @param method  {@link HttpMethod}.
-	 * @param path    Path. Use <code>{param}</code> to signify path parameters.
+	 * @param path    Path. Use <code>{param}</code> to signify a path parameter
+	 *                matching within the one segment of the path (does not match
+	 *                <code>/</code>). Use <code>{param+}</code> at the end of the
+	 *                path to match the rest of the path (including
+	 *                <code>/</code>).
 	 * @param handler {@link WebRouteHandler} for the route.
 	 * @return {@link HttpInputPath} for the route.
 	 */
@@ -143,7 +147,18 @@ public class WebRouterBuilder {
 					throw new IllegalArgumentException("No terminating '}' for parameter");
 				}
 				String parameterName = path.substring(nextParamStart + 1, nextParamEnd);
-				segments.add(new HttpInputPathSegment(HttpInputPathSegmentEnum.PARAMETER, parameterName));
+
+				// Determine if matches rest of path
+				boolean isRestOfPath = parameterName.endsWith("+");
+				if (isRestOfPath) {
+					if ((nextParamEnd + "}".length()) < path.length()) {
+						throw new IllegalArgumentException(
+								"Rest of path parameter {" + parameterName + "} must be at the end of the path");
+					}
+					parameterName = parameterName.substring(0, parameterName.length() - "+".length());
+				}
+				segments.add(
+						new HttpInputPathSegment(HttpInputPathSegmentEnum.PARAMETER, parameterName, isRestOfPath));
 
 				// Move to after parameter
 				currentIndex = nextParamEnd + "}".length();
@@ -338,6 +353,7 @@ public class WebRouterBuilder {
 					break;
 
 				case PARAMETER:
+				case REST_OF_PATH:
 					// Parameters not follow (need static demarcation)
 					throw new IllegalStateException(
 							"May not have a path parameter directly after another path parameter");
@@ -347,6 +363,18 @@ public class WebRouterBuilder {
 			// Return the parameter node
 			return getStaticWrap.apply(new ParameterWebRouteNode(
 					staticNodes.toArray(new StaticWebRouteNode[staticNodes.size()]), leafNode));
+
+		case REST_OF_PATH:
+			// Rest of path always ends the route
+			LeafWebRouteNode restLeafNode = null;
+			for (WebRouteChoice restEndChoice : this.createChoices(choice.routes)) {
+				if ((restEndChoice.type != WebRouteChoiceEnum.LEAF) || (restLeafNode != null)) {
+					throw new IllegalStateException("Rest of path parameter must be at the end of the path");
+				}
+				restLeafNode = (LeafWebRouteNode) this.createNode(restEndChoice, new LinkedList<>(),
+						isWildcardOnlyMatch);
+			}
+			return getStaticWrap.apply(new RestOfPathWebRouteNode(restLeafNode));
 
 		default:
 			throw new IllegalStateException("Unhandled type " + choice.type);
@@ -361,10 +389,12 @@ public class WebRouterBuilder {
 	 */
 	private WebRouteChoice[] createChoices(List<WebRoute> routes) {
 
-		// Create the listing of choices (static always before parameters)
+		// Create the listing of choices (static always before parameters, and
+		// parameter of the one segment always before rest of path)
 		WebRouteChoice endChoice = null;
 		List<WebRouteChoice> staticChoices = new ArrayList<>();
 		WebRouteChoice paramChoice = null;
+		WebRouteChoice restOfPathChoice = null;
 
 		// Load the route choices
 		NEXT_ROUTE: for (WebRoute route : routes) {
@@ -388,6 +418,14 @@ public class WebRouterBuilder {
 				}
 				break;
 
+			case REST_OF_PATH:
+				if (restOfPathChoice == null) {
+					restOfPathChoice = choice;
+				} else {
+					restOfPathChoice.routes.addAll(choice.routes);
+				}
+				break;
+
 			case STATIC:
 				// Determine if match static character
 				for (WebRouteChoice staticChoice : staticChoices) {
@@ -405,7 +443,7 @@ public class WebRouterBuilder {
 
 		// Load the choices
 		WebRouteChoice[] choices = new WebRouteChoice[(endChoice == null ? 0 : 1) + staticChoices.size()
-				+ (paramChoice == null ? 0 : 1)];
+				+ (paramChoice == null ? 0 : 1) + (restOfPathChoice == null ? 0 : 1)];
 		int index = 0;
 		if (endChoice != null) {
 			choices[index++] = endChoice;
@@ -415,6 +453,9 @@ public class WebRouterBuilder {
 		}
 		if (paramChoice != null) {
 			choices[index++] = paramChoice;
+		}
+		if (restOfPathChoice != null) {
+			choices[index++] = restOfPathChoice;
 		}
 
 		// Return the choices
@@ -523,7 +564,7 @@ public class WebRouterBuilder {
 	 * Type of {@link WebRouteChoice}.
 	 */
 	private static enum WebRouteChoiceEnum {
-		STATIC, PARAMETER, LEAF
+		STATIC, PARAMETER, REST_OF_PATH, LEAF
 	}
 
 	/**
@@ -582,7 +623,8 @@ public class WebRouterBuilder {
 
 				case PARAMETER:
 					// Add the parameter route
-					this.type = WebRouteChoiceEnum.PARAMETER;
+					this.type = route.currentSegment.isRestOfPath ? WebRouteChoiceEnum.REST_OF_PATH
+							: WebRouteChoiceEnum.PARAMETER;
 					this.value = route.currentSegment.value;
 
 					// Move past parameter segment

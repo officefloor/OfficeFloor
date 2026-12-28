@@ -25,7 +25,6 @@ import net.officefloor.frame.api.function.ManagedFunctionContext;
 import net.officefloor.server.http.HttpMethod;
 import net.officefloor.server.http.ServerHttpConnection;
 import net.officefloor.web.escalation.NotFoundHttpException;
-import net.officefloor.web.state.HttpArgument;
 
 /**
  * Servicer for web route.
@@ -118,14 +117,17 @@ public interface WebServicer {
 	 * @param method            {@link HttpMethod}.
 	 * @param path              Path.
 	 * @param index             Index within the path.
-	 * @param headPathParameter Head {@link HttpArgument}.
+	 * @param headPathValue     Head {@link WebRoutePathValue}.
 	 * @param connection        {@link ServerHttpConnection}.
 	 * @param context           {@link ManagedFunctionContext}.
+	 * @param matchState        {@link WebRouteMatchState}. May be
+	 *                          <code>null</code> if not yet needed.
 	 * @param nodes             {@link WebRouteNode} instances to match on.
 	 * @return Best {@link WebServicer}.
 	 */
-	static WebServicer getBestMatch(HttpMethod method, String path, int index, HttpArgument headPathParameter,
-			ServerHttpConnection connection, ManagedFunctionContext<?, Indexed> context, WebRouteNode[] nodes) {
+	static WebServicer getBestMatch(HttpMethod method, String path, int index, WebRoutePathValue headPathValue,
+			ServerHttpConnection connection, ManagedFunctionContext<?, Indexed> context,
+			WebRouteMatchState matchState, WebRouteNode[] nodes) {
 
 		// Match in order of nodes
 		WebServicer closeMatch = NO_MATCH;
@@ -133,7 +135,7 @@ public interface WebServicer {
 			WebRouteNode node = nodes[i];
 
 			// Attempt match
-			WebServicer result = node.handle(method, path, index, headPathParameter, connection, context);
+			WebServicer result = node.handle(method, path, index, headPathValue, connection, context, matchState);
 			if (isMatch(result)) {
 				return result; // found match
 			}

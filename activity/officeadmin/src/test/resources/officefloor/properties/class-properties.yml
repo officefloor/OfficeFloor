@@ -1,0 +1,4 @@
+administration:
+  class: ${TestClass}$MockProperty
+  properties:
+    configured: value

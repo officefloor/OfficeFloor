@@ -53,7 +53,41 @@ public interface SocketServicer<R> {
 	void service(StreamBuffer<ByteBuffer> readBuffer, long bytesRead, boolean isNewBuffer) throws IOException;
 
 	/**
-	 * Releases this {@link SocketServicer} from use.
+	 * <p>
+	 * Resumes servicing data previously provided to
+	 * {@link #service(StreamBuffer, long, boolean)}.
+	 * <p>
+	 * To avoid out of memory, reading from the {@link Socket} is halted while there
+	 * are too many requests being serviced, or the client is not reading the
+	 * responses (see {@link RequestHandler#isReadingInput()}). While halted, the
+	 * {@link SocketServicer} should not handle further requests from the data it
+	 * already has. This is invoked once reading is no longer halted, so the
+	 * remaining requests in that data can be handled.
+	 * <p>
+	 * This is only invoked by the {@link Socket} {@link Thread}. It is never
+	 * invoked from within {@link #service(StreamBuffer, long, boolean)}.
+	 * 
+	 * @throws IOException If fails to service the data.
+	 */
+	default void resume() throws IOException {
+	}
+
+	/**
+	 * <p>
+	 * Notifies that the connection is terminated, while requests are still being
+	 * serviced.
+	 * <p>
+	 * No further data is to be read nor written. However, the requests being
+	 * serviced may continue to read their data. Therefore, the {@link StreamBuffer}
+	 * instances containing request data must be kept. {@link #release()} is invoked
+	 * once the requests have written their response.
+	 */
+	default void terminate() {
+	}
+
+	/**
+	 * Releases this {@link SocketServicer} from use. No request is being serviced,
+	 * so all {@link StreamBuffer} instances are to be released.
 	 */
 	default void release() {
 	}

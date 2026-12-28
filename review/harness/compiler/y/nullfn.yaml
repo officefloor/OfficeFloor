@@ -1,0 +1,3 @@
+service:
+other:
+  class: H$Other

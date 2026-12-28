@@ -1,0 +1,4 @@
+function:
+  class: ${TestClass}$Single
+  source: net.officefloor.activity.compose.MockSectionSource
+  location: mock

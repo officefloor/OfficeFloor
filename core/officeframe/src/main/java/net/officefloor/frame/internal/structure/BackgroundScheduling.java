@@ -41,4 +41,13 @@ public interface BackgroundScheduling {
 	 */
 	void startBackgroundScheduling(BackgroundScheduler scheduler);
 
+	/**
+	 * Stops the {@link BackgroundScheduling}.
+	 * <p>
+	 * The {@link BackgroundScheduler} is no longer to be used. Should the
+	 * {@link OfficeFloor} be opened again, the {@link BackgroundScheduling} is
+	 * started again.
+	 */
+	void stopBackgroundScheduling();
+
 }

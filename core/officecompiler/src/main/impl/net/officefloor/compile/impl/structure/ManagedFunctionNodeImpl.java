@@ -375,10 +375,10 @@ public class ManagedFunctionNodeImpl implements ManagedFunctionNode {
 		OfficeNode office = this.state.namespaceNode.getSectionNode().getOfficeNode();
 
 		// Attempt to obtain the responsible team
-		AutoWireLink<ResponsibleTeamNode, LinkTeamNode>[] links = autoWirer.findAutoWireLinks(this.teamResponsible,
+		AutoWireLink<ResponsibleTeamNode, LinkTeamNode> link = autoWirer.findAutoWireLink(this.teamResponsible,
 				sourceAutoWires);
-		if (links.length == 1) {
-			LinkUtil.linkTeam(this.teamResponsible, links[0].getTargetNode(office), this.context.getCompilerIssues(),
+		if (link != null) {
+			LinkUtil.linkTeam(this.teamResponsible, link.getTargetNode(office), this.context.getCompilerIssues(),
 					this);
 		}
 	}

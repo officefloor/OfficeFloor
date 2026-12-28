@@ -1,0 +1,5 @@
+service:
+  class: H$RetInt
+  next: t
+t:
+  class: H$TakeStr

@@ -20,6 +20,9 @@
 
 package net.officefloor.frame.impl.construct.escalation;
 
+import java.util.Arrays;
+import java.util.Comparator;
+
 import net.officefloor.frame.api.build.OfficeFloorIssues;
 import net.officefloor.frame.api.build.OfficeFloorIssues.AssetType;
 import net.officefloor.frame.impl.construct.util.ConstructUtil;
@@ -38,6 +41,47 @@ import net.officefloor.frame.internal.structure.OfficeMetaData;
  * @author Daniel Sagenschneider
  */
 public class EscalationFlowFactory {
+
+	/**
+	 * <p>
+	 * {@link Comparator} to order the types of cause so that the more specific
+	 * type is before its more generic super types.
+	 * <p>
+	 * A type is always deeper in the inheritance hierarchy than its super types,
+	 * so ordering is deepest first. Types of the same depth can not handle each
+	 * other, so are ordered by name to be deterministic.
+	 */
+	public static final Comparator<Class<?>> SPECIFIC_TO_GENERIC = (a, b) -> {
+		int depthComparison = Integer.compare(getInheritanceDepth(b), getInheritanceDepth(a));
+		return (depthComparison != 0) ? depthComparison : a.getName().compareTo(b.getName());
+	};
+
+	/**
+	 * Obtains the depth of the type in its inheritance hierarchy.
+	 * 
+	 * @param type Type.
+	 * @return Number of super {@link Class} instances to the type.
+	 */
+	private static int getInheritanceDepth(Class<?> type) {
+		int depth = 0;
+		for (Class<?> superType = type.getSuperclass(); superType != null; superType = superType.getSuperclass()) {
+			depth++;
+		}
+		return depth;
+	}
+
+	/**
+	 * Sorts the {@link EscalationFlow} instances so the first
+	 * {@link EscalationFlow} able to handle a failure is the most specific to the
+	 * failure. This is regardless of the order they are configured.
+	 * 
+	 * @param escalations {@link EscalationFlow} instances to sort. Entries not
+	 *                    able to be created (<code>null</code>) are sorted last.
+	 */
+	public static void sortSpecificToGeneric(EscalationFlow[] escalations) {
+		Arrays.sort(escalations, Comparator.nullsLast(
+				(a, b) -> SPECIFIC_TO_GENERIC.compare(a.getTypeOfCause(), b.getTypeOfCause())));
+	}
 
 	/**
 	 * {@link OfficeMetaData}.
@@ -101,7 +145,8 @@ public class EscalationFlowFactory {
 			escalations[i] = new EscalationFlowImpl(typeOfCause, escalationFunctionMetaData);
 		}
 
-		// TODO sort the escalation flows into specific to more generic
+		// Sort so the most specific escalation handles the failure
+		sortSpecificToGeneric(escalations);
 
 		// Return the escalation flows
 		return escalations;

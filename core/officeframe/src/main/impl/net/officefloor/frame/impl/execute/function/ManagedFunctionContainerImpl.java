@@ -72,24 +72,62 @@ public class ManagedFunctionContainerImpl<M extends ManagedFunctionLogicMetaData
 		extends AbstractLinkedListSetEntry<FunctionState, Flow> implements ManagedFunctionContainer {
 
 	/**
-	 * Awaiting {@link AsynchronousFlow} instances.
+	 * Awaiting {@link AsynchronousFlow} instances. Created on the first
+	 * {@link AsynchronousFlow} (<code>null</code> until then), as most
+	 * {@link ManagedFunction} instances have none.
 	 */
-	private final LinkedListSet<ActiveAsynchronousFlow, ManagedFunctionContainer> awaitingAsynchronousFlowCompletions = new StrictLinkedListSet<ActiveAsynchronousFlow, ManagedFunctionContainer>() {
-		@Override
-		protected ManagedFunctionContainer getOwner() {
-			return ManagedFunctionContainerImpl.this;
-		}
-	};
+	private LinkedListSet<ActiveAsynchronousFlow, ManagedFunctionContainer> awaitingAsynchronousFlowCompletions = null;
 
 	/**
-	 * Awaiting {@link FlowCompletion} instances.
+	 * Awaiting {@link FlowCompletion} instances. Created on the first
+	 * {@link FlowCompletion} (<code>null</code> until then), as most
+	 * {@link ManagedFunction} instances have none.
 	 */
-	private final LinkedListSet<FlowCompletion, ManagedFunctionContainer> awaitingFlowCompletions = new StrictLinkedListSet<FlowCompletion, ManagedFunctionContainer>() {
-		@Override
-		protected ManagedFunctionContainer getOwner() {
-			return ManagedFunctionContainerImpl.this;
+	private LinkedListSet<FlowCompletion, ManagedFunctionContainer> awaitingFlowCompletions = null;
+
+	/**
+	 * Obtains the head awaiting {@link AsynchronousFlow}.
+	 * 
+	 * @return Head awaiting {@link AsynchronousFlow} or <code>null</code> if none.
+	 */
+	private ActiveAsynchronousFlow getHeadAwaitingAsynchronousFlowCompletion() {
+		return (this.awaitingAsynchronousFlowCompletions != null) ? this.awaitingAsynchronousFlowCompletions.getHead()
+				: null;
+	}
+
+	/**
+	 * Registers the awaiting {@link AsynchronousFlow}.
+	 * 
+	 * @param flow Awaiting {@link AsynchronousFlow}.
+	 */
+	private void addAwaitingAsynchronousFlowCompletion(ActiveAsynchronousFlow flow) {
+		if (this.awaitingAsynchronousFlowCompletions == null) {
+			this.awaitingAsynchronousFlowCompletions = new StrictLinkedListSet<ActiveAsynchronousFlow, ManagedFunctionContainer>() {
+				@Override
+				protected ManagedFunctionContainer getOwner() {
+					return ManagedFunctionContainerImpl.this;
+				}
+			};
 		}
-	};
+		this.awaitingAsynchronousFlowCompletions.addEntry(flow);
+	}
+
+	/**
+	 * Registers the awaiting {@link FlowCompletion}.
+	 * 
+	 * @param completion Awaiting {@link FlowCompletion}.
+	 */
+	private void addAwaitingFlowCompletion(FlowCompletion completion) {
+		if (this.awaitingFlowCompletions == null) {
+			this.awaitingFlowCompletions = new StrictLinkedListSet<FlowCompletion, ManagedFunctionContainer>() {
+				@Override
+				protected ManagedFunctionContainer getOwner() {
+					return ManagedFunctionContainerImpl.this;
+				}
+			};
+		}
+		this.awaitingFlowCompletions.addEntry(completion);
+	}
 
 	/**
 	 * Optional {@link FunctionState} to be executed to setup this
@@ -206,6 +244,13 @@ public class ManagedFunctionContainerImpl<M extends ManagedFunctionLogicMetaData
 	 * Flag indicating if a sequential {@link FunctionState} was invoked.
 	 */
 	private boolean isSequentialFunctionInvoked = false;
+
+	/**
+	 * Flag indicating if this {@link ManagedFunctionContainer} is cancelled. Once
+	 * cancelled, no {@link FlowCallback} is undertaken (as the {@link Flow}
+	 * instances are cancelled, rather than completed).
+	 */
+	private boolean isCancelled = false;
 
 	/**
 	 * Parameter for the next {@link ManagedFunction}.
@@ -491,7 +536,7 @@ public class ManagedFunctionContainerImpl<M extends ManagedFunctionLogicMetaData
 			FunctionState executeFunctions = null;
 
 			// Wait on any new asynchronous flows
-			ActiveAsynchronousFlow asynchronousFlow = this.awaitingAsynchronousFlowCompletions.getHead();
+			ActiveAsynchronousFlow asynchronousFlow = this.getHeadAwaitingAsynchronousFlowCompletion();
 			while (asynchronousFlow != null) {
 				if (!asynchronousFlow.isWaiting()) {
 					executeFunctions = Promise.then(executeFunctions, asynchronousFlow.waitOnCompletion());
@@ -500,7 +545,7 @@ public class ManagedFunctionContainerImpl<M extends ManagedFunctionLogicMetaData
 			}
 
 			// Ensure asynchronous flows are complete
-			if (this.awaitingAsynchronousFlowCompletions.getHead() != null) {
+			if (this.getHeadAwaitingAsynchronousFlowCompletion() != null) {
 				return executeFunctions;
 			}
 
@@ -524,7 +569,7 @@ public class ManagedFunctionContainerImpl<M extends ManagedFunctionLogicMetaData
 			}
 
 			// Determine if awaiting on flow
-			if (this.awaitingFlowCompletions.getHead() != null) {
+			if ((this.awaitingFlowCompletions != null) && (this.awaitingFlowCompletions.getHead() != null)) {
 				return this.getParallelBlockToExecute();
 			}
 
@@ -573,6 +618,29 @@ public class ManagedFunctionContainerImpl<M extends ManagedFunctionLogicMetaData
 		}
 	}
 
+	/**
+	 * Determines if the {@link Governance} is required by a function awaiting on
+	 * this function. That is a function in progress that invoked this function
+	 * (or a previous function to this function) and continues once it completes.
+	 * 
+	 * @param governanceIndex Index of the {@link Governance}.
+	 * @return <code>true</code> if a function awaiting on this function requires
+	 *         the {@link Governance}.
+	 */
+	private boolean isGovernanceRequiredByOwner(int governanceIndex) {
+		BlockState owner = this.parallelOwner;
+		while (owner != null) {
+			if (owner instanceof ManagedFunctionContainerImpl) {
+				boolean[] ownerRequiredGovernance = ((ManagedFunctionContainerImpl<?>) owner).requiredGovernance;
+				if ((ownerRequiredGovernance != null) && (ownerRequiredGovernance[governanceIndex])) {
+					return true;
+				}
+			}
+			owner = owner.getParallelOwner();
+		}
+		return false;
+	}
+
 	@Override
 	public FunctionState handleEscalation(Throwable escalation, EscalationCompletion completion) {
 
@@ -601,6 +669,22 @@ public class ManagedFunctionContainerImpl<M extends ManagedFunctionLogicMetaData
 
 				// Complete this flow (handling escalating)
 				handleFunctions = Promise.then(handleFunctions, this.complete(null, null));
+
+				// Disregard the active governance, as it is of the failed function.
+				// (Handler requiring the same governance is to be under new governance.
+				// Otherwise, the changes of the failed function are enforced with it.
+				// Governance required by a function awaiting on this function is kept,
+				// as that function continues on within its governance.)
+				if (this.requiredGovernance != null) {
+					for (int i = 0; i < this.requiredGovernance.length; i++) {
+						if ((threadState.isGovernanceActive(i)) && (!this.isGovernanceRequiredByOwner(i))) {
+							handleFunctions = Promise.then(handleFunctions,
+									threadState.getGovernanceContainer(i).disregardGovernance());
+						}
+					}
+				}
+
+				// Handle the escalation
 				handleFunctions = Promise.then(handleFunctions, escalationFunction);
 
 			} else {
@@ -633,6 +717,13 @@ public class ManagedFunctionContainerImpl<M extends ManagedFunctionLogicMetaData
 
 				// Easy access to container
 				final ManagedFunctionContainerImpl<M> container = ManagedFunctionContainerImpl.this;
+
+				// Flag cancelled (if cancelling this function).
+				// (Cancelling the down stream functions completes their flows. This
+				// must not undertake the callbacks, as the flows did not complete.)
+				if (isCancelThis) {
+					container.isCancelled = true;
+				}
 
 				// Create string of clean up functions
 				FunctionState cleanUpFunctions = null;
@@ -710,7 +801,7 @@ public class ManagedFunctionContainerImpl<M extends ManagedFunctionLogicMetaData
 			FlowCompletion completion = null;
 			if (callback != null) {
 				completion = new FlowCompletionImpl(flowMetaData, callback);
-				container.awaitingFlowCompletions.addEntry(completion);
+				container.addAwaitingFlowCompletion(completion);
 			}
 
 			// Determine if spawn thread
@@ -771,7 +862,7 @@ public class ManagedFunctionContainerImpl<M extends ManagedFunctionLogicMetaData
 
 			// Create and register the asynchronous flow
 			AsynchronousFlowImpl flow = new AsynchronousFlowImpl();
-			container.awaitingAsynchronousFlowCompletions.addEntry(flow);
+			container.addAwaitingAsynchronousFlowCompletion(flow);
 
 			// Return the asynchronous flow
 			return flow;
@@ -1036,6 +1127,16 @@ public class ManagedFunctionContainerImpl<M extends ManagedFunctionLogicMetaData
 					// Easy access to container
 					ManagedFunctionContainerImpl<M> container = ManagedFunctionContainerImpl.this;
 
+					// Do not undertake callback if function failed or cancelled.
+					// (Flow is complete due to being cancelled by the failure. Undertaking
+					// the callback would report the flow as successful and then attempt to
+					// continue this function, losing the failure.)
+					if (container.isCancelled || (container.containerState == ManagedFunctionState.FAILED)
+							|| (container.containerState == ManagedFunctionState.COMPLETED)) {
+						container.awaitingFlowCompletions.removeEntry(FlowCompletionImpl.this);
+						return null;
+					}
+
 					// Check whether managed objects are ready
 					if (container.requiredManagedObjects != null) {
 						if (container.check == null) {
@@ -1055,6 +1156,27 @@ public class ManagedFunctionContainerImpl<M extends ManagedFunctionLogicMetaData
 							// Not ready so wait on latch release and try again
 							container.check = null;
 							return null;
+						}
+					}
+
+					// Disregard governance of the failed flow.
+					// (The failure being handled by the callback must not result in
+					// the governance later being enforced, for example a transaction
+					// committing work that failed part way. Governance required by
+					// this function is kept, as this function is then recovering
+					// from the failure within its governance.)
+					if ((escalation != null) && (container.requiredGovernance != null)) {
+						ThreadState threadState = container.flow.getThreadState();
+						FunctionState disregardGovernance = null;
+						for (int i = 0; i < container.requiredGovernance.length; i++) {
+							if ((!container.requiredGovernance[i]) && (threadState.isGovernanceActive(i))) {
+								disregardGovernance = Promise.then(disregardGovernance,
+										threadState.getGovernanceContainer(i).disregardGovernance());
+							}
+						}
+						if (disregardGovernance != null) {
+							// Disregard, then return to undertake the callback
+							return Promise.then(disregardGovernance, this);
 						}
 					}
 

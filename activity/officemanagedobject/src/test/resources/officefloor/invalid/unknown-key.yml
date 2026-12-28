@@ -1,0 +1,3 @@
+managed-object:
+  class: ${TestClass}$MockSimple
+  scop: PROCESS

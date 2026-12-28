@@ -43,4 +43,14 @@ public class VarClassDependencyManufacturer extends AbstractVariableClassDepende
 		return VariableManagedObjectSource::var;
 	}
 
+	@Override
+	protected boolean isRead() {
+		return true;
+	}
+
+	@Override
+	protected boolean isWrite() {
+		return true;
+	}
+
 }

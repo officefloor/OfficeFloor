@@ -1,0 +1,5 @@
+custom:
+  resource: mock-resource
+  procedure: MockCustom
+  properties:
+    mock.property: configured

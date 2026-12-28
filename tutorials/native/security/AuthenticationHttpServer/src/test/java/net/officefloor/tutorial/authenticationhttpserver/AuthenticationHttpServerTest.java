@@ -46,6 +46,10 @@ public class AuthenticationHttpServerTest {
 		assertEquals(200, loggedInRedirect.getStatus().getStatusCode(),
 				"Ensure successful login: " + loggedInRedirect.getEntity(null));
 
+		// Session is provided a new identifier on login
+		// (so an identifier known before login provides no access)
+		this.session = loggedInRedirect.getCookie(HttpSessionManagedObjectSource.DEFAULT_SESSION_ID_COOKIE_NAME);
+
 		// Ensure now able to access hello page
 		MockHttpResponse helloPage = this.server
 				.send(MockHttpServer.mockRequest("/hello").cookie(this.session.getName(), this.session.getValue()));

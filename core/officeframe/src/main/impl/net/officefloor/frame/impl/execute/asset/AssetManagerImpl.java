@@ -20,6 +20,9 @@
 
 package net.officefloor.frame.impl.execute.asset;
 
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantLock;
+
 import net.officefloor.frame.impl.execute.function.LinkedListSetPromise;
 import net.officefloor.frame.impl.execute.function.LinkedListSetPromise.Translate;
 import net.officefloor.frame.impl.execute.linkedlistset.AbstractLinkedListSetEntry;
@@ -69,6 +72,17 @@ public class AssetManagerImpl extends AbstractLinkedListSetEntry<FunctionState, 
 	};
 
 	/**
+	 * Lock for the {@link AssetLatch} instances requiring managing.
+	 * <p>
+	 * The {@link AssetLatch} instances are registered by the {@link ThreadState}
+	 * instances of all {@link ProcessState} instances of the office. This
+	 * lock is only held to change (or copy) the listing. The (fair) lock of the
+	 * managing {@link ThreadState} is not used, as it would have every wait on an
+	 * {@link Asset} of the office queue on the one lock.
+	 */
+	private final Lock latchesLock = new ReentrantLock();
+
+	/**
 	 * Initiate.
 	 * 
 	 * @param managingProcess {@link ProcessState} that is managing this
@@ -97,10 +111,12 @@ public class AssetManagerImpl extends AbstractLinkedListSetEntry<FunctionState, 
 	 * @param latch {@link AssetLatch} to register.
 	 */
 	void registerAssetLatch(AssetLatchImpl latch) {
-		this.getThreadState().runThreadSafeOperation(() -> {
+		this.latchesLock.lock();
+		try {
 			this.latches.addEntry(latch);
-			return null;
-		});
+		} finally {
+			this.latchesLock.unlock();
+		}
 	}
 
 	/**
@@ -109,10 +125,12 @@ public class AssetManagerImpl extends AbstractLinkedListSetEntry<FunctionState, 
 	 * @param latch {@link AssetLatch} to unregister.
 	 */
 	void unregisterAssetLatch(AssetLatchImpl latch) {
-		this.getThreadState().runThreadSafeOperation(() -> {
+		this.latchesLock.lock();
+		try {
 			this.latches.removeEntry(latch);
-			return null;
-		});
+		} finally {
+			this.latchesLock.unlock();
+		}
 	}
 
 	/*
@@ -135,8 +153,13 @@ public class AssetManagerImpl extends AbstractLinkedListSetEntry<FunctionState, 
 
 	@Override
 	public FunctionState execute(FunctionStateContext context) throws Throwable {
-		// Undertake checks for each of the latches
-		return LinkedListSetPromise.all(this.latches, LATCH_TO_CHECK);
+		// Undertake checks for each of the latches (copy taken within lock)
+		this.latchesLock.lock();
+		try {
+			return LinkedListSetPromise.all(this.latches, LATCH_TO_CHECK);
+		} finally {
+			this.latchesLock.unlock();
+		}
 	}
 
 	/**

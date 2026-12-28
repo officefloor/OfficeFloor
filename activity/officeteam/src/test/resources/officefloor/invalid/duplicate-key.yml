@@ -1,0 +1,5 @@
+source: ${TestClass}$MockTeamSource
+type: ${TestClass}$SimpleObject
+properties:
+  thread.name: thread_other
+  thread.name: thread_simple

@@ -21,10 +21,15 @@
 package net.officefloor.server.http.impl;
 
 import java.io.IOException;
+import java.io.Writer;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.io.PrintWriter;
 import java.io.Serializable;
 import java.nio.charset.Charset;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import net.officefloor.frame.api.managedobject.ManagedObjectContext;
 import net.officefloor.frame.api.managedobject.ProcessSafeOperation;
@@ -39,6 +44,7 @@ import net.officefloor.server.http.HttpExternalResponse;
 import net.officefloor.server.http.HttpHeader;
 import net.officefloor.server.http.HttpHeaderName;
 import net.officefloor.server.http.HttpHeaderValue;
+import net.officefloor.server.http.HttpMethod.HttpMethodEnum;
 import net.officefloor.server.http.HttpResponse;
 import net.officefloor.server.http.HttpResponseCookies;
 import net.officefloor.server.http.HttpResponseHeaders;
@@ -48,7 +54,9 @@ import net.officefloor.server.http.HttpVersion;
 import net.officefloor.server.http.ServerHttpConnection;
 import net.officefloor.server.http.WritableHttpHeader;
 import net.officefloor.server.stream.ServerOutputStream;
+import net.officefloor.server.stream.FileCompleteCallback;
 import net.officefloor.server.stream.ServerWriter;
+import net.officefloor.server.stream.StreamBuffer;
 import net.officefloor.server.stream.impl.BufferPoolServerOutputStream;
 import net.officefloor.server.stream.impl.CloseHandler;
 import net.officefloor.server.stream.impl.ProcessAwareServerOutputStream;
@@ -60,6 +68,11 @@ import net.officefloor.server.stream.impl.ProcessAwareServerWriter;
  * @author Daniel Sagenschneider
  */
 public class ProcessAwareHttpResponse<B> implements HttpResponse, HttpExternalResponse, CloseHandler {
+
+	/**
+	 * {@link Logger}.
+	 */
+	private static final Logger LOGGER = Logger.getLogger(ProcessAwareHttpResponse.class.getName());
 
 	/**
 	 * <code>Server</code> {@link HttpHeaderName}.
@@ -122,9 +135,18 @@ public class ProcessAwareHttpResponse<B> implements HttpResponse, HttpExternalRe
 	private final ProcessAwareServerOutputStream safeOutputStream;
 
 	/**
-	 * {@link ServerWriter}.
+	 * {@link ServerWriter} provided to write the entity. The one instance is
+	 * provided for the life of this {@link HttpResponse}, so that it stays valid
+	 * should it be kept across a reset.
 	 */
 	private ServerWriter entityWriter = null;
+
+	/**
+	 * {@link ServerWriter} writing the text of the entity in the
+	 * {@link Charset}. Is <code>null</code> until committed to writing text, and
+	 * again on reset (discarding its text not yet encoded).
+	 */
+	private ServerWriter unsafeEntityWriter = null;
 
 	/**
 	 * {@link ManagedObjectContext}.
@@ -263,6 +285,9 @@ public class ProcessAwareHttpResponse<B> implements HttpResponse, HttpExternalRe
 			// Provide status and headers
 			this.loadErrorStatusAndHeaders(escalation);
 
+			// Log the failure (as detail of it may not be sent in the response)
+			this.logEscalation(escalation);
+
 			// Determine if escalation handler
 			boolean isHandled = false;
 			if (this.escalationHandler != null) {
@@ -297,6 +322,9 @@ public class ProcessAwareHttpResponse<B> implements HttpResponse, HttpExternalRe
 
 					// Provide status and headers
 					this.loadErrorStatusAndHeaders(escalation);
+
+					// Log the failure in handling
+					this.logEscalation(escalation);
 				}
 
 				// Determine if external response from escalation handler
@@ -316,6 +344,7 @@ public class ProcessAwareHttpResponse<B> implements HttpResponse, HttpExternalRe
 					HttpException httpEscalation = (HttpException) escalation;
 					String entity = httpEscalation.getEntity();
 					if (entity != null) {
+						this.contentType = TEXT_CONTENT;
 						PrintWriter writer = new PrintWriter(this.bufferPoolOutputStream
 								.getServerWriter(ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET));
 						writer.write(entity);
@@ -347,6 +376,30 @@ public class ProcessAwareHttpResponse<B> implements HttpResponse, HttpExternalRe
 			this.status = HttpStatus.NO_CONTENT;
 		}
 
+		// Determine if entity is not to be sent
+		StreamBuffer<B> content;
+		switch (this.status.getStatusCode()) {
+		case 204:
+		case 304:
+			// Status does not allow an entity
+			this.bufferPoolOutputStream.clear();
+			contentLength = 0;
+			contentType = null;
+			content = null;
+			break;
+
+		default:
+			if (this.serverHttpConnection.getClientRequest().getMethod().getEnum() == HttpMethodEnum.HEAD) {
+				// HEAD provides the details of the entity, but not the entity
+				this.bufferPoolOutputStream.clear();
+				content = null;
+			} else {
+				// Send the entity
+				content = this.bufferPoolOutputStream.getBuffers();
+			}
+			break;
+		}
+
 		// Obtain the headers
 		WritableHttpHeader httpHeaders = this.headers.getWritableHttpHeaders();
 
@@ -370,8 +423,36 @@ public class ProcessAwareHttpResponse<B> implements HttpResponse, HttpExternalRe
 		// Write the response (and consider written)
 		this.isWritten = true;
 		this.serverHttpConnection.httpResponseWriter.writeHttpResponse(this.version, this.status, httpHeaders,
-				this.cookies.getWritableHttpCookie(), contentLength, contentType,
-				this.bufferPoolOutputStream.getBuffers());
+				this.cookies.getWritableHttpCookie(), contentLength, contentType, content);
+	}
+
+	/**
+	 * <p>
+	 * Logs the {@link Escalation}.
+	 * <p>
+	 * Only failures of the server are logged. Errors of the client (4xx) are not
+	 * logged, so a client is not able to fill the log. Being overloaded is only
+	 * logged at {@link Level#FINE}, so as not to add the load of logging each
+	 * request turned away.
+	 * <p>
+	 * Must be called after loading the error status.
+	 * 
+	 * @param escalation {@link Escalation}.
+	 */
+	private void logEscalation(Throwable escalation) {
+
+		// Only log failures of the server
+		if (this.status.getStatusCode() < HttpStatus.INTERNAL_SERVER_ERROR.getStatusCode()) {
+			return;
+		}
+
+		// Log the failure
+		Level level = ((escalation instanceof RejectedExecutionException)
+				|| (escalation instanceof TeamOverloadException)) ? Level.FINE : Level.SEVERE;
+		if (LOGGER.isLoggable(level)) {
+			LOGGER.log(level, "Failed to service request (" + this.status.getStatusCode() + " "
+					+ this.status.getStatusMessage() + ")", escalation);
+		}
 	}
 
 	/**
@@ -415,8 +496,8 @@ public class ProcessAwareHttpResponse<B> implements HttpResponse, HttpExternalRe
 		}
 
 		// If writer, ensure flushed
-		if (this.entityWriter != null) {
-			this.entityWriter.flush();
+		if (this.unsafeEntityWriter != null) {
+			this.unsafeEntityWriter.flush();
 		}
 
 		// Consider sent
@@ -439,12 +520,12 @@ public class ProcessAwareHttpResponse<B> implements HttpResponse, HttpExternalRe
 		// Release writing content
 		this.contentType = null;
 		this.charset = ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET;
-		this.entityWriter = null;
+
+		// Discard the writer (along with its text not yet encoded).
+		// Writer provided for the entity stays valid, writing the content after reset.
+		this.unsafeEntityWriter = null;
 
 		// Release the buffers
-		if (this.entityWriter != null) {
-			this.entityWriter.flush(); // clear content
-		}
 		this.bufferPoolOutputStream.clear();
 	}
 
@@ -460,7 +541,7 @@ public class ProcessAwareHttpResponse<B> implements HttpResponse, HttpExternalRe
 			return this.contentType;
 		} else {
 			// Not specified, so determine based on state
-			return (this.entityWriter == null ? BINARY_CONTENT : TEXT_CONTENT);
+			return (this.unsafeEntityWriter == null ? BINARY_CONTENT : TEXT_CONTENT);
 		}
 	}
 
@@ -470,7 +551,7 @@ public class ProcessAwareHttpResponse<B> implements HttpResponse, HttpExternalRe
 	 * @throws IOException If not able to change.
 	 */
 	private void allowContentTypeChange() throws IOException {
-		if (this.entityWriter != null) {
+		if (this.unsafeEntityWriter != null) {
 			throw new IOException("Can not change Content-Type. Committed to writing "
 					+ this.deriveContentType().getValue() + " (charset " + this.charset.name() + ")");
 		}
@@ -540,7 +621,8 @@ public class ProcessAwareHttpResponse<B> implements HttpResponse, HttpExternalRe
 			// Specify the content type
 			String nonNullContentType = (contentType != null ? contentType : TEXT_CONTENT.getValue());
 			if (this.charset == ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET) {
-				this.contentType = new HttpHeaderValue(contentType);
+				// (null unsets the content type, so is derived from the entity)
+				this.contentType = (contentType != null) ? new HttpHeaderValue(contentType) : null;
 			} else {
 				// Ensure have content type
 				this.contentType = new HttpHeaderValue(nonNullContentType + "; charset=" + this.charset.name());
@@ -587,12 +669,123 @@ public class ProcessAwareHttpResponse<B> implements HttpResponse, HttpExternalRe
 	@Override
 	public ServerWriter getEntityWriter() throws IOException {
 		return this.safe(() -> {
+
+			// Commit to writing text
+			this.unsafeGetEntityWriter();
+
+			// Provide the writer
 			if (this.entityWriter == null) {
-				this.entityWriter = new ProcessAwareServerWriter(
-						this.bufferPoolOutputStream.getServerWriter(this.charset), this.managedObjectContext);
+				this.entityWriter = new ProcessAwareServerWriter(new EntityServerWriter(), this.managedObjectContext);
 			}
 			return this.entityWriter;
 		});
+	}
+
+	/**
+	 * Obtains the {@link ServerWriter} writing the text of the entity (committing
+	 * to writing text in the current {@link Charset}).
+	 * 
+	 * @return {@link ServerWriter} writing the text of the entity.
+	 * @throws IOException If {@link HttpResponse} already sent.
+	 */
+	private ServerWriter unsafeGetEntityWriter() throws IOException {
+		if (this.unsafeEntityWriter == null) {
+			this.unsafeEntityWriter = this.bufferPoolOutputStream.getServerWriter(this.charset);
+		}
+		return this.unsafeEntityWriter;
+	}
+
+	/**
+	 * {@link ServerWriter} for the entity, that always writes to the current
+	 * content of the {@link HttpResponse}. This is so that on reset neither is
+	 * the text before the reset sent, nor the text after the reset lost.
+	 */
+	private class EntityServerWriter extends ServerWriter {
+
+		/*
+		 * ================ ServerWriter ====================
+		 */
+
+		@Override
+		public void write(byte[] encodedBytes) throws IOException {
+			ProcessAwareHttpResponse.this.unsafeGetEntityWriter().write(encodedBytes);
+		}
+
+		@Override
+		public void write(ByteBuffer encodedBytes) throws IOException {
+			ProcessAwareHttpResponse.this.unsafeGetEntityWriter().write(encodedBytes);
+		}
+
+		@Override
+		public void write(FileChannel file, long position, long count, FileCompleteCallback callback)
+				throws IOException {
+			ProcessAwareHttpResponse.this.unsafeGetEntityWriter().write(file, position, count, callback);
+		}
+
+		@Override
+		public void write(FileChannel file, FileCompleteCallback callback) throws IOException {
+			ProcessAwareHttpResponse.this.unsafeGetEntityWriter().write(file, callback);
+		}
+
+		/*
+		 * =================== Writer =======================
+		 */
+
+		@Override
+		public void write(int c) throws IOException {
+			ProcessAwareHttpResponse.this.unsafeGetEntityWriter().write(c);
+		}
+
+		@Override
+		public void write(char[] cbuf) throws IOException {
+			ProcessAwareHttpResponse.this.unsafeGetEntityWriter().write(cbuf);
+		}
+
+		@Override
+		public void write(char[] cbuf, int off, int len) throws IOException {
+			ProcessAwareHttpResponse.this.unsafeGetEntityWriter().write(cbuf, off, len);
+		}
+
+		@Override
+		public void write(String str) throws IOException {
+			ProcessAwareHttpResponse.this.unsafeGetEntityWriter().write(str);
+		}
+
+		@Override
+		public void write(String str, int off, int len) throws IOException {
+			ProcessAwareHttpResponse.this.unsafeGetEntityWriter().write(str, off, len);
+		}
+
+		@Override
+		public Writer append(CharSequence csq) throws IOException {
+			ProcessAwareHttpResponse.this.unsafeGetEntityWriter().append(csq);
+			return this;
+		}
+
+		@Override
+		public Writer append(CharSequence csq, int start, int end) throws IOException {
+			ProcessAwareHttpResponse.this.unsafeGetEntityWriter().append(csq, start, end);
+			return this;
+		}
+
+		@Override
+		public Writer append(char c) throws IOException {
+			ProcessAwareHttpResponse.this.unsafeGetEntityWriter().append(c);
+			return this;
+		}
+
+		@Override
+		public void flush() throws IOException {
+			// Nothing to flush if no text written since reset
+			if (ProcessAwareHttpResponse.this.unsafeEntityWriter != null) {
+				ProcessAwareHttpResponse.this.unsafeEntityWriter.flush();
+			}
+		}
+
+		@Override
+		public void close() throws IOException {
+			ProcessAwareHttpResponse.this.unsafeGetEntityWriter().close();
+		}
 	}
 
 	@Override

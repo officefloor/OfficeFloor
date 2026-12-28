@@ -29,6 +29,7 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.ByteBuffer;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.Deque;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.Executor;
@@ -77,6 +78,28 @@ public abstract class AbstractSocketManagerTester {
 	 * @return Buffer size.
 	 */
 	protected abstract int getBufferSize();
+
+	/**
+	 * Minimum {@link Socket} send buffer size, being the minimum size Linux
+	 * provides. This has the tests run the same on all operating systems.
+	 */
+	private static final int MIN_SOCKET_SEND_BUFFER_SIZE = 4608;
+
+	/**
+	 * Current time in seconds for the {@link SocketManager}. Tests change this to
+	 * control time, rather than waiting.
+	 */
+	protected final AtomicLong currentTimeSeconds = new AtomicLong(1000);
+
+	/**
+	 * Obtains the seconds a connection may be idle before it is closed.
+	 * 
+	 * @return Seconds a connection may be idle before it is closed. By default
+	 *         <code>0</code> to not close idle connections.
+	 */
+	protected long getIdleTimeout() {
+		return 0;
+	}
 
 	/**
 	 * Creates the {@link StreamBufferPool}.
@@ -249,7 +272,15 @@ public abstract class AbstractSocketManagerTester {
 			int bufferSize = AbstractSocketManagerTester.this.getBufferSize();
 			this.bufferPool = AbstractSocketManagerTester.this
 					.createStreamBufferPool(AbstractSocketManagerTester.this.getBufferSize());
-			this.manager = new SocketManager(listenerCount, bufferSize * 4, 4, 10, this.bufferPool, bufferSize);
+			// Socket send buffer is not to be smaller than the minimum of Linux (4,608
+			// bytes). Other operating systems honour a smaller size (such as the one
+			// byte of the small buffer tests). The socket is then full after the first
+			// bytes, with further requests not read until the client reads the responses.
+			int socketSendBufferSize = Math.max(bufferSize, MIN_SOCKET_SEND_BUFFER_SIZE);
+			this.manager = new SocketManager(listenerCount, bufferSize * 4, 4, 10, this.bufferPool,
+					socketSendBufferSize,
+					AbstractSocketManagerTester.this.getIdleTimeout(),
+					() -> AbstractSocketManagerTester.this.currentTimeSeconds.get());
 
 			// Start servicing the sockets
 			Runnable[] runnables = this.manager.getRunnables();

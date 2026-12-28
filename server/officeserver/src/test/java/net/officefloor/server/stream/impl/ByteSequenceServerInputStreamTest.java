@@ -95,6 +95,27 @@ public class ByteSequenceServerInputStreamTest extends OfficeFrameTestCase {
 	}
 
 	/**
+	 * Ensure every byte value is read, as a byte of 255 is not the end of the
+	 * stream.
+	 */
+	public void testReadEveryByteValue() throws IOException {
+		byte[] every = new byte[256];
+		for (int i = 0; i < every.length; i++) {
+			every[i] = (byte) i;
+		}
+		ByteSequenceServerInputStream input = new ByteSequenceServerInputStream(new ByteArrayByteSequence(every), 0);
+		for (int i = 0; i < every.length; i++) {
+			assertEquals("Incorrect byte value " + i, i, input.read());
+		}
+		assertEquals("Should now be end of stream", -1, input.read());
+
+		// Ensure all read in bulk
+		input = new ByteSequenceServerInputStream(new ByteArrayByteSequence(every), 0);
+		assertTrue("Incorrect bulk read", java.util.Arrays.equals(every, input.readAllBytes()));
+		assertEquals("Should now be end of stream", -1, input.read());
+	}
+
+	/**
 	 * Ensure can browse rest of {@link ServerInputStream}.
 	 */
 	public void testBrowseStream() throws IOException {

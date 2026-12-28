@@ -49,7 +49,10 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class GovernanceTest {
 
@@ -73,12 +76,55 @@ public class GovernanceTest {
         }
     }
 
+    /**
+     * Governance with neither <code>class</code> nor <code>source</code> must be reported.
+     */
+    @Test
+    public void noSource() {
+        Throwable failure = assertThrows(Throwable.class, () -> this.doTest(((governArchitect, properties, service) -> {
+            governArchitect.addGovernance("simple", "officefloor/invalid/no-source.yml", properties);
+        })));
+        assertTrue(failure.getMessage().contains("Must configure class or source for governance simple"), "Incorrect failure: " + failure.getMessage());
+    }
+
+    /**
+     * Misspelt <code>governance</code> is read as a function, so must report the governance is missing.
+     */
+    @Test
+    public void misspeltGovernance() {
+        Throwable failure = assertThrows(Throwable.class, () -> this.doTest(((governArchitect, properties, service) -> {
+            governArchitect.addGovernance("simple", "officefloor/invalid/misspelt.yml", properties);
+        })));
+        assertTrue(failure.getMessage().contains("Must configure governance for simple"), "Incorrect failure: " + failure.getMessage());
+    }
+
     @Test
     public void complete() throws Throwable {
+        CompleteGovernance.failure = null;
+        LogicService.isRun = false;
         this.doTest(((governArchitect, properties, service) -> {
             OfficeGovernance governance = governArchitect.addGovernance("complete", "officefloor/govern/complete.yml", properties);
             service.addGovernance(governance);
         }), CompleteGovernance.class);
+        assertTrue(LogicService.isRun, "Should run handler of the flow");
+    }
+
+    /**
+     * Handler configured for the escalation of the governance must be run.
+     */
+    @Test
+    public void escalation() throws Throwable {
+        CompleteGovernance.failure = new IOException("TEST");
+        IoHandlerService.exception = null;
+        try {
+            this.doTest(((governArchitect, properties, service) -> {
+                OfficeGovernance governance = governArchitect.addGovernance("complete", "officefloor/govern/complete.yml", properties);
+                service.addGovernance(governance);
+            }), CompleteGovernance.class);
+            assertSame(CompleteGovernance.failure, IoHandlerService.exception, "Should handle escalation");
+        } finally {
+            CompleteGovernance.failure = null;
+        }
     }
 
     @TestSource
@@ -88,6 +134,8 @@ public class GovernanceTest {
         public static enum FlowKeys {
             FLOW
         }
+
+        private static IOException failure = null;
 
         @Override
         protected void loadSpecification(SpecificationContext context) {
@@ -116,6 +164,10 @@ public class GovernanceTest {
         @Override
         public void governManagedObject(MockManagedObject managedObjectExtension, GovernanceContext<FlowKeys> context) throws Throwable {
             managedObjectExtension.governances.add(this);
+            context.doFlow(FlowKeys.FLOW, null, null);
+            if (failure != null) {
+                throw failure;
+            }
         }
 
         @Override
@@ -130,12 +182,16 @@ public class GovernanceTest {
     }
 
     public static class LogicService {
+        private static boolean isRun = false;
         public void service() {
+            isRun = true;
         }
     }
 
     public static class IoHandlerService {
+        private static IOException exception = null;
         public void handle(@Parameter IOException ex) {
+            exception = ex;
         }
     }
 

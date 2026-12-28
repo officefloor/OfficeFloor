@@ -22,6 +22,7 @@ package net.officefloor.web.security.impl;
 
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 
 import net.officefloor.frame.api.escalate.Escalation;
@@ -152,6 +153,24 @@ public class AuthenticationContextManagedObjectSource<A, AC extends Serializable
 	@Override
 	protected ManagedObject getManagedObject() throws Throwable {
 		return new AuthenticationContextManagedObject();
+	}
+
+	/**
+	 * Determines if the access control is kept within the {@link HttpSession}.
+	 * 
+	 * @param accessControl Access control.
+	 * @param session       {@link HttpSession}.
+	 * @return <code>true</code> if the access control is an attribute of the
+	 *         {@link HttpSession}.
+	 */
+	private static boolean isWithinSession(Object accessControl, HttpSession session) {
+		Iterator<String> names = session.getAttributeNames();
+		while (names.hasNext()) {
+			if (session.getAttribute(names.next()) == accessControl) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -484,6 +503,26 @@ public class AuthenticationContextManagedObjectSource<A, AC extends Serializable
 
 			@Override
 			public void accessControlChange(AC accessControl, Throwable escalation) {
+
+				// Authenticated with the access control kept in an existing session, so
+				// change the identifier of the session. (Identifier known before
+				// authenticating is then of no use after it. Session created by this
+				// request already has a new identifier. Security authenticating each
+				// request, such as by token, does not keep the access control in the
+				// session, so the identifier provides no access.)
+				if ((accessControl != null) && (escalation == null)) {
+					try {
+						if ((!this.session.isNew()) && isWithinSession(accessControl, this.session)) {
+							this.session.getHttpSessionAdministration().changeSessionId();
+						}
+					} catch (Throwable ex) {
+						// Not authenticated, as not able to provide the session
+						accessControl = null;
+						escalation = ex;
+					}
+				}
+
+				// Load the access control
 				AuthenticationContextManagedObject.this.loadAccessControl(accessControl, escalation);
 			}
 		}

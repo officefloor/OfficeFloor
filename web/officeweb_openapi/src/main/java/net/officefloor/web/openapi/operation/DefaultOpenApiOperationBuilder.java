@@ -210,8 +210,10 @@ public class DefaultOpenApiOperationBuilder implements OpenApiOperationBuilder {
 					HttpValueLocation location = name.getLocation();
 					if (location == null) {
 						// Attempt to default location
-						String routePath = context.getHttpInput().getRoutePath();
-						location = (routePath.toLowerCase().contains("{" + paramName.toLowerCase() + "}"))
+						// (path parameter may also be the rest of path, being {param+})
+						String routePath = context.getHttpInput().getRoutePath().toLowerCase();
+						String routeParamName = "{" + paramName.toLowerCase();
+						location = (routePath.contains(routeParamName + "}") || routePath.contains(routeParamName + "+}"))
 								? HttpValueLocation.PATH
 								: HttpValueLocation.QUERY;
 					}

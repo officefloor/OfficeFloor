@@ -139,7 +139,7 @@ public class HttpRedirectFunction<T>
 		Serializable momento = HttpRequestStateManagedObjectSource.exportHttpRequestState(requestState);
 
 		// Create wrapping serialisable to line up with cookie
-		SerialisedRequestState serialisable = new SerialisedRequestState(momento);
+		SerialisedRequestState serialisable = new SerialisedRequestState(momento, applicationPath, this.isSecure);
 
 		// Store in session (to import on servicing redirect)
 		session.setAttribute(SESSION_ATTRIBUTE_REDIRECT_MOMENTO, serialisable);

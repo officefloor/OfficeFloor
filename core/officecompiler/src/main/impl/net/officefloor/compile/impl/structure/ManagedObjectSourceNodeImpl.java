@@ -885,10 +885,10 @@ public class ManagedObjectSourceNodeImpl implements ManagedObjectSourceNode {
 			AutoWire sourceAutoWire = new AutoWire(teamName, objectType);
 
 			// Attempt to auto-wire the team
-			AutoWireLink<ManagedObjectTeamNode, LinkTeamNode>[] links = autoWirer.findAutoWireLinks(teamNode,
+			AutoWireLink<ManagedObjectTeamNode, LinkTeamNode> teamLink = autoWirer.findAutoWireLink(teamNode,
 					sourceAutoWire);
-			if (links.length == 1) {
-				LinkUtil.linkTeamNode(teamNode, links[0].getTargetNode(managingOffice),
+			if (teamLink != null) {
+				LinkUtil.linkTeamNode(teamNode, teamLink.getTargetNode(managingOffice),
 						this.context.getCompilerIssues(), (link) -> teamNode.linkTeamNode(link));
 			}
 		}
@@ -1155,11 +1155,11 @@ public class ManagedObjectSourceNodeImpl implements ManagedObjectSourceNode {
 					}
 
 					// Attempt to obtain the responsible team
-					AutoWireLink<?, LinkTeamNode>[] links = this.teamAutoWirer.findAutoWireLinks(this, sourceAutoWires);
-					if (links.length == 1) {
+					AutoWireLink<?, LinkTeamNode> link = this.teamAutoWirer.findAutoWireLink(this, sourceAutoWires);
+					if (link != null) {
 
 						// Obtain the responsible team
-						LinkTeamNode linkTeam = links[0].getTargetNode(managingOffice);
+						LinkTeamNode linkTeam = link.getTargetNode(managingOffice);
 						TeamNode teamNode = linkTeam instanceof TeamNode ? (TeamNode) linkTeam
 								: LinkUtil.findTarget(linkTeam, TeamNode.class, this.context.getCompilerIssues());
 						if (teamNode == null) {

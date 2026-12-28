@@ -25,9 +25,7 @@ import net.officefloor.frame.api.function.ManagedFunction;
 import net.officefloor.frame.api.function.ManagedFunctionContext;
 import net.officefloor.frame.api.function.ManagedFunctionFactory;
 import net.officefloor.frame.api.source.PrivateSource;
-import net.officefloor.server.http.HttpException;
 import net.officefloor.server.http.HttpRequestCookie;
-import net.officefloor.server.http.HttpStatus;
 import net.officefloor.server.http.ServerHttpConnection;
 import net.officefloor.web.session.HttpSession;
 import net.officefloor.web.state.HttpRequestState;
@@ -98,16 +96,21 @@ public class HttpHandleRedirectFunction
 		// Obtain the serialised state (ensuring the intended state)
 		SerialisedRequestState serialisable = (SerialisedRequestState) session
 				.getAttribute(HttpRedirectFunction.SESSION_ATTRIBUTE_REDIRECT_MOMENTO);
-		if (serialisable == null) {
-			throw new HttpException(HttpStatus.INTERNAL_SERVER_ERROR, null, "No momento for redirection");
-		}
-		String serialisableIdentifier = String.valueOf(serialisable.identifier);
-		if (!serialisableIdentifier.equals(cookie.getValue())) {
-			throw new HttpException(HttpStatus.INTERNAL_SERVER_ERROR, null, "Redirect momento invalid version");
+		if ((serialisable != null) && (String.valueOf(serialisable.identifier).equals(cookie.getValue()))) {
+
+			// Re-instate the request state
+			HttpRequestStateManagedObjectSource.importHttpRequestState(serialisable.momento, requestState);
+
+			// State is only for the redirect, so remove (not applying to further requests)
+			session.removeAttribute(HttpRedirectFunction.SESSION_ATTRIBUTE_REDIRECT_MOMENTO);
+			if (serialisable.cookiePath != null) {
+				connection.getResponse().getCookies().setCookie(HttpRedirectFunction.REDIRECT_COOKIE_NAME, "",
+						(expire) -> expire.setPath(serialisable.cookiePath).setSecure(serialisable.isCookieSecure)
+								.setHttpOnly(true).setMaxAge(0));
+			}
 		}
 
-		// Re-instate the request state
-		HttpRequestStateManagedObjectSource.importHttpRequestState(serialisable.momento, requestState);
+		// No state for the cookie (such as session expired), so request is serviced as is
 
 		// Undertake routing (with re-instated request state)
 		context.setNextFunctionArgument(this.router.route(connection, context));

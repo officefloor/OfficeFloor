@@ -64,6 +64,16 @@ public class HttpException extends RuntimeException {
 	private static HttpHeaderName CONTENT_LENGTH = new HttpHeaderName("Content-Length");
 
 	/**
+	 * <code>Content-Type</code> {@link HttpHeaderName}.
+	 */
+	private static HttpHeaderName CONTENT_TYPE = new HttpHeaderName("Content-Type");
+
+	/**
+	 * <code>text/plain</code> value.
+	 */
+	private static byte[] TEXT_PLAIN = "text/plain".getBytes(ServerHttpConnection.HTTP_CHARSET);
+
+	/**
 	 * No {@link WritableHttpHeader} instances value.
 	 */
 	private static final WritableHttpHeader[] NO_HEADERS = new WritableHttpHeader[0];
@@ -206,31 +216,45 @@ public class HttpException extends RuntimeException {
 			this.headers[i].write(head, bufferPool);
 		}
 
-		// Determine if include the stack trace
-		if (!isIncludeStackTrace) {
-			// Complete request without entity
-			StreamBuffer.write(HEADER_EOLN, head, bufferPool);
-			return;
+		// Determine the entity
+		byte[] entityBytes;
+		if (isIncludeStackTrace) {
+			// Generate the stack trace
+			StringWriter stackTrace = new StringWriter();
+			PrintWriter writer = new PrintWriter(stackTrace);
+			this.printStackTrace(writer);
+			writer.flush();
+			entityBytes = stackTrace.toString().getBytes(ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET);
+		} else if (this.entity != null) {
+			// Provide the entity
+			entityBytes = this.entity.getBytes(ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET);
+		} else {
+			// No entity
+			entityBytes = null;
 		}
 
-		// Generate the stack trace
-		StringWriter stackTrace = new StringWriter();
-		PrintWriter writer = new PrintWriter(stackTrace);
-		this.printStackTrace(writer);
-		writer.flush();
-		byte[] stackTraceBytes = stackTrace.toString().getBytes(ServerHttpConnection.DEFAULT_HTTP_ENTITY_CHARSET);
+		// Write header for the content type (entity is text)
+		if (entityBytes != null) {
+			CONTENT_TYPE.write(head, bufferPool);
+			StreamBuffer.write(COLON_SPACE, head, bufferPool);
+			StreamBuffer.write(TEXT_PLAIN, head, bufferPool);
+			StreamBuffer.write(HEADER_EOLN, head, bufferPool);
+		}
 
-		// Write header for the content length
+		// Write header for the content length.
+		// (Always, as otherwise client waits on connection close for end of entity)
 		CONTENT_LENGTH.write(head, bufferPool);
 		StreamBuffer.write(COLON_SPACE, head, bufferPool);
-		StreamBuffer.write(stackTraceBytes.length, head, bufferPool);
+		StreamBuffer.write((entityBytes == null) ? 0 : entityBytes.length, head, bufferPool);
 		StreamBuffer.write(HEADER_EOLN, head, bufferPool);
 
 		// Write end of headers
 		StreamBuffer.write(HEADER_EOLN, head, bufferPool);
 
-		// Write the stack trace
-		StreamBuffer.write(stackTraceBytes, head, bufferPool);
+		// Write the entity
+		if (entityBytes != null) {
+			StreamBuffer.write(entityBytes, head, bufferPool);
+		}
 	}
 
 	/**

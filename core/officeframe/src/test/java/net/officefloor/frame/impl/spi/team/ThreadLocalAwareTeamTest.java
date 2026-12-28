@@ -25,6 +25,8 @@ import static org.junit.Assert.assertNotEquals;
 import java.util.LinkedList;
 import java.util.List;
 
+import net.officefloor.frame.api.function.ManagedFunction;
+import net.officefloor.frame.api.manage.OfficeFloor;
 import net.officefloor.frame.api.team.ThreadLocalAwareTeam;
 import net.officefloor.frame.test.AbstractOfficeConstructTestCase;
 import net.officefloor.frame.test.Closure;
@@ -92,6 +94,38 @@ public class ThreadLocalAwareTeamTest extends AbstractOfficeConstructTestCase {
 		assertEquals("Incorrect number of thread local values", 2, values.size());
 		assertEquals("Incorrect first thread local value", Integer.valueOf(1), values.get(0));
 		assertEquals("Incorrect second thread local value", Integer.valueOf(3), values.get(1));
+	}
+
+	/**
+	 * Ensure able to have start up {@link ManagedFunction} undertaken by the
+	 * {@link ThreadLocalAwareTeam}. There is no invoking {@link Thread} for start
+	 * up, so the {@link Thread} opening the {@link OfficeFloor} undertakes it.
+	 */
+	public void testStartupFunctionWithThreadLocalAwareness() throws Exception {
+
+		// Construct the team
+		this.constructTeam("CONTEXT", ThreadLocalAwareTeamSource.class);
+
+		// Construct the start up function
+		StartupWork work = new StartupWork();
+		this.constructFunction(work, "startup").getBuilder().setResponsibleTeam("CONTEXT");
+		this.getOfficeBuilder().addStartupFunction("startup", null);
+
+		// Open the OfficeFloor (undertaking the start up function)
+		try (OfficeFloor officeFloor = this.constructOfficeFloor()) {
+			officeFloor.openOfficeFloor();
+			assertEquals("Should undertake start up function with opening thread", Thread.currentThread().getName(),
+					work.startupThreadName);
+		}
+	}
+
+	public class StartupWork {
+
+		private volatile String startupThreadName = null;
+
+		public void startup() {
+			this.startupThreadName = Thread.currentThread().getName();
+		}
 	}
 
 	/**

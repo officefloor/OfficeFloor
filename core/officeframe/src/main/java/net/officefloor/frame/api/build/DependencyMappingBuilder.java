@@ -26,6 +26,8 @@ import net.officefloor.frame.api.governance.Governance;
 import net.officefloor.frame.api.manage.Office;
 import net.officefloor.frame.api.managedobject.ManagedObject;
 import net.officefloor.frame.internal.structure.Flow;
+import net.officefloor.frame.internal.structure.ProcessState;
+import net.officefloor.frame.internal.structure.ThreadState;
 
 /**
  * <p>
@@ -64,7 +66,15 @@ public interface DependencyMappingBuilder {
 	void mapDependency(int index, String scopeManagedObjectName);
 
 	/**
+	 * <p>
 	 * Specifies the {@link Governance} for the {@link ManagedObject}.
+	 * <p>
+	 * {@link Governance} is specific to the {@link ThreadState}. Therefore, a
+	 * {@link ManagedObject} bound to the {@link ProcessState} is only governed by
+	 * the {@link Governance} of the main {@link ThreadState} of the
+	 * {@link ProcessState}. Other {@link ThreadState} instances use the
+	 * {@link ManagedObject} within that {@link Governance}. Their own
+	 * {@link Governance} does not govern the {@link ManagedObject}.
 	 * 
 	 * @param governanceName
 	 *            Name of the {@link Governance} within the {@link Office}.

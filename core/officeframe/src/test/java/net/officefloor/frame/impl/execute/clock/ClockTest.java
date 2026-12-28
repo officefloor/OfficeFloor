@@ -22,6 +22,7 @@ package net.officefloor.frame.impl.execute.clock;
 
 import net.officefloor.frame.api.clock.Clock;
 import net.officefloor.frame.api.clock.ClockFactory;
+import net.officefloor.frame.api.manage.OfficeFloor;
 import net.officefloor.frame.test.AbstractOfficeConstructTestCase;
 import net.officefloor.frame.test.Closure;
 import net.officefloor.frame.test.MockClockFactory;
@@ -48,6 +49,33 @@ public class ClockTest extends AbstractOfficeConstructTestCase {
 		long adjustTime = currentTimeSeconds + 50;
 		assertTrue("Incorrect default clock (current: " + currentTimeSeconds + ", clock: " + clockTime + ")",
 				Math.abs(clockTime - adjustTime) < 2);
+	}
+
+	/**
+	 * Ensure the default {@link Clock} does not keep the time once the
+	 * {@link OfficeFloor} is closed (as the time is then no longer updated).
+	 */
+	public void testDefaultClockOnceClosed() throws Exception {
+
+		// Obtain the clock, with OfficeFloor opened then closed
+		Closure<Clock<Long>> closure = new Closure<>();
+		TestObject object = new TestObject("MO", this);
+		object.enhanceMetaData = (
+				context) -> closure.value = context.getManagedObjectSourceContext().getClock((time) -> time + 50);
+		OfficeFloor officeFloor = this.constructOfficeFloor();
+		Clock<Long> clock = closure.value;
+		officeFloor.openOfficeFloor();
+		clock.getTime();
+		officeFloor.closeOfficeFloor();
+
+		// Allow time to move on
+		Thread.sleep(1100);
+
+		// Ensure have current time
+		long currentTimeSeconds = System.currentTimeMillis() / 1000;
+		long clockTime = clock.getTime();
+		assertTrue("Clock should not keep time once closed (current: " + currentTimeSeconds + ", clock: "
+				+ (clockTime - 50) + ")", (clockTime - 50) >= currentTimeSeconds);
 	}
 
 	/**

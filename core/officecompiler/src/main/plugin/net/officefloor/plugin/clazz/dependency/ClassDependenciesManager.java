@@ -387,11 +387,14 @@ public class ClassDependenciesManager implements ClassDependencies {
 					useManufacturer[0] = manufacturer;
 					this.createdFactories.add(factory);
 
+					// Only the first is used (later may not replace it, nor add its dependencies)
+					this.isUseFactory = false;
+
 				} else {
 					// Log that another factory potentially could be used
 					this.sourceContext.getLogger()
 							.info(statePoint.toLocation() + " ignoring " + manufacturer.getClass().getName()
-									+ " as provided by " + useManufacturer.getClass().getSimpleName()
+									+ " as provided by " + useManufacturer[0].getClass().getSimpleName()
 									+ " earlier in services listing");
 				}
 			}
@@ -405,6 +408,7 @@ public class ClassDependenciesManager implements ClassDependencies {
 				.loadServices(ClassDependencyManufacturerServiceFactory.class, null)) {
 			loader.loadDependency(manufacturer);
 		}
+		this.isUseFactory = true; // reset, as manufacturers complete
 		if (useFactory[0] != null) {
 			return useFactory[0]; // use factory
 		}

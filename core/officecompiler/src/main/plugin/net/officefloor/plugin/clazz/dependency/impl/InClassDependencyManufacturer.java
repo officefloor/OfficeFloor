@@ -43,4 +43,14 @@ public class InClassDependencyManufacturer extends AbstractVariableClassDependen
 		return VariableManagedObjectSource::in;
 	}
 
+	@Override
+	protected boolean isRead() {
+		return true;
+	}
+
+	@Override
+	protected boolean isWrite() {
+		return false;
+	}
+
 }

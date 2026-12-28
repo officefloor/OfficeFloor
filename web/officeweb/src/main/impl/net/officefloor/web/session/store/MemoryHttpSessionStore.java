@@ -24,12 +24,14 @@ import java.io.Serializable;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Map.Entry;
 
 import net.officefloor.web.session.HttpSession;
+import net.officefloor.web.session.InvalidatedSessionHttpException;
 import net.officefloor.web.session.spi.CreateHttpSessionOperation;
 import net.officefloor.web.session.spi.HttpSessionStore;
 import net.officefloor.web.session.spi.InvalidateHttpSessionOperation;
@@ -131,7 +133,9 @@ public class MemoryHttpSessionStore implements HttpSessionStore {
 		// Create the new Session in anticipation of adding.
 		// Improves concurrency performance doing outside locks.
 		Instant currentTime = this.clock.instant();
-		SessionState session = new SessionState(currentTime, new HashMap<String, Serializable>(),
+		// (attributes are used by the concurrent requests of the session)
+		SessionState session = new SessionState(currentTime,
+				Collections.synchronizedMap(new HashMap<String, Serializable>()),
 				currentTime.plus(this.maxIdleTime, ChronoUnit.MILLIS));
 
 		// Obtain the Session Id
@@ -166,7 +170,8 @@ public class MemoryHttpSessionStore implements HttpSessionStore {
 	public void retrieveHttpSession(RetrieveHttpSessionOperation operation) {
 
 		// Determine extended expiry time as Session active
-		Instant extendedExpiryTime = this.clock.instant().plus(this.maxIdleTime, ChronoUnit.MILLIS);
+		Instant currentTime = this.clock.instant();
+		Instant extendedExpiryTime = currentTime.plus(this.maxIdleTime, ChronoUnit.MILLIS);
 
 		// Obtain the Session State
 		String sessionId = operation.getSessionId();
@@ -175,6 +180,12 @@ public class MemoryHttpSessionStore implements HttpSessionStore {
 		SessionState session;
 		synchronized (this.sessions) {
 			session = this.sessions.get(sessionId);
+
+			// Expired session is no longer available (even if yet to be removed)
+			if ((session != null) && (currentTime.isAfter(session.expireTime))) {
+				this.sessions.remove(sessionId);
+				session = null;
+			}
 
 			// Determine if extend expiry time
 			if ((session != null) && (extendedExpiryTime.isAfter(session.expireTime))) {
@@ -205,13 +216,29 @@ public class MemoryHttpSessionStore implements HttpSessionStore {
 		Map<String, Serializable> attributes = operation.getAttributes();
 		SessionState session = new SessionState(creationTime, attributes, expireTime);
 
-		// Store Session State
+		// Store Session State.
+		// (Session invalidated or expired while being used is not brought back)
+		Instant currentTime = this.clock.instant();
+		boolean isStored;
 		synchronized (this.sessions) {
-			this.sessions.put(sessionId, session);
+			SessionState existing = this.sessions.get(sessionId);
+			if (existing == null) {
+				isStored = false;
+			} else if (currentTime.isAfter(existing.expireTime)) {
+				this.sessions.remove(sessionId);
+				isStored = false;
+			} else {
+				this.sessions.put(sessionId, session);
+				isStored = true;
+			}
 		}
 
-		// Indicate Session stored
-		operation.sessionStored();
+		// Indicate if Session stored
+		if (isStored) {
+			operation.sessionStored();
+		} else {
+			operation.failedToStoreSession(new InvalidatedSessionHttpException());
+		}
 	}
 
 	@Override

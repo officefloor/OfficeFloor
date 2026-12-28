@@ -1,0 +1,2 @@
+admin:
+  class: ${TestClass}$MockSimple

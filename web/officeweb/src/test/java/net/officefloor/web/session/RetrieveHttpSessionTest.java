@@ -136,6 +136,9 @@ public class RetrieveHttpSessionTest extends AbstractHttpSessionManagedObjectTes
 		// Load the managed object
 		this.replayMockObjects();
 		HttpSessionManagedObject mo = this.createHttpSessionManagedObject(this.connection);
+
+		// Session not available, so only created once keeping state
+		((HttpSession) mo.getObject()).setAttribute("_SET", "_VALUE");
 		this.verifyFunctionality(mo, true);
 	}
 
@@ -159,6 +162,9 @@ public class RetrieveHttpSessionTest extends AbstractHttpSessionManagedObjectTes
 		this.replayMockObjects();
 		HttpSessionManagedObject mo = this.createHttpSessionManagedObject(this.connection);
 		this.retrieveOperation.sessionNotAvailable();
+
+		// Session not available, so only created once keeping state
+		((HttpSession) mo.getObject()).setAttribute("_SET", "_VALUE");
 		this.verifyFunctionality(mo, true);
 	}
 

@@ -379,12 +379,20 @@ public class HttpSecurityArchitectEmployer implements HttpSecurityArchitect {
 					.addIssue("Failed to create " + HttpSecurity.class.getSimpleName() + " negotiator", ex);
 		}
 
+		// Determine the securities that may continue the request after login
+		boolean[] isContinueAfterLogin = new boolean[httpSecurityNames.length];
+		for (HttpSecurityBuilderImpl<?, ?, ?, ?, ?> security : applicationSecurities) {
+			isContinueAfterLogin[httpSecurityNameToFlowIndex.get(security.name)] = true;
+		}
+
 		// Add the authentication required handling
 		OfficeEscalation authenticationRequiredEscalation = this.officeArchitect
 				.addOfficeEscalation(AuthenticationRequiredException.class.getName());
 		OfficeSection handleAuthenticationRequiredSection = this.officeArchitect.addOfficeSection(
 				"AuthenticationRequiredHandler",
-				new HandleAuthenticationRequiredSectionSource(httpSecurityNames, negotiator), null);
+				new HandleAuthenticationRequiredSectionSource(httpSecurityNames, isContinueAfterLogin,
+						negotiator),
+				null);
 		this.officeArchitect.link(
 				handleAuthenticationRequiredSection.getOfficeSectionObject(HttpChallengeContext.class.getSimpleName()),
 				httpChallengeContext);

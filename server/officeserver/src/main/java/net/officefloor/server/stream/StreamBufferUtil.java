@@ -20,6 +20,9 @@
 
 package net.officefloor.server.stream;
 
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import java.nio.channels.FileChannel;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
@@ -30,6 +33,11 @@ import java.nio.ByteBuffer;
  * @author Daniel Sagenschneider
  */
 public class StreamBufferUtil {
+
+	/**
+	 * {@link Logger}.
+	 */
+	private static final Logger LOGGER = Logger.getLogger(StreamBufferUtil.class.getName());
 
 	/**
 	 * Writes the chain of {@link StreamBuffer} content to the {@link OutputStream}.
@@ -99,6 +107,37 @@ public class StreamBufferUtil {
 				}
 			}
 			stream = stream.next;
+		}
+	}
+
+	/**
+	 * <p>
+	 * Releases the chain of {@link StreamBuffer} instances that will not be
+	 * written.
+	 * <p>
+	 * The {@link FileCompleteCallback} of each file is notified the file was not
+	 * written. Typically, this is for the {@link FileChannel} to be closed.
+	 * 
+	 * @param <B>        Type of buffer.
+	 * @param headBuffer Head {@link StreamBuffer}. May be <code>null</code>.
+	 */
+	public static <B> void releaseUnwritten(StreamBuffer<B> headBuffer) {
+		while (headBuffer != null) {
+			StreamBuffer<B> release = headBuffer;
+			headBuffer = headBuffer.next;
+
+			// Notify the file is not written
+			if ((release.fileBuffer != null) && (release.fileBuffer.callback != null)) {
+				try {
+					release.fileBuffer.callback.complete(release.fileBuffer.file, false);
+				} catch (Throwable ex) {
+					// Must release the remaining buffers
+					LOGGER.log(Level.WARNING, "Failure on completion of file not written", ex);
+				}
+			}
+
+			// Release after (so next not cleared)
+			release.release();
 		}
 	}
 

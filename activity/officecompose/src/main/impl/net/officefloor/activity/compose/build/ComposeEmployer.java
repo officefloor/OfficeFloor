@@ -21,9 +21,11 @@
 package net.officefloor.activity.compose.build;
 
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.StreamReadFeature;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.dataformat.yaml.YAMLFactory;
+import tools.jackson.dataformat.yaml.YAMLMapper;
 import io.github.classgraph.ClassGraph;
 import io.github.classgraph.Resource;
 import io.github.classgraph.ScanResult;
@@ -58,7 +60,10 @@ public class ComposeEmployer {
     public static String ADDED_INPUT_PREFIX = "#";
 
     /** {@link ObjectMapper} for YAML. */
-    public static final ObjectMapper MAPPER = new ObjectMapper(new YAMLFactory());
+    public static final ObjectMapper MAPPER = YAMLMapper.builder()
+            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+            .build();
 
     /**
      * Obtains configuration.
@@ -79,7 +84,17 @@ public class ComposeEmployer {
                 .getConfigurationItem(resourceName, properties)
                 .getReader();
         try {
-            return MAPPER.readValue(compositionConfiguration, configurationClass);
+            C configuration = MAPPER.readValue(compositionConfiguration, configurationClass);
+
+            // Ensure each function is configured (key with no value is read as null)
+            if (configuration instanceof ComposeConfiguration) {
+                for (Map.Entry<String, FunctionConfiguration> function : ((ComposeConfiguration) configuration).getFunctions().entrySet()) {
+                    if (function.getValue() == null) {
+                        throw architect.addIssue("Function " + function.getKey() + " has no configuration in " + resourceName);
+                    }
+                }
+            }
+            return configuration;
         } catch (JacksonException ex) {
             throw architect.addIssue("Failed to read configuration " + resourceName + " for " + configurationClass.getName(), ex);
         }
@@ -272,6 +287,9 @@ public class ComposeEmployer {
                     @Override
                     public <IC> IC getConfiguration(String contentName, Class<IC> type) {
 
+                        // Content is read, so is understood
+                        composeSectionSource.addReadCompositionContent(contentName);
+
                         // Obtain the composition section
                         CompositionConfiguration composition = composeConfiguration.getComposition();
                         if (composition == null) {
@@ -329,7 +347,8 @@ public class ComposeEmployer {
                     public <E> void linkEscalations(Map<String, String> configuration, E[] escalationTypes, ComposeLinkHandler<E> linkHandler) {
                         ComposeSectionSource.link(configuration, composeConfiguration.getComposition(), escalationTypes, linkHandler::getFlowName, (handlerName) -> {
                             return this.getFunction(handlerName, null);
-                        }, linkHandler::link, linkHandler::handleNonConfiguredFlow, linkHandler::handleNoHandlingFunction, linkHandler::handleExtraConfiguredFlow);
+                        }, linkHandler::link, linkHandler::handleNonConfiguredFlow, linkHandler::handleNoHandlingFunction, linkHandler::handleExtraConfiguredFlow,
+                                sourceContext::loadOptionalClass, composeSectionSource::addUsedCompositionEscalation);
                     }
 
                     @Override

@@ -406,6 +406,12 @@ public class DigestHttpSecuritySource extends
 				return; // not authenticated
 			}
 
+			// Ensure the credentials are for this request. Otherwise, credentials
+			// for one resource may be used for another resource.
+			if ((digestUri == null) || (!digestUri.equals(request.getUri()))) {
+				return; // not authenticated
+			}
+
 			// Ensure correct nonce count
 			if (nonceCount != null) {
 				try {
@@ -413,7 +419,7 @@ public class DigestHttpSecuritySource extends
 					long nonceCountValue = 0;
 					for (byte decodedNonceCountByte : decodedNonceCount) {
 						nonceCountValue <<= 8; // shift to right by byte
-						nonceCountValue += decodedNonceCountByte; // add byte
+						nonceCountValue += (decodedNonceCountByte & 0xff); // add byte (unsigned)
 					}
 					if (securityState.nonceCount != nonceCountValue) {
 						return; // likely replay attack so do not authenticate
@@ -436,28 +442,11 @@ public class DigestHttpSecuritySource extends
 			// Obtain the required credentials
 			byte[] usernameRealmPasswordCredentials = entry.retrieveCredentials();
 
-			// Obtain the algorithm (stripping suffix)
+			// Obtain the algorithm
 			String algorithm = store.getAlgorithm();
-			String algorithmSuffix = "";
-			int algorithmSuffixIndex = algorithm.indexOf(':');
-			if (algorithmSuffixIndex > 0) {
-				// Obtain suffix first before changing algorithm value
-				algorithmSuffix = algorithm.substring(algorithmSuffixIndex);
-				algorithm = algorithm.substring(0, algorithmSuffixIndex);
-			}
 
-			// Calculate A1 value
+			// Obtain the A1 value
 			String a1 = new String(usernameRealmPasswordCredentials, UTF_8);
-			if (algorithmSuffix.equalsIgnoreCase("sess")) {
-				// Append the nounces for session integrity
-				Digest a1Digest = new Digest(algorithm);
-				a1Digest.append(a1);
-				a1Digest.appendColon();
-				a1Digest.append(nonce);
-				a1Digest.appendColon();
-				a1Digest.append(cnonce);
-				a1 = a1Digest.getDigest();
-			}
 
 			// Obtain the method
 			String httpMethod = request.getMethod().getName();
@@ -507,7 +496,9 @@ public class DigestHttpSecuritySource extends
 			String requiredResponse = digest.getDigest();
 
 			// Ensure correct response
-			if (!requiredResponse.equals(response)) {
+			// (comparison time is not to depend on how much of the response is correct)
+			if ((response == null) || (!MessageDigest.isEqual(requiredResponse.getBytes(UTF_8),
+					response.getBytes(UTF_8)))) {
 				return; // not authenticated
 			}
 
@@ -600,9 +591,17 @@ public class DigestHttpSecuritySource extends
 		protected static final String MOCK_OPAQUE = "5ccc069c403ebaf9f0171e9517f40e41";
 
 		/**
-		 * Provides access to a mock {@link SecurityState} for testing.
+		 * Creates a mock {@link SecurityState} for testing. A new instance each
+		 * time, as the {@link SecurityState} keeps the nonce count.
+		 * 
+		 * @param nonceCount Nonce count expected of the next request.
+		 * @return Mock {@link SecurityState}.
 		 */
-		protected static final SecurityState MOCK_SECURITY_STATE = new SecurityState(MOCK_NONCE, MOCK_OPAQUE);
+		protected static Serializable createMockSecurityState(int nonceCount) {
+			SecurityState state = new SecurityState(MOCK_NONCE, MOCK_OPAQUE);
+			state.nonceCount = nonceCount;
+			return state;
+		}
 	}
 
 	/**

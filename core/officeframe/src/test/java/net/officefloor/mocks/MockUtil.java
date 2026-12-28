@@ -125,7 +125,7 @@ public class MockUtil {
 	public static OfficeMetaData createOfficeMetaData(Executive executive) {
 		MonitorClockImpl monitorClock = new MonitorClockImpl();
 		FunctionLoop functionLoop = new FunctionLoopImpl(TEAM_MANAGEMENT);
-		OfficeManagerHirerImpl officeManagerHirer = new OfficeManagerHirerImpl(monitorClock, 1000L, functionLoop);
+		OfficeManagerHirerImpl officeManagerHirer = new OfficeManagerHirerImpl(1000L, functionLoop);
 		officeManagerHirer.setAssetManagerHirers(new AssetManagerHirer[0]);
 		ManagedExecutionFactory managedExecutionFactory = new ManagedExecutionFactoryImpl(
 				new ThreadCompletionListener[0]);

@@ -117,6 +117,12 @@ public class AutoWirerImpl<N extends Node> implements AutoWirer<N> {
 	}
 
 	@Override
+	public <S extends Node> AutoWireLink<S, N> findAutoWireLink(S sourceNode, AutoWire... sourceAutoWires) {
+		AutoWireLink<S, N>[] links = this.sourceAutoWireLinks(false, false, sourceNode, sourceAutoWires);
+		return (links.length == 1) ? links[0] : null;
+	}
+
+	@Override
 	public <S extends Node> AutoWireLink<S, N>[] findAutoWireLinks(S sourceNode, AutoWire... sourceAutoWires) {
 		return this.sourceAutoWireLinks(false, true, sourceNode, sourceAutoWires);
 	}

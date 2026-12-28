@@ -66,9 +66,21 @@ public class HandleAuthenticationRequiredFunction
 	}
 
 	/**
+	 * {@link Flow} indexes when only the one {@link HttpSecurity}.
+	 */
+	private static final int[] ONLY_SECURITY = new int[] { 0 };
+
+	/**
 	 * {@link HttpSecurity} name to {@link Flow} index (by array index).
 	 */
 	private final String[] httpSecurityNameToFlowIndex;
+
+	/**
+	 * Indicates by {@link Flow} index whether the {@link HttpSecurity} may
+	 * continue the request after login within the application (so the request
+	 * is to be saved).
+	 */
+	private final boolean[] isContinueAfterLogin;
 
 	/**
 	 * Challenge {@link AcceptNegotiator}.
@@ -80,11 +92,16 @@ public class HandleAuthenticationRequiredFunction
 	 * 
 	 * @param httpSecurityNameToFlowIndex {@link HttpSecurity} name to {@link Flow}
 	 *                                    index (by array index).
+	 * @param isContinueAfterLogin        Indicates by {@link Flow} index whether
+	 *                                    the {@link HttpSecurity} may continue the
+	 *                                    request after login within the
+	 *                                    application.
 	 * @param challengeNegotiator         Challenge {@link AcceptNegotiator}.
 	 */
-	public HandleAuthenticationRequiredFunction(String[] httpSecurityNameToFlowIndex,
+	public HandleAuthenticationRequiredFunction(String[] httpSecurityNameToFlowIndex, boolean[] isContinueAfterLogin,
 			AcceptNegotiator<int[]> challengeNegotiator) {
 		this.httpSecurityNameToFlowIndex = httpSecurityNameToFlowIndex;
+		this.isContinueAfterLogin = isContinueAfterLogin;
 		this.challengeNegotiator = challengeNegotiator;
 	}
 
@@ -102,39 +119,30 @@ public class HandleAuthenticationRequiredFunction
 		HttpSession session = (HttpSession) context.getObject(Dependencies.HTTP_SESSION);
 		HttpRequestState requestState = (HttpRequestState) context.getObject(Dependencies.REQUEST_STATE);
 
-		// Save the connection and request state
-		Serializable challengeMomento = session.getAttribute(ATTRIBUTE_CHALLENGE_REQUEST_MOMENTO);
-		if (challengeMomento == null) {
-			Serializable connectionMomento = connection.exportState();
-			Serializable requestStateMomento = HttpRequestStateManagedObjectSource.exportHttpRequestState(requestState);
-			session.setAttribute(ATTRIBUTE_CHALLENGE_REQUEST_MOMENTO,
-					new ChallengeMomento(connectionMomento, requestStateMomento));
-		}
-
-		// Determine if requiring specific security
+		// Determine the securities to challenge
+		int[] flowIndexes;
 		String requiredHttpSecurityName = exception.getRequiredHttpSecurityName();
 		if (requiredHttpSecurityName != null) {
 
-			// Obtain the handling flow
-			boolean isSecurityFound = false;
+			// Obtain the required security
+			int flowIndex = -1;
 			for (int i = 0; i < this.httpSecurityNameToFlowIndex.length; i++) {
-				String httpSecurityName = this.httpSecurityNameToFlowIndex[i];
-				if (requiredHttpSecurityName.equals(httpSecurityName)) {
-					context.doFlow(i, null, null);
-					isSecurityFound = true;
+				if (requiredHttpSecurityName.equals(this.httpSecurityNameToFlowIndex[i])) {
+					flowIndex = i;
 				}
 			}
 
-			// Ensure a flow is invoked
-			if (!isSecurityFound) {
+			// Ensure have the security
+			if (flowIndex < 0) {
 				throw new HttpException(HttpStatus.INTERNAL_SERVER_ERROR, null,
 						"No " + HttpSecurity.class.getSimpleName() + " configured for name '" + requiredHttpSecurityName
 								+ "'");
 			}
+			flowIndexes = new int[] { flowIndex };
 
 		} else if (this.httpSecurityNameToFlowIndex.length == 1) {
-			// Trigger the only security
-			context.doFlow(0, null, null);
+			// The only security
+			flowIndexes = ONLY_SECURITY;
 
 		} else {
 			// Obtain the negotiated challenges
@@ -143,13 +151,32 @@ public class HandleAuthenticationRequiredFunction
 				throw new HttpException(HttpStatus.INTERNAL_SERVER_ERROR, null,
 						"No " + HttpSecurity.class.getSimpleName() + " available in accept negotiation");
 			}
-			int[] flowIndexes = negotiatedFlowIndexes[0]; // always one
+			flowIndexes = negotiatedFlowIndexes[0]; // always one
+		}
 
-			// Trigger the challenge flows
-			for (int i = 0; i < flowIndexes.length; i++) {
-				int flowIndex = flowIndexes[i];
-				context.doFlow(flowIndex, null, null);
+		// Save the connection and request state, should a security continue the
+		// request after login. (Not saved otherwise, as creates a session for each
+		// request without credentials.)
+		boolean isSaveRequest = false;
+		for (int i = 0; i < flowIndexes.length; i++) {
+			if (this.isContinueAfterLogin[flowIndexes[i]]) {
+				isSaveRequest = true;
 			}
+		}
+		if (isSaveRequest) {
+			Serializable challengeMomento = session.getAttribute(ATTRIBUTE_CHALLENGE_REQUEST_MOMENTO);
+			if (challengeMomento == null) {
+				Serializable connectionMomento = connection.exportState();
+				Serializable requestStateMomento = HttpRequestStateManagedObjectSource
+						.exportHttpRequestState(requestState);
+				session.setAttribute(ATTRIBUTE_CHALLENGE_REQUEST_MOMENTO,
+						new ChallengeMomento(connectionMomento, requestStateMomento));
+			}
+		}
+
+		// Trigger the challenge flows
+		for (int i = 0; i < flowIndexes.length; i++) {
+			context.doFlow(flowIndexes[i], null, null);
 		}
 
 		// Lastly, trigger sending challenge after challenges

@@ -40,6 +40,8 @@ import tools.jackson.databind.json.JsonMapper;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.impl.crypto.DefaultJwtSignatureValidator;
 import io.jsonwebtoken.io.Decoder;
+import io.jsonwebtoken.io.DecodingException;
+import io.jsonwebtoken.security.SignatureException;
 import net.officefloor.compile.properties.Property;
 import net.officefloor.frame.api.build.None;
 import net.officefloor.frame.api.clock.Clock;
@@ -394,6 +396,11 @@ public class JwtHttpSecuritySource<C> extends
 		HttpAuthenticationScheme scheme = HttpAuthenticationScheme
 				.getHttpAuthenticationScheme(context.getConnection().getRequest());
 		String jwtToken = scheme.getParameters();
+		if (jwtToken == null) {
+			// Must have JWT
+			this.challenge(ChallengeReason.INVALID_JWT, context);
+			return;
+		}
 
 		// Split out the JWT
 		String[] jwtParts = jwtToken.split("\\.");
@@ -417,12 +424,18 @@ public class JwtHttpSecuritySource<C> extends
 		 */
 
 		// Obtain the claims
-		byte[] claimsBytes = base64UrlDecoder.decode(claimsBase64);
+		byte[] claimsBytes;
 		JwtClaims validateClaims;
 		try {
+			claimsBytes = base64UrlDecoder.decode(claimsBase64);
 			validateClaims = mapper.readValue(claimsBytes, jwtClaimsJavaType);
-		} catch (JacksonException e) {
-			// Must be able to parse claims
+		} catch (JacksonException | IllegalArgumentException | DecodingException e) {
+			// Must be able to decode and parse claims
+			this.challenge(ChallengeReason.INVALID_JWT, context);
+			return;
+		}
+		if (validateClaims == null) {
+			// Must have claims (JSON null is not claims)
 			this.challenge(ChallengeReason.INVALID_JWT, context);
 			return;
 		}
@@ -447,24 +460,31 @@ public class JwtHttpSecuritySource<C> extends
 		}
 
 		// Obtain the signature algorithm
-		byte[] headerBytes = base64UrlDecoder.decode(headerBase64);
 		JwtHeader header;
 		try {
+			byte[] headerBytes = base64UrlDecoder.decode(headerBase64);
 			header = mapper.readValue(headerBytes, jwtHeaderJavaType);
-		} catch (JacksonException ex) {
-			// Must be able to parse header
+		} catch (JacksonException | IllegalArgumentException | DecodingException ex) {
+			// Must be able to decode and parse header
 			this.challenge(ChallengeReason.INVALID_JWT, context);
 			return;
 		}
 
 		// Ensure have algorithm
-		if (header.alg == null) {
+		if ((header == null) || (header.alg == null)) {
 			this.challenge(ChallengeReason.INVALID_JWT, context);
 			return;
 		}
 
-		// Obtain the algorithm
-		SignatureAlgorithm algorithm = SignatureAlgorithm.valueOf(header.alg);
+		// Obtain the algorithm (must be known and must sign the JWT)
+		SignatureAlgorithm algorithm;
+		try {
+			algorithm = SignatureAlgorithm.forName(header.alg);
+		} catch (SignatureException ex) {
+			// Unknown algorithm
+			this.challenge(ChallengeReason.INVALID_JWT, context);
+			return;
+		}
 		if ((algorithm == null) || (algorithm == SignatureAlgorithm.NONE)) {
 			this.challenge(ChallengeReason.INVALID_JWT, context);
 			return;
@@ -485,9 +505,11 @@ public class JwtHttpSecuritySource<C> extends
 			}
 
 			// Attempt to validate the signature
-			DefaultJwtSignatureValidator validator = new DefaultJwtSignatureValidator(algorithm, decodeKey.getKey(),
-					base64UrlDecoder);
+			// (the validator can not be created if the algorithm is not for the type of
+			// key, so that key does not validate the JWT)
 			try {
+				DefaultJwtSignatureValidator validator = new DefaultJwtSignatureValidator(algorithm,
+						decodeKey.getKey(), base64UrlDecoder);
 				if (validator.isValid(jwtWithoutSignature, signatureBase64)) {
 					isValid = true;
 					break NEXT_DECODE_KEY; // is valid, so no further processing

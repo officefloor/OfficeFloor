@@ -92,6 +92,14 @@ public class ThreadLocalAwareExecutorImpl implements ThreadLocalAwareExecutor {
 		Object processIdentifier = job.getProcessIdentifier();
 		JobQueueExecutor executor = this.processToExecutor.get(processIdentifier);
 
+		// Determine if process run in context
+		if (executor == null) {
+			// Process not run in context (such as start up or recycle managed object).
+			// As no context thread to undertake the job, undertake with invoking thread.
+			job.run();
+			return;
+		}
+
 		// Assign the job for execution
 		executor.jobQueue.enqueue(job);
 	}
@@ -110,7 +118,7 @@ public class ThreadLocalAwareExecutorImpl implements ThreadLocalAwareExecutor {
 
 		// Notify of complete process
 		executor.processComplete(processState);
-		this.processToExecutor.remove(processState);
+		this.processToExecutor.remove(processIdentifier);
 	}
 
 	/**

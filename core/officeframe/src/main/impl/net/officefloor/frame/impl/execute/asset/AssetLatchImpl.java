@@ -152,7 +152,15 @@ public class AssetLatchImpl extends AbstractLinkedListSetEntry<AssetLatchImpl, A
 		// Latch released, so proceed with functions
 		FunctionState release = Promise.then(functionState, new ReleaseOperation(isPermanent));
 		FunctionLoop loop = this.assetManager.getFunctionLoop();
-		loop.delegateFunction(release);
+		if (this.asset.getOwningThreadState().isAttachedToThread()) {
+			// Released by the thread of the owning thread state, so release with this
+			// thread. This avoids a job for the default team on each release (such as
+			// each managed object sourced by the thread requiring it).
+			loop.executeFunction(release);
+		} else {
+			// Released by another thread, so delegate to be undertaken
+			loop.delegateFunction(release);
+		}
 	}
 
 	@Override

@@ -425,15 +425,9 @@ public class MockWoofServer extends MockHttpServer implements AutoCloseable {
 		public void assertJsonError(int httpStatus, Throwable failure, String... headerNameValuePairs) {
 
 			// Create the expected entity
-			StringBuilder expectedEntity = new StringBuilder();
-			expectedEntity.append("{\"error\":\"");
-			String message = failure.getMessage();
-			if ((message == null) || (message.trim().length() == 0)) {
-				message = failure.getClass().getSimpleName();
-			}
-			expectedEntity.append(message);
-			expectedEntity.append("\"}");
-			String expectedEntityText = expectedEntity.toString();
+			// (only tells of the status, as the message of the failure is not sent)
+			String expectedEntityText = "{\"error\":\"" + HttpStatus.getHttpStatus(httpStatus).getStatusMessage()
+					+ "\"}";
 
 			// Assert the response
 			this.assertResponse(httpStatus, expectedEntityText, headerNameValuePairs);

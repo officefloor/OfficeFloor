@@ -66,6 +66,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -141,6 +142,16 @@ public class RestTest {
         public void service(ServerHttpConnection connection) throws Exception {
             connection.getResponse().getEntityWriter().write(connection.isSecure() ? "SECURE" : "unsecure");
         }
+    }
+
+    /**
+     * Misspelt composition key (<code>secur</code>) must not be dropped, leaving the method not secure.
+     */
+    @Test
+    public void unknownCompositionKey() {
+        AssertionError failure = assertThrows(AssertionError.class, () -> this.doTest(HttpMethod.GET, "/unknown",
+                "officefloor/invalid/unknown.GET.yaml", (server) -> fail("Should not compile")));
+        assertTrue(failure.getMessage().contains("Unknown composition configuration \"secur\""), "Incorrect failure: " + failure.getMessage());
     }
 
     @Test
@@ -476,6 +487,12 @@ public class RestTest {
 
             // Configure object response
             webArchitect.addHttpObjectResponder(new JacksonHttpObjectResponderFactory(new ObjectMapper()));
+
+            // Read the composition configuration of the tests (as configuration not read is an issue)
+            restArchitect.addRestMethodDecorator((decoratorContext) -> {
+                decoratorContext.getConfiguration("test", TestConfiguration.class);
+                decoratorContext.getConfiguration("level", String.class);
+            });
 
             // Add the rest servicing
             PropertyList properties = officeSourceContext.createPropertyList();

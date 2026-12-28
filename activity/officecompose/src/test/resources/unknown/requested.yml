@@ -1,0 +1,6 @@
+composition:
+  test:
+    name: Daniel
+
+service:
+  class: ${TestClass}$Service

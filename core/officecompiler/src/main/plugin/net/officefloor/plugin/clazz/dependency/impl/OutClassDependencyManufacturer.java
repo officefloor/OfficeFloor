@@ -43,4 +43,14 @@ public class OutClassDependencyManufacturer extends AbstractVariableClassDepende
 		return VariableManagedObjectSource::out;
 	}
 
+	@Override
+	protected boolean isRead() {
+		return false;
+	}
+
+	@Override
+	protected boolean isWrite() {
+		return true;
+	}
+
 }

@@ -34,6 +34,8 @@ public class MockCustomProcedureSource implements ManagedFunctionProcedureSource
 
     public static boolean isRun = false;
 
+    public static String property = null;
+
     /*
      * ================ ProcedureSourceServiceFactory =================
      */
@@ -61,6 +63,7 @@ public class MockCustomProcedureSource implements ManagedFunctionProcedureSource
 
     @Override
     public void loadManagedFunction(ProcedureManagedFunctionContext context) throws Exception {
+        property = context.getSourceContext().getProperty("mock.property", null);
         context.setManagedFunction(() -> (managedFunctionContext) -> {
             isRun = true;
         }, None.class, None.class);

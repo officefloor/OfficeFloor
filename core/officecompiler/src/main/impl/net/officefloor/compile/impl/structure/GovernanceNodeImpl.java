@@ -21,10 +21,14 @@
 package net.officefloor.compile.impl.structure;
 
 import java.util.HashSet;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Set;
 
+import net.officefloor.compile.governance.GovernanceEscalationType;
+import net.officefloor.compile.governance.GovernanceFlowType;
 import net.officefloor.compile.governance.GovernanceLoader;
 import net.officefloor.compile.governance.GovernanceType;
 import net.officefloor.compile.impl.util.CompileUtil;
@@ -36,6 +40,7 @@ import net.officefloor.compile.internal.structure.BoundManagedObjectNode;
 import net.officefloor.compile.internal.structure.CompileContext;
 import net.officefloor.compile.internal.structure.GovernanceNode;
 import net.officefloor.compile.internal.structure.LinkTeamNode;
+import net.officefloor.compile.internal.structure.ManagedFunctionNode;
 import net.officefloor.compile.internal.structure.ManagedObjectExtensionNode;
 import net.officefloor.compile.internal.structure.ManagedObjectNode;
 import net.officefloor.compile.internal.structure.Node;
@@ -47,6 +52,8 @@ import net.officefloor.compile.properties.PropertyList;
 import net.officefloor.compile.spi.governance.source.GovernanceSource;
 import net.officefloor.compile.spi.office.GovernerableManagedObject;
 import net.officefloor.compile.spi.office.OfficeGovernance;
+import net.officefloor.compile.spi.office.OfficeGovernanceEscalation;
+import net.officefloor.compile.spi.office.OfficeGovernanceFlow;
 import net.officefloor.frame.api.build.GovernanceBuilder;
 import net.officefloor.frame.api.build.OfficeBuilder;
 import net.officefloor.frame.api.governance.Governance;
@@ -143,6 +150,16 @@ public class GovernanceNodeImpl implements GovernanceNode {
 	 *                       this {@link Governance}.
 	 * @param context        {@link NodeContext}.
 	 */
+	/**
+	 * Flows by their name.
+	 */
+	private final Map<String, ResponsibilityFlowNodeImpl> flows = new HashMap<>();
+
+	/**
+	 * Escalations by their type.
+	 */
+	private final Map<String, ResponsibilityFlowNodeImpl> escalations = new HashMap<>();
+
 	public GovernanceNodeImpl(String governanceName, OfficeNode officeNode, NodeContext context) {
 		this.governanceName = governanceName;
 		this.officeNode = officeNode;
@@ -178,7 +195,7 @@ public class GovernanceNodeImpl implements GovernanceNode {
 
 	@Override
 	public Node[] getChildNodes() {
-		return NodeUtil.getChildNodes();
+		return NodeUtil.getChildNodes(this.flows, this.escalations);
 	}
 
 	@Override
@@ -291,9 +308,9 @@ public class GovernanceNodeImpl implements GovernanceNode {
 		AutoWire[] sourceAutoWires = autoWires.stream().toArray(AutoWire[]::new);
 
 		// Attempt to auto-wire this governance
-		AutoWireLink<GovernanceNode, LinkTeamNode>[] links = autoWirer.findAutoWireLinks(this, sourceAutoWires);
-		if (links.length == 1) {
-			LinkUtil.linkTeamNode(this, links[0].getTargetNode(this.officeNode), this.context.getCompilerIssues(),
+		AutoWireLink<GovernanceNode, LinkTeamNode> teamLink = autoWirer.findAutoWireLink(this, sourceAutoWires);
+		if (teamLink != null) {
+			LinkUtil.linkTeamNode(this, teamLink.getTargetNode(this.officeNode), this.context.getCompilerIssues(),
 					(link) -> this.linkTeamNode(link));
 		}
 	}
@@ -322,6 +339,64 @@ public class GovernanceNodeImpl implements GovernanceNode {
 			// Build the team responsible for the governance
 			govBuilder.setResponsibleTeam(officeTeam.getOfficeTeamName());
 		}
+
+		// Link the flows
+		Set<String> unknownFlowNames = new HashSet<>(this.flows.keySet());
+		for (GovernanceFlowType<?> flowType : (GovernanceFlowType<?>[]) govType.getFlowTypes()) {
+			String flowName = flowType.getFlowName();
+			unknownFlowNames.remove(flowName);
+
+			// Obtain the function handling the flow
+			ResponsibilityFlowNodeImpl flowNode = this.flows.get(flowName);
+			if ((flowNode == null) || (!flowNode.isLinked())) {
+				this.context.getCompilerIssues().addIssue(this,
+						"Flow " + flowName + " of governance " + this.governanceName + " is not linked");
+				continue;
+			}
+			ManagedFunctionNode functionNode = LinkUtil.retrieveTarget(flowNode, ManagedFunctionNode.class,
+					this.context.getCompilerIssues());
+			if (functionNode == null) {
+				continue; // must have function
+			}
+
+			// Link the flow
+			String functionName = functionNode.getQualifiedFunctionName();
+			Enum flowKey = flowType.getKey();
+			if (flowKey != null) {
+				govBuilder.linkFlow(flowKey, functionName, flowType.getArgumentType(), false);
+			} else {
+				govBuilder.linkFlow(flowType.getIndex(), functionName, flowType.getArgumentType(), false);
+			}
+		}
+		for (String unknownFlowName : unknownFlowNames) {
+			this.context.getCompilerIssues().addIssue(this,
+					"Governance " + this.governanceName + " does not have flow " + unknownFlowName);
+		}
+
+		// Link the escalations (those not linked are handled by the office)
+		Set<String> unknownEscalationTypes = new HashSet<>(this.escalations.keySet());
+		for (GovernanceEscalationType escalationType : govType.getEscalationTypes()) {
+			Class<? extends Throwable> escalationClass = escalationType.getEscalationType();
+			unknownEscalationTypes.remove(escalationClass.getName());
+
+			// Obtain the function handling the escalation
+			ResponsibilityFlowNodeImpl escalationNode = this.escalations.get(escalationClass.getName());
+			if ((escalationNode == null) || (!escalationNode.isLinked())) {
+				continue; // handled by the office
+			}
+			ManagedFunctionNode functionNode = LinkUtil.retrieveTarget(escalationNode, ManagedFunctionNode.class,
+					this.context.getCompilerIssues());
+			if (functionNode == null) {
+				continue; // must have function
+			}
+
+			// Link the escalation
+			govBuilder.addEscalation(escalationClass, functionNode.getQualifiedFunctionName());
+		}
+		for (String unknownEscalationType : unknownEscalationTypes) {
+			this.context.getCompilerIssues().addIssue(this,
+					"Governance " + this.governanceName + " does not escalate " + unknownEscalationType);
+		}
 	}
 
 	/*
@@ -336,6 +411,18 @@ public class GovernanceNodeImpl implements GovernanceNode {
 	@Override
 	public void addProperty(String name, String value) {
 		this.properties.addProperty(name).setValue(value);
+	}
+
+	@Override
+	public OfficeGovernanceFlow getOfficeGovernanceFlow(String flowName) {
+		return this.flows.computeIfAbsent(flowName, (name) -> new ResponsibilityFlowNodeImpl(name,
+				ResponsibilityFlowNodeImpl.FLOW_TYPE, this, this.context));
+	}
+
+	@Override
+	public OfficeGovernanceEscalation getOfficeGovernanceEscalation(String escalationType) {
+		return this.escalations.computeIfAbsent(escalationType, (name) -> new ResponsibilityFlowNodeImpl(name,
+				ResponsibilityFlowNodeImpl.ESCALATION_TYPE, this, this.context));
 	}
 
 	@Override

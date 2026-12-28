@@ -1,0 +1,3 @@
+service:
+  class: H$One
+  method: doesNotExist

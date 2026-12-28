@@ -22,6 +22,8 @@ package net.officefloor.plugin.variable;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Consumer;
 
 import net.officefloor.compile.managedfunction.ManagedFunctionObjectType;
@@ -34,6 +36,7 @@ import net.officefloor.compile.spi.office.OfficeManagedObject;
 import net.officefloor.compile.spi.office.extension.OfficeExtensionContext;
 import net.officefloor.compile.spi.office.extension.OfficeExtensionService;
 import net.officefloor.compile.spi.office.extension.OfficeExtensionServiceFactory;
+import net.officefloor.frame.api.function.ManagedFunction;
 import net.officefloor.frame.api.source.ServiceContext;
 import net.officefloor.frame.internal.structure.ManagedObjectScope;
 
@@ -97,7 +100,11 @@ public class VariableOfficeExtensionService implements OfficeExtensionService, O
 	public void extendOffice(OfficeArchitect officeArchitect, OfficeExtensionContext context) throws Exception {
 
 		// Augment for the variable
-		officeArchitect.addManagedFunctionAugmentor(new VariableManagedFunctionAugmentor(officeArchitect));
+		VariableManagedFunctionAugmentor augmentor = new VariableManagedFunctionAugmentor(officeArchitect);
+		officeArchitect.addManagedFunctionAugmentor(augmentor);
+
+		// Ensure the variables read are written
+		officeArchitect.addOfficeCompletionExplorer(augmentor::checkVariablesWritten);
 	}
 
 	/**
@@ -114,6 +121,11 @@ public class VariableOfficeExtensionService implements OfficeExtensionService, O
 		 * {@link Var} fields for the application.
 		 */
 		private final Map<String, OfficeManagedObject> variables = new HashMap<>();
+
+		/**
+		 * {@link VariableUse} by variable name.
+		 */
+		private final Map<String, VariableUse> uses = new HashMap<>();
 
 		/**
 		 * Instantiate.
@@ -144,6 +156,17 @@ public class VariableOfficeExtensionService implements OfficeExtensionService, O
 					continue NEXT_OBJECT; // not variable
 				}
 
+				// Capture the use of the variable
+				VariableAnnotation annotation = objectType.getAnnotation(VariableAnnotation.class);
+				VariableUse use = this.uses.computeIfAbsent(variableName,
+						(name) -> new VariableUse(annotation.getVariableType()));
+				if (annotation.isRead()) {
+					use.readers.add(context.getManagedFunctionName());
+				}
+				if (annotation.isWrite()) {
+					use.isWritten = true;
+				}
+
 				// Obtain the object
 				AugmentedFunctionObject parameter = context.getFunctionObject(objectType.getObjectName());
 
@@ -153,6 +176,9 @@ public class VariableOfficeExtensionService implements OfficeExtensionService, O
 
 					// Obtain the possible decorator
 					Consumer<Var<?>> decorator = (decorators == null) ? null : decorators.get(variableName);
+					if (decorator != null) {
+						use.isWritten = true; // available externally, so may be written there
+					}
 
 					// Create the variable source
 					@SuppressWarnings({ "unchecked", "rawtypes" })
@@ -170,6 +196,78 @@ public class VariableOfficeExtensionService implements OfficeExtensionService, O
 				// Link variable
 				context.link(parameter, variable);
 			}
+		}
+
+		/**
+		 * Ensures each variable that is read is also written, as otherwise the read is
+		 * always <code>null</code>.
+		 */
+		private void checkVariablesWritten() {
+
+			// Check the variables (in deterministic order)
+			for (String variableName : new TreeSet<>(this.uses.keySet())) {
+				VariableUse use = this.uses.get(variableName);
+				if (use.isWritten || use.readers.isEmpty()) {
+					continue; // written, or not read
+				}
+
+				// Find the written variables likely intended (same qualifier or same type)
+				String qualifier = use.getQualifier(variableName);
+				Set<String> likelyVariableNames = new TreeSet<>();
+				this.uses.forEach((writtenName, writtenUse) -> {
+					if (writtenUse.isWritten && (qualifier.equals(writtenUse.getQualifier(writtenName))
+							|| use.type.equals(writtenUse.type))) {
+						likelyVariableNames.add(writtenName);
+					}
+				});
+
+				// Not written
+				this.office.addIssue("Variable " + variableName + " is read by " + String.join(", ", use.readers)
+						+ " but nothing writes it" + (likelyVariableNames.isEmpty() ? ""
+								: " (variables written: " + String.join(", ", likelyVariableNames) + ")"));
+			}
+		}
+	}
+
+	/**
+	 * Use of a variable.
+	 */
+	private static class VariableUse {
+
+		/**
+		 * Type of the variable.
+		 */
+		private final String type;
+
+		/**
+		 * Names of the {@link ManagedFunction} instances reading the variable.
+		 */
+		private final Set<String> readers = new TreeSet<>();
+
+		/**
+		 * Indicates if the variable is written.
+		 */
+		private boolean isWritten = false;
+
+		/**
+		 * Instantiate.
+		 * 
+		 * @param type Type of the variable.
+		 */
+		private VariableUse(String type) {
+			this.type = type;
+		}
+
+		/**
+		 * Obtains the qualifier part of the variable name.
+		 * 
+		 * @param variableName Name of the variable.
+		 * @return Qualifier part of the variable name. Empty if not qualified.
+		 */
+		private String getQualifier(String variableName) {
+			return variableName.endsWith(this.type)
+					? variableName.substring(0, variableName.length() - this.type.length())
+					: variableName;
 		}
 	}
 

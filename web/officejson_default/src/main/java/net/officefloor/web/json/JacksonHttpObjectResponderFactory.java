@@ -28,8 +28,10 @@ import tools.jackson.databind.JavaType;
 import tools.jackson.databind.ObjectMapper;
 
 import net.officefloor.frame.api.escalate.Escalation;
+import net.officefloor.server.http.HttpException;
 import net.officefloor.server.http.HttpHeaderValue;
 import net.officefloor.server.http.HttpResponse;
+import net.officefloor.server.http.HttpStatus;
 import net.officefloor.server.http.ServerHttpConnection;
 import net.officefloor.server.stream.ServerOutputStream;
 import net.officefloor.web.build.HttpEscalationResponder;
@@ -46,7 +48,12 @@ import net.officefloor.web.build.HttpObjectResponderFactory;
 public class JacksonHttpObjectResponderFactory implements HttpObjectResponderFactory {
 
 	/**
+	 * <p>
 	 * Obtains the entity for the {@link Escalation}.
+	 * <p>
+	 * The entity only tells of the {@link HttpStatus}. The message of the
+	 * {@link Escalation} is not sent, as it describes the insides of the
+	 * application.
 	 * 
 	 * @param escalation {@link Throwable} {@link Escalation}.
 	 * @param mapper     {@link ObjectMapper} to write entity.
@@ -54,8 +61,10 @@ public class JacksonHttpObjectResponderFactory implements HttpObjectResponderFac
 	 * @throws IOException If fails to write {@link Escalation}.
 	 */
 	public static String getEntity(Throwable escalation, ObjectMapper mapper) throws IOException {
+		HttpStatus status = (escalation instanceof HttpException) ? ((HttpException) escalation).getHttpStatus()
+				: HttpStatus.INTERNAL_SERVER_ERROR;
 		ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-		writeError(buffer, escalation, mapper);
+		writeError(buffer, status, mapper);
 		return buffer.toString();
 	}
 
@@ -73,22 +82,22 @@ public class JacksonHttpObjectResponderFactory implements HttpObjectResponderFac
 	}
 
 	/**
-	 * Writes the {@link Escalation}.
+	 * <p>
+	 * Writes the error.
+	 * <p>
+	 * Only the {@link HttpStatus} is described. The message of the
+	 * {@link Escalation} is not written, as it describes the insides of the
+	 * application (for example a SQL statement or a file path). The
+	 * {@link Escalation} is logged by the server.
 	 *
-	 * @param output     {@link OutputStream} to write the {@link Escalation}.
-	 * @param escalation {@link Throwable} {@link Escalation}.
+	 * @param output {@link OutputStream} to write the error.
+	 * @param status {@link HttpStatus} of the {@link HttpResponse}.
+	 * @param mapper {@link ObjectMapper}.
 	 * @throws IOException If fails to write.
 	 */
-	private static void writeError(OutputStream output, Throwable escalation, ObjectMapper mapper) throws IOException {
+	private static void writeError(OutputStream output, HttpStatus status, ObjectMapper mapper) throws IOException {
 		output.write(ERROR_MESSAGE_PREFIX);
-
-		// Write the error detail
-		String message = escalation.getMessage();
-		if ((message == null) || (message.trim().length() == 0)) {
-			message = escalation.getClass().getSimpleName();
-		}
-		mapper.writeValue(nonClosing(output), message);
-
+		mapper.writeValue(nonClosing(output), status.getStatusMessage());
 		output.write(ERROR_MESSAGE_SUFFIX);
 	}
 
@@ -176,7 +185,7 @@ public class JacksonHttpObjectResponderFactory implements HttpObjectResponderFac
 				HttpResponse response = context.getServerHttpConnection().getResponse();
 				response.setContentType(contentType, null);
 				ServerOutputStream output = response.getEntity();
-				writeError(output, context.getEscalation(), JacksonHttpObjectResponderFactory.this.mapper);
+				writeError(output, response.getStatus(), JacksonHttpObjectResponderFactory.this.mapper);
 			}
 		};
 	}

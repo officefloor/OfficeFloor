@@ -159,6 +159,21 @@ public class OpenApiTest extends OfficeFrameTestCase {
 	}
 
 	/**
+	 * Ensure rest of path parameter is listed as {@link PathParameter} (OpenAPI is
+	 * not able to describe a parameter matching more than the one segment).
+	 */
+	public void testRestOfPathParameter() {
+		this.doOpenApiTest((context) -> context.link(false, "/path/{parameter+}", PathParameterService.class));
+	}
+
+	/**
+	 * Ensure rest of path parameter on object is listed as {@link PathParameter}.
+	 */
+	public void testRestOfPathHttpParameters() {
+		this.doOpenApiTest((context) -> context.link(false, "/path/{one+}", ParametersService.class));
+	}
+
+	/**
 	 * Ensure can provide {@link QueryParameter}.
 	 */
 	public void testQueryParameter() {

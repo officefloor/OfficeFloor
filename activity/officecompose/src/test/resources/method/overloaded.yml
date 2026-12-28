@@ -1,0 +1,3 @@
+function:
+  class: ${TestClass}$Overloaded
+  method: run

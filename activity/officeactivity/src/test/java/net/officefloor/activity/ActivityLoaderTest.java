@@ -249,6 +249,44 @@ public class ActivityLoaderTest extends OfficeFrameTestCase implements ActivityT
 	}
 
 	/**
+	 * Ensure the most specific {@link Exception} handling is used, whatever the
+	 * order of the handling being configured. An unrelated {@link Exception} is
+	 * configured between the {@link Exception} and its super type.
+	 */
+	public void testExceptionOrder() throws Exception {
+
+		// Record procedures
+		SubSection procedure = this.record_addProcedure_loadProcedureType("PROCEDURE", "net.example.Example", "Class",
+				"function", false, (builder) -> {
+					builder.addEscalationType(FileNotFoundException.class);
+					builder.addEscalationType(IOException.class);
+					builder.addEscalationType(SQLException.class);
+				});
+
+		// Record sections
+		SubSection section = this.record_addSection_loadSectionType("SECTION", "net.example.Example",
+				"EXAMPLE_LOCATION", (builder) -> {
+					builder.addSectionInput("INPUT", IOException.class);
+				});
+
+		// Record outputs
+		SectionOutput output = this.record_addSectionOutput("OUTPUT", null);
+
+		// Record loading escalations
+		this.record_loadClass(IOException.class);
+		this.record_loadClass(SQLException.class);
+		this.record_loadClass(FileNotFoundException.class);
+
+		// Record linking procedure escalations (most specific handling)
+		this.sectionDesigner.link(this.escalation(procedure, FileNotFoundException.class), this.procedure(procedure));
+		this.sectionDesigner.link(this.escalation(procedure, IOException.class), this.input(section, "INPUT"));
+		this.sectionDesigner.link(this.escalation(procedure, SQLException.class), output);
+
+		// Load the activity
+		this.loadActivity("ExceptionOrder.activity.xml");
+	}
+
+	/**
 	 * Loads the {@link ActivityModel} from the file via the {@link ActivityLoader}.
 	 * 
 	 * @param fileName Name of file.

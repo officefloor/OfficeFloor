@@ -263,45 +263,220 @@ public abstract class AbstractWebRouterTest extends OfficeFrameTestCase {
 	}
 
 	/**
+	 * <p>
+	 * Ensure the time to determine there is no matching route is reasonable, when
+	 * the path has many candidate values for each parameter.
+	 * <p>
+	 * Otherwise, a single request can occupy a thread for a very long time.
+	 */
+	public void testNoMatchWithManyCandidateParameterValues() {
+
+		// Create path with many candidate values for each parameter (about 3.4KB)
+		StringBuilder path = new StringBuilder("/orgs/o");
+		for (int i = 0; i < 200; i++) {
+			path.append("/repos/a/issues/a");
+		}
+
+		// Should determine quickly that not matched
+		long startTime = System.currentTimeMillis();
+		this.route(path.toString(), R("/orgs/{org}/repos/{repo}/issues/{n}/comments"));
+		long routeTime = System.currentTimeMillis() - startTime;
+		assertTrue("Took too long to determine no match (" + routeTime + " milliseconds)", routeTime < 1000);
+	}
+
+	/**
+	 * Ensure the parameter value is decoded.
+	 */
+	public void testDecodeParameterValue() {
+		this.route("/path/first%20value/second+value", T("/path/{one}/{two}", "one", "first value", "two", "second+value"));
+	}
+
+	/**
+	 * Ensure the trailing slash is not part of the parameter value when followed
+	 * by the query string (or fragment).
+	 */
+	public void testParameterWithTrailingSlashThenQuery() {
+		this.route("/path/value/?query=1", T("/path/{param}", "param", "value"));
+		this.route("/path/value/#fragment", T("/path/{param}", "param", "value"));
+		this.route("/path/value?query=1", T("/path/{param}", "param", "value"));
+		this.route("/path/value#fragment", T("/path/{param}", "param", "value"));
+		this.route("/path/one/two/?query=1", T("/path/{one}/{two}", "one", "one", "two", "two"));
+		this.route("/value/?query=1", T("/{param}", "param", "value"));
+	}
+
+	/**
+	 * Ensure the parameter value is decoded as UTF-8.
+	 */
+	public void testDecodeUtf8ParameterValue() {
+		this.route("/path/caf%C3%A9/%F0%9F%98%80", T("/path/{one}/{two}", "one", "caf\u00e9", "two", "\uD83D\uDE00"));
+	}
+
+	/**
+	 * Ensure only the parameter values of the matched route are decoded. Invalid
+	 * encoding in a candidate value, of a route not matched, is not a failure.
+	 */
+	public void testOnlyDecodeParameterValuesOfMatchedRoute() {
+		this.route("/path/%zz/value", R("/path/{param}/not/matched"), T("/path/%zz/{param}", "param", "value"));
+	}
+
+	/**
+	 * Ensure the rest of a long path is matched, after parameters that each match
+	 * the one segment.
+	 */
+	public void testMatchWithManyCandidateParameterValues() {
+
+		// Create path with many segments
+		StringBuilder remaining = new StringBuilder("a");
+		for (int i = 0; i < 199; i++) {
+			remaining.append("/repos/a/issues/a");
+		}
+		remaining.append("/comments");
+
+		// Parameters match the one segment (rest of path then takes remaining)
+		this.route("/orgs/o/repos/a/issues/" + remaining,
+				T("/orgs/{org}/repos/{repo}/issues/{rest+}", "org", "o", "repo", "a", "rest", remaining.toString()));
+	}
+
+	/**
+	 * Ensure the parameter only matches within the one segment of the path.
+	 */
+	public void testParameterNotMatchAcrossSegments() {
+		this.route("/user/1/orders/x", R("/user/{id}"));
+	}
+
+	/**
+	 * Ensure the parameter does not match across segments to reach following static
+	 * content.
+	 */
+	public void testParameterNotMatchAcrossSegmentsToStatic() {
+		this.route("/a/b/c.png", R("/{filename}.png"));
+		this.route("/path/a/b-static", R("/path/{param}-static"));
+		this.route("/user/1/2/orders", R("/user/{id}/orders"));
+	}
+
+	/**
+	 * Ensure the parameter matches the segment ignoring an ending slash.
+	 */
+	public void testParameterMatchSegmentWithEndingSlash() {
+		this.route("/user/1/", T("/user/{id}", "id", "1"));
+	}
+
+	/**
+	 * Ensure an encoded slash is part of the value (it does not separate segments).
+	 */
+	public void testParameterWithEncodedSlash() {
+		this.route("/user/a%2Fb", T("/user/{id}", "id", "a/b"));
+	}
+
+	/**
+	 * Ensure can match the rest of the path.
+	 */
+	public void testRestOfPath() {
+		this.route("/files/a/b/c.txt", T("/files/{path+}", "path", "a/b/c.txt"));
+	}
+
+	/**
+	 * Ensure rest of path may be the one segment.
+	 */
+	public void testRestOfPathOfOneSegment() {
+		this.route("/files/a", T("/files/{path+}", "path", "a"));
+	}
+
+	/**
+	 * Ensure rest of path does not include the query string.
+	 */
+	public void testRestOfPathWithQueryString() {
+		this.route("/files/a/b?query=string", T("/files/{path+}", "path", "a/b"));
+	}
+
+	/**
+	 * Ensure rest of path ignores the ending slash.
+	 */
+	public void testRestOfPathWithEndingSlash() {
+		this.route("/files/a/b/", T("/files/{path+}", "path", "a/b"));
+	}
+
+	/**
+	 * Ensure rest of path can follow a parameter.
+	 */
+	public void testRestOfPathAfterParameter() {
+		this.route("/user/1/files/a/b", T("/user/{id}/files/{path+}", "id", "1", "path", "a/b"));
+	}
+
+	/**
+	 * Ensure the parameter of the one segment is matched before the rest of path.
+	 */
+	public void testParameterMatchedBeforeRestOfPath() {
+		this.route("/files/one", R("/files/{path+}"), T("/files/{name}", "name", "one"));
+	}
+
+	/**
+	 * Ensure the rest of path is matched when further segments than the parameter.
+	 */
+	public void testRestOfPathMatchedWhenFurtherSegments() {
+		this.route("/files/one/two", R("/files/{name}"), T("/files/{path+}", "path", "one/two"));
+	}
+
+	/**
+	 * Ensure static route is matched before the rest of path.
+	 */
+	public void testStaticMatchedBeforeRestOfPath() {
+		this.route("/files/one/two", R("/files/{path+}"), T("/files/one/two"));
+	}
+
+	/**
+	 * Ensure the rest of path must be the end of the route.
+	 */
+	public void testRestOfPathMustEndRoute() {
+		try {
+			new WebRouterBuilder(this.getContextPath()).addRoute(HttpMethod.GET, "/files/{path+}/more", null);
+			fail("Should not be successful");
+		} catch (IllegalArgumentException ex) {
+			assertEquals("Incorrect cause", "Rest of path parameter {path+} must be at the end of the path",
+					ex.getMessage());
+		}
+	}
+
+	/**
 	 * Ensure can ignore prefix of path only (ignoring rest of path in match).
 	 */
 	public void testMatchingIgnoringRemaining() {
-		this.route("/prefix/extra", T("/prefix{}", "", "/extra"));
+		this.route("/prefix/extra", T("/prefix{+}", "", "/extra"));
 	}
 
 	/**
 	 * Ensure can match whole path.
 	 */
 	public void testMatchWholePath() {
-		this.route("/path", T("{path}", "path", "/path"));
+		this.route("/path", T("{path+}", "path", "/path"));
 	}
 
 	/**
 	 * Ensure can match whole path.
 	 */
 	public void testMatchWholePathButNotMatchMethod() {
-		this.route(HttpMethod.POST, "/path", R(HttpMethod.GET, "{path}"));
+		this.route(HttpMethod.POST, "/path", R(HttpMethod.GET, "{path+}"));
 	}
 
 	/**
 	 * Ensure match the root path.
 	 */
 	public void testMatchRoot() {
-		this.route("/", R("/path"), T("{path}", "path", "/"));
+		this.route("/", R("/path"), T("{path+}", "path", "/"));
 	}
 
 	/**
 	 * Ensure can match no path.
 	 */
 	public void testMatchNoPath() {
-		this.route("", T("{path}", "path", ""));
+		this.route("", T("{path+}", "path", ""));
 	}
 
 	/**
 	 * Ensure can match by extension.
 	 */
 	public void testMatchExtension() {
-		this.route("/image.png", T("{filename}.png", "filename", "/image"));
+		this.route("/image.png", T("/{filename}.png", "filename", "image"));
 	}
 
 	/**
@@ -309,7 +484,42 @@ public abstract class AbstractWebRouterTest extends OfficeFrameTestCase {
 	 */
 	public void testMatchOptions() {
 		this.route(HttpMethod.OPTIONS, "/path", R(HttpMethod.GET, "/path"), R(HttpMethod.POST, "/{path}"),
-				T(HttpMethod.OPTIONS, "{path}", "path", "/path"));
+				T(HttpMethod.OPTIONS, "{path+}", "path", "/path"));
+	}
+
+	/**
+	 * Ensure HEAD is routed to the GET (when no specific handling of HEAD).
+	 */
+	public void testHeadRoutedToGet() {
+		this.route(HttpMethod.HEAD, "/path/value", T(HttpMethod.GET, "/path/{param}", "param", "value"),
+				R(HttpMethod.POST, "/path/{param}"));
+	}
+
+	/**
+	 * Ensure specific handling of HEAD is used over the GET.
+	 */
+	public void testHeadRoutedToHead() {
+		this.route(HttpMethod.HEAD, "/path", R(HttpMethod.GET, "/path"), T(HttpMethod.HEAD, "/path"));
+	}
+
+	/**
+	 * Ensure HEAD is not allowed if no GET.
+	 */
+	public void testHeadNotAllowedWithoutGet() {
+		MockServerHttpConnection connection = this.route(HttpMethod.HEAD, "/", Ti(HttpMethod.POST, "/"));
+		MockHttpResponse response = connection.send(null);
+		assertEquals("Should not allow HEAD", 405, response.getStatus().getStatusCode());
+		assertEquals("Should indicate available methods", "OPTIONS, POST", response.getHeader("Allow").getValue());
+	}
+
+	/**
+	 * Ensure OPTIONS provides the allowed methods (when no handling of OPTIONS).
+	 */
+	public void testOptionsProvidesAllowedMethods() {
+		MockServerHttpConnection connection = this.route(HttpMethod.OPTIONS, "/", Ti("/"));
+		MockHttpResponse response = connection.send(null);
+		assertEquals("Should provide options", 204, response.getStatus().getStatusCode());
+		assertEquals("Should indicate available methods", "GET, HEAD, OPTIONS", response.getHeader("Allow").getValue());
 	}
 
 	/**
@@ -344,6 +554,54 @@ public abstract class AbstractWebRouterTest extends OfficeFrameTestCase {
 	 */
 	public void testPathDynamic() throws Exception {
 		this.pathFactory("/{param}", new Values(), "/value");
+	}
+
+	/**
+	 * Ensure can create path for rest of path.
+	 */
+	public void testPathRestOfPath() throws Exception {
+		this.pathFactory("/files/{param+}", new Values(), "/files/value");
+	}
+
+	/**
+	 * Ensure the parameter value is encoded, so that it stays the value of the
+	 * parameter (not further path segments, query string, fragment, nor
+	 * characters that may not be in a URL).
+	 */
+	public void testPathEncodesParameter() throws Exception {
+		this.pathFactory("/{param}", new EncodeValues("a b/c?d=e#f%g+h\r\n\u00e9\uD83D\uDE00"),
+				"/a%20b%2Fc%3Fd%3De%23f%25g%2Bh%0D%0A%C3%A9%F0%9F%98%80");
+	}
+
+	/**
+	 * Ensure characters not requiring encoding are left as is.
+	 */
+	public void testPathNotEncodeUnreserved() throws Exception {
+		this.pathFactory("/{param}", new EncodeValues("AZaz09-._~"), "/AZaz09-._~");
+	}
+
+	/**
+	 * Ensure the rest of path parameter keeps its segments, with each segment
+	 * encoded.
+	 */
+	public void testPathEncodesRestOfPath() throws Exception {
+		this.pathFactory("/files/{param+}", new EncodeValues("dir one/file?.txt"), "/files/dir%20one/file%3F.txt");
+	}
+
+	/**
+	 * Ensure the created path routes back to the same parameter value.
+	 */
+	public void testPathRoutesToSameParameter() throws Exception {
+		final String value = "a b/c?d=e#f%g+h\u00e9";
+
+		// Create the path
+		WebRouterBuilder builder = new WebRouterBuilder(null);
+		HttpPathFactory<EncodeValues> factory = builder.addRoute(HttpMethod.GET, "/path/{param}", null)
+				.createHttpPathFactory(EncodeValues.class);
+		String path = factory.createApplicationClientPath(new EncodeValues(value));
+
+		// Should route with the same value
+		this.route(path, T("/path/{param}", "param", value));
 	}
 
 	/**
@@ -393,6 +651,19 @@ public abstract class AbstractWebRouterTest extends OfficeFrameTestCase {
 
 		public SubValues getSubValue() {
 			return new SubValues();
+		}
+	}
+
+	public static class EncodeValues {
+
+		private final String param;
+
+		public EncodeValues(String param) {
+			this.param = param;
+		}
+
+		public String getParam() {
+			return this.param;
 		}
 	}
 

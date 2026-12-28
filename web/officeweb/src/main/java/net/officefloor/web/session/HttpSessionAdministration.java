@@ -41,6 +41,22 @@ public interface HttpSessionAdministration {
 	void invalidate(boolean isRequireNewSession) throws Throwable;
 
 	/**
+	 * <p>
+	 * Changes the identifier of the {@link HttpSession}, keeping its attributes.
+	 * The previous identifier is no longer valid.
+	 * <p>
+	 * This is to be done on change of privilege (such as login), so that an
+	 * identifier known before the change may not be used after it.
+	 * <p>
+	 * Does nothing if the {@link HttpSession} is not yet created (it is provided
+	 * a new identifier when created).
+	 *
+	 * @throws Throwable
+	 *             If immediate failure in changing the identifier.
+	 */
+	void changeSessionId() throws Throwable;
+
+	/**
 	 * Triggers storing the {@link HttpSession}.
 	 *
 	 * @throws Throwable

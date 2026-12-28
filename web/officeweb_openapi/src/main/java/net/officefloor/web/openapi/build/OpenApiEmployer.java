@@ -131,7 +131,13 @@ public class OpenApiEmployer {
                     }
 
                     // Lazy create the path
+                    // (OpenAPI is not able to describe a parameter matching the rest of the
+                    // path, so {param+} ending the path is listed as {param})
                     String applicationPath = explore.getApplicationPath();
+                    if (applicationPath.endsWith("+}")) {
+                        applicationPath = applicationPath.substring(0, applicationPath.length() - "+}".length())
+                                + "}";
+                    }
                     PathItem path = paths.computeIfAbsent(applicationPath, (key) -> new PathItem());
 
                     // Add the operation

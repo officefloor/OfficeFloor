@@ -105,14 +105,9 @@ public class CredentialStoreUtil {
 		}
 
 		// Ensure match for authentication
-		if (requiredCredentials.length != credentials.length) {
+		// (comparison time is not to depend on how much of the credentials are correct)
+		if (!MessageDigest.isEqual(requiredCredentials, credentials)) {
 			return null; // not authenticated
-		} else {
-			for (int i = 0; i < requiredCredentials.length; i++) {
-				if (requiredCredentials[i] != credentials[i]) {
-					return null; // not authenticated
-				}
-			}
 		}
 
 		// Authenticated, so obtain roles and create the HTTP Security

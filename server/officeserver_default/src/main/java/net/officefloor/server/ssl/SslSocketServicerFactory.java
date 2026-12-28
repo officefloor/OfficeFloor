@@ -24,6 +24,7 @@ import java.io.IOException;
 import java.net.Socket;
 import java.nio.ByteBuffer;
 import java.nio.channels.ClosedChannelException;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.LinkedList;
@@ -52,6 +53,7 @@ import net.officefloor.server.SocketServicer;
 import net.officefloor.server.SocketServicerFactory;
 import net.officefloor.server.stream.BufferJvmFix;
 import net.officefloor.server.stream.StreamBuffer;
+import net.officefloor.server.stream.StreamBufferUtil;
 import net.officefloor.server.stream.StreamBuffer.FileBuffer;
 import net.officefloor.server.stream.StreamBufferPool;
 
@@ -102,6 +104,34 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 		this.delegateSocketServicerFactory = delegateSocketServicerFactory;
 		this.delegateRequestServicerFactory = delegateRequestServicerFactory;
 		this.executor = executor;
+	}
+
+	/**
+	 * Maximum number of pooled buffers to copy a packet into. A packet requiring
+	 * more (very small pooled buffers) is provided its own buffer.
+	 */
+	private static final int MAX_POOLED_BUFFERS_PER_PACKET = 4;
+
+	/**
+	 * Scratch {@link ByteBuffer} of the {@link Thread} to wrap a packet. It is only
+	 * used within a wrap (the packet is copied out before the next wrap).
+	 */
+	private static final ThreadLocal<ByteBuffer> WRAP_SCRATCH_BUFFER = new ThreadLocal<>();
+
+	/**
+	 * Obtains the scratch {@link ByteBuffer} to wrap a packet.
+	 * 
+	 * @param packetBufferSize Size of the largest packet.
+	 * @return Scratch {@link ByteBuffer} ready to wrap a packet.
+	 */
+	private static ByteBuffer getWrapScratchBuffer(int packetBufferSize) {
+		ByteBuffer scratch = WRAP_SCRATCH_BUFFER.get();
+		if ((scratch == null) || (scratch.capacity() < packetBufferSize)) {
+			scratch = ByteBuffer.allocate(packetBufferSize);
+			WRAP_SCRATCH_BUFFER.set(scratch);
+		}
+		BufferJvmFix.clear(scratch);
+		return scratch;
 	}
 
 	/*
@@ -179,13 +209,33 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 		private int currentSocketToUnwrapLimit = 0;
 
 		/**
+		 * <p>
 		 * {@link StreamBuffer} instance containing the unwrap to application data.
+		 * <p>
+		 * The delegate {@link SocketServicer} (and its requests) continue to reference
+		 * the data after being provided it. Therefore, this is not released on
+		 * servicing the data. Further unwrapped data is appended until it is full. It
+		 * is then retired to the {@link #previousRequestBuffers}.
+		 * <p>
+		 * The application data is always within the <code>pooledBuffer</code>. Should
+		 * the {@link StreamBuffer} be unpooled, it is wrapped to appear pooled.
 		 */
 		private StreamBuffer<ByteBuffer> currentUnwrapToAppBuffer = null;
 
 		/**
-		 * Head {@link StreamBuffer} to linked list of {@link StreamBuffer} instances to
-		 * release on servicing the request.
+		 * Indicates if data of the {@link #currentUnwrapToAppBuffer} has been provided
+		 * to the delegate {@link SocketServicer}.
+		 */
+		private boolean isUnwrapToAppBufferServiced = false;
+
+		/**
+		 * <p>
+		 * Head {@link StreamBuffer} to linked list of retired unwrap to application
+		 * {@link StreamBuffer} instances. These are released with the next request.
+		 * <p>
+		 * The next request is at or after every request with data in these
+		 * {@link StreamBuffer} instances. Therefore, they are released once that
+		 * request and all requests before it have responded.
 		 */
 		private StreamBuffer<ByteBuffer> previousRequestBuffers = null;
 
@@ -210,6 +260,22 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 		private IOException failure = null;
 
 		/**
+		 * Indicates if the connection has been terminated.
+		 */
+		private boolean isTerminated = false;
+
+		/**
+		 * <p>
+		 * Indicates if the delegate {@link SocketServicer} is servicing data.
+		 * <p>
+		 * A request responding while being handled has its response written from
+		 * within the delegate servicing the data. Writing the response processes the
+		 * {@link SSLEngine}. This must not provide further data to the delegate, as the
+		 * delegate is part way through the data it already has.
+		 */
+		private boolean isDelegateServicing = false;
+
+		/**
 		 * Instantiate.
 		 * 
 		 * @param engine                  {@link SSLEngine}.
@@ -226,6 +292,26 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 
 			// Obtain the buffer pool and server overload handler
 			this.bufferPool = requestHandler.getStreamBufferPool();
+		}
+
+		/**
+		 * Obtains a new {@link StreamBuffer} for the unwrap to application data.
+		 */
+		private void newUnwrapToAppBuffer() {
+			this.currentUnwrapToAppBuffer = this.bufferPool.getPooledStreamBuffer();
+			this.isUnwrapToAppBufferServiced = false;
+		}
+
+		/**
+		 * Retires the current unwrap to application {@link StreamBuffer}, as no further
+		 * data is to be added to it. It is released once the requests using its data
+		 * have responded.
+		 */
+		private void retireUnwrapToAppBuffer() {
+			StreamBuffer<ByteBuffer> retire = this.currentUnwrapToAppBuffer;
+			this.currentUnwrapToAppBuffer = null;
+			retire.next = this.previousRequestBuffers;
+			this.previousRequestBuffers = retire;
 		}
 
 		/**
@@ -287,14 +373,61 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 		}
 
 		@Override
+		public void resume() {
+			this.runSafe(() -> {
+
+				// Nothing to resume if terminated (or failed)
+				if (this.isTerminated || (this.failure != null)) {
+					return null;
+				}
+
+				// Delegate first services the decrypted data it already has
+				this.isDelegateServicing = true;
+				try {
+					this.delegateSocketServicer.resume();
+				} catch (Throwable ex) {
+					// Failure in servicing, so close connection
+					this.requestHandler.closeConnection(ex);
+					return null;
+				} finally {
+					this.isDelegateServicing = false;
+				}
+
+				// Continue decrypting the data held while reading was halted
+				return this.process(null);
+			});
+		}
+
+		@Override
+		public void terminate() {
+			this.runSafe(() -> {
+				// No further processing (buffers kept for requests being serviced)
+				this.isTerminated = true;
+			});
+		}
+
+		@Override
 		public void release() {
 			this.runSafe(() -> {
+
+				// No further processing
+				this.isTerminated = true;
 
 				// Release buffers
 				if (this.currentUnwrapToAppBuffer != null) {
 					this.currentUnwrapToAppBuffer.release();
 					this.currentUnwrapToAppBuffer = null;
 				}
+				while (this.previousRequestBuffers != null) {
+					StreamBuffer<ByteBuffer> release = this.previousRequestBuffers;
+					this.previousRequestBuffers = this.previousRequestBuffers.next;
+					release.release();
+				}
+
+				// Release the responses yet to be sent
+				StreamBuffer<ByteBuffer> unsentHead = this.currentAppToWrapBuffer;
+				this.currentAppToWrapBuffer = null;
+				StreamBufferUtil.releaseUnwritten(unsentHead);
 
 				// Release the SSL requests
 				for (Iterator<SslRequest> iterator = this.sslRequests.iterator(); iterator.hasNext();) {
@@ -308,18 +441,14 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 					}
 
 					// Release the response buffers
-					while (sslRequest.headResponseBuffer != null) {
-						StreamBuffer<ByteBuffer> release = sslRequest.headResponseBuffer;
-						sslRequest.headResponseBuffer = sslRequest.headResponseBuffer.next;
-						release.release();
-					}
+					StreamBuffer<ByteBuffer> unwrittenHead = sslRequest.headResponseBuffer;
+					sslRequest.headResponseBuffer = null;
+					StreamBufferUtil.releaseUnwritten(unwrittenHead);
 
 					// Release the prepare buffers
-					while (sslRequest.prepareHeadBuffer != null) {
-						StreamBuffer<ByteBuffer> release = sslRequest.prepareHeadBuffer;
-						sslRequest.prepareHeadBuffer = sslRequest.prepareHeadBuffer.next;
-						release.release();
-					}
+					unwrittenHead = sslRequest.prepareHeadBuffer;
+					sslRequest.prepareHeadBuffer = null;
+					StreamBufferUtil.releaseUnwritten(unwrittenHead);
 
 					// Released so remove request
 					iterator.remove();
@@ -365,6 +494,18 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 							// Process request on socket thread
 							servicer.requestHandler.execute(() -> {
 								servicer.runSafe(() -> {
+
+									// Determine if connection terminated
+									if (servicer.isTerminated) {
+
+										// No connection, so discard the response
+										StreamBufferUtil.releaseUnwritten(headResponseBuffer);
+
+										// Notify response written, so the request buffers are
+										// released once all requests have written their response
+										sslRequest.responseWriter.write(null, null);
+										return;
+									}
 
 									// Register the response for request
 									sslRequest.responseHeaderWriter = responseHeaderWriter;
@@ -488,6 +629,11 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 					return null;
 				}
 
+				// Do not process if connection terminated
+				if (this.isTerminated) {
+					return null;
+				}
+
 				// Do not process if a task is being run
 				if (this.sslRunnable != null) {
 					return null;
@@ -529,8 +675,15 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 						return this.sslRunnable; // Must wait on task to complete
 
 					case NOT_HANDSHAKING:
-						// Flag data to process
-						isInputData = (this.socketToUnwrapBuffers.size() > 0);
+						// Flag data to process.
+						// Further data is not decrypted for the delegate while the delegate is:
+						// - servicing data (here to write the response of a request it is handling)
+						// - not handling further requests from the data it already has, as reading
+						// is halted
+						// The data is kept. It is decrypted once the delegate has serviced the data
+						// it already has (after it returns from servicing, or on resume).
+						isInputData = (this.socketToUnwrapBuffers.size() > 0) && (!this.isDelegateServicing)
+								&& this.requestHandler.isReadingInput();
 						isOutputData = (this.currentAppToWrapBuffer != null);
 						if ((!isInputData) && (!isOutputData)) {
 							return null; // no data to process
@@ -571,44 +724,48 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 						}
 
 						// Obtain the unwrap to application buffer
-						boolean isNewBuffer = false;
-						ByteBuffer unwrapBuffer;
 						if (this.currentUnwrapToAppBuffer == null) {
 							// Must have buffer
-							this.currentUnwrapToAppBuffer = this.bufferPool.getPooledStreamBuffer();
-							unwrapBuffer = this.currentUnwrapToAppBuffer.pooledBuffer;
-							isNewBuffer = true;
+							this.newUnwrapToAppBuffer();
 
-						} else {
-							// Obtain the buffer (could be overflow unpooled)
-							unwrapBuffer = (this.currentUnwrapToAppBuffer.pooledBuffer != null)
-									? this.currentUnwrapToAppBuffer.pooledBuffer
-									: this.currentUnwrapToAppBuffer.unpooledByteBuffer;
-
-							// Determine if require new buffer
-							if (unwrapBuffer.remaining() == 0) {
-								// Require new buffer, so track for releasing
-								if (this.previousRequestBuffers == null) {
-									// First previous for request
-									this.previousRequestBuffers = this.currentAppToWrapBuffer;
-								} else {
-									// Append previous for request
-									StreamBuffer<ByteBuffer> head = this.previousRequestBuffers;
-									while (head.next != null) {
-										head = head.next;
-									}
-									head.next = this.currentAppToWrapBuffer;
-								}
-
-								// Create new buffer
-								this.currentUnwrapToAppBuffer = this.bufferPool.getPooledStreamBuffer();
-								unwrapBuffer = this.currentUnwrapToAppBuffer.pooledBuffer;
-								isNewBuffer = true;
-							}
+						} else if (this.currentUnwrapToAppBuffer.pooledBuffer.remaining() == 0) {
+							// Buffer full, so require new buffer
+							this.retireUnwrapToAppBuffer();
+							this.newUnwrapToAppBuffer();
 						}
+						ByteBuffer unwrapBuffer = this.currentUnwrapToAppBuffer.pooledBuffer;
 
 						// Unwrap the socket data for the application
+						// (appends to the data already in the buffer)
 						SSLEngineResult sslEngineResult = this.engine.unwrap(readBuffer, unwrapBuffer);
+						Status status = sslEngineResult.getStatus();
+
+						// Handle not enough space remaining in buffer for application data
+						if ((status == Status.BUFFER_OVERFLOW) && (BufferJvmFix.position(unwrapBuffer) > 0)) {
+							// Buffer contains data of requests, so attempt with new buffer
+							this.retireUnwrapToAppBuffer();
+							this.newUnwrapToAppBuffer();
+							unwrapBuffer = this.currentUnwrapToAppBuffer.pooledBuffer;
+							sslEngineResult = this.engine.unwrap(readBuffer, unwrapBuffer);
+							status = sslEngineResult.getStatus();
+						}
+						if (status == Status.BUFFER_OVERFLOW) {
+							// Pooled buffer too small (empty so no data to keep)
+							this.currentUnwrapToAppBuffer.release();
+							this.currentUnwrapToAppBuffer = null;
+
+							// Create buffer with enough space
+							int applicationBufferSize = session.getApplicationBufferSize();
+							byte[] applicationData = new byte[applicationBufferSize];
+							this.currentUnwrapToAppBuffer = new ServiceUnpooledStreamBuffer(
+									this.bufferPool.getUnpooledStreamBuffer(ByteBuffer.wrap(applicationData)));
+							this.isUnwrapToAppBufferServiced = false;
+							unwrapBuffer = this.currentUnwrapToAppBuffer.pooledBuffer;
+
+							// Unwrap the data
+							sslEngineResult = this.engine.unwrap(readBuffer, unwrapBuffer);
+							status = sslEngineResult.getStatus();
+						}
 
 						// Determine if consumed all data
 						if (readBuffer.remaining() != 0) {
@@ -616,56 +773,32 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 							this.socketToUnwrapBuffers.addLast(readBuffer);
 						}
 
-						// Handle underflow / overflow
-						Status status = sslEngineResult.getStatus();
+						// Process based on status
 						switch (status) {
 						case BUFFER_UNDERFLOW:
 							// Need further data
 							return null;
 
-						case BUFFER_OVERFLOW:
-							// Not enough space for application data
-							this.currentUnwrapToAppBuffer.release();
-							this.currentUnwrapToAppBuffer = null;
-
-							// Create buffer with enough space
-							int applicationBufferSize = session.getApplicationBufferSize();
-							byte[] applicationData = new byte[applicationBufferSize];
-							this.currentUnwrapToAppBuffer = this.bufferPool
-									.getUnpooledStreamBuffer(ByteBuffer.wrap(applicationData));
-							unwrapBuffer = this.currentUnwrapToAppBuffer.unpooledByteBuffer;
-							isNewBuffer = true;
-
-							// Wrap the data
-							sslEngineResult = this.engine.unwrap(readBuffer, unwrapBuffer);
-							status = sslEngineResult.getStatus();
-							if (status == Status.BUFFER_UNDERFLOW) {
-								return null; // need further data
-							}
-
-						default:
-							// No underflow / overflow, so carry on
-							break;
-						}
-
-						// Process based on status
-						switch (status) {
 						case OK:
 							// Handle any unwrapped data
-							if (BufferJvmFix.position(unwrapBuffer) > 0) {
+							int bytesUnwrapped = sslEngineResult.bytesProduced();
+							if (bytesUnwrapped > 0) {
 
-								// Determine if unpooled (transform to pooled)
-								StreamBuffer<ByteBuffer> serviceStreamBuffer = (this.currentUnwrapToAppBuffer.pooledBuffer != null)
-										? this.currentUnwrapToAppBuffer
-										: new ServiceUnpooledStreamBuffer(this.currentUnwrapToAppBuffer);
+								// Determine if first data of the buffer
+								boolean isNewBuffer = !this.isUnwrapToAppBufferServiced;
+								this.isUnwrapToAppBufferServiced = true;
 
-								// Service the request
-								this.delegateSocketServicer.service(serviceStreamBuffer,
-										serviceStreamBuffer.pooledBuffer.position(), isNewBuffer);
-
-								// Release the buffer as serviced
-								this.currentUnwrapToAppBuffer.release();
-								this.currentUnwrapToAppBuffer = null;
+								// Service the request.
+								// Buffer is not released, as the servicer (and its requests) continue to
+								// reference the data. Further data is appended to the buffer until full.
+								// Once full, it is released when the requests using it have responded.
+								this.isDelegateServicing = true;
+								try {
+									this.delegateSocketServicer.service(this.currentUnwrapToAppBuffer,
+											bytesUnwrapped, isNewBuffer);
+								} finally {
+									this.isDelegateServicing = false;
+								}
 							}
 							break;
 
@@ -755,8 +888,35 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 										: this.currentAppToWrapBuffer.unpooledByteBuffer;
 							}
 
-							// Wrap the written data
-							sslEngineResult = this.engine.wrap(appToWrapBuffer, wrapToResponseBuffer.pooledBuffer);
+							// Wrap the written data.
+							// The engine only wraps into a buffer with space for its largest packet
+							// (about 16.7KB, where pooled buffers are 8KB by default). When the pooled
+							// buffer is smaller, wrap into the scratch buffer of the thread and copy
+							// the packet to pooled buffers. Otherwise, the wrap fails for lack of space
+							// and is undertaken again with a newly allocated buffer for every packet.
+							int packetBufferSize = session.getPacketBufferSize();
+							if (wrapToResponseBuffer.pooledBuffer.remaining() >= packetBufferSize) {
+								// Wrap straight into the pooled buffer
+								sslEngineResult = this.engine.wrap(appToWrapBuffer, wrapToResponseBuffer.pooledBuffer);
+							} else {
+								// Wrap via the scratch buffer
+								ByteBuffer scratch = getWrapScratchBuffer(packetBufferSize);
+								sslEngineResult = this.engine.wrap(appToWrapBuffer, scratch);
+								int packetLength = BufferJvmFix.position(scratch);
+								if (packetLength > 0) {
+									int pooledBufferSize = wrapToResponseBuffer.pooledBuffer.remaining();
+									if (packetLength <= (pooledBufferSize * MAX_POOLED_BUFFERS_PER_PACKET)) {
+										// Copy the packet to pooled buffers
+										StreamBuffer.write(scratch.array(), 0, packetLength, wrapToResponseBuffer,
+												this.bufferPool);
+									} else {
+										// Pooled buffers too small for the packet, so use buffer of packet size
+										wrapToResponseBuffer.release();
+										wrapToResponseBuffer = this.bufferPool.getUnpooledStreamBuffer(
+												ByteBuffer.wrap(Arrays.copyOf(scratch.array(), packetLength)));
+									}
+								}
+							}
 
 							// Handle underflow / overflow
 							status = sslEngineResult.getStatus();
@@ -766,10 +926,9 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 								// Not enough space on buffer, so release it
 								wrapToResponseBuffer.release();
 
-								// Create buffer with enough space
-								int packetBufferSize = session.getPacketBufferSize();
-								wrapToResponseBuffer = this.bufferPool
-										.getUnpooledStreamBuffer(ByteBuffer.allocate(packetBufferSize));
+								// Create buffer with enough space (packet size may have changed)
+								wrapToResponseBuffer = this.bufferPool.getUnpooledStreamBuffer(
+										ByteBuffer.allocate(this.engine.getSession().getPacketBufferSize()));
 
 								// Wrap the data
 								sslEngineResult = this.engine.wrap(appToWrapBuffer,
@@ -819,6 +978,10 @@ public class SslSocketServicerFactory<R> implements SocketServicerFactory<R>, Re
 									// Append
 									responseTail.next = wrapToResponseBuffer;
 									responseTail = wrapToResponseBuffer;
+								}
+								// (packet may be over multiple pooled buffers)
+								while (responseTail.next != null) {
+									responseTail = responseTail.next;
 								}
 								break;
 

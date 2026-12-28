@@ -20,6 +20,8 @@
 
 package net.officefloor.web.json;
 
+import java.util.concurrent.RejectedExecutionException;
+
 import tools.jackson.databind.ObjectMapper;
 
 import lombok.AllArgsConstructor;
@@ -187,25 +189,58 @@ public class DefaultJsonTest extends OfficeFrameTestCase {
 	}
 
 	/**
-	 * Ensure can handle exception in JSON.
+	 * Ensure the message of a failure is not sent, as it describes the insides of
+	 * the application (for example a SQL statement).
 	 */
-	public void testJacksonException() throws Exception {
+	public void testNotSendMessageOfFailure() throws Exception {
+		this.doErrorTest(new Exception("select * from secret_table"), 500, "{\"error\":\"Internal Server Error\"}");
+	}
 
-		// Configure the server
-		this.compile.web((context) -> {
-			context.link(false, "/path", MockJacksonException.class);
-		});
-		this.officeFloor = this.compile.compileAndOpenOfficeFloor();
+	/**
+	 * Ensure the type of the failure is not sent, when the failure has no message.
+	 */
+	public void testNotSendTypeOfFailure() throws Exception {
+		this.doErrorTest(new NullPointerException(), 500, "{\"error\":\"Internal Server Error\"}");
+	}
+
+	/**
+	 * Ensure the error is for the status of the response.
+	 */
+	public void testErrorForStatus() throws Exception {
+		this.doErrorTest(new RejectedExecutionException("pool-7-thread-3 rejected"), 503,
+				"{\"error\":\"Service Unavailable\"}");
+	}
+
+	/**
+	 * Undertakes the error test.
+	 * 
+	 * @param failure        Failure in servicing.
+	 * @param expectedStatus Expected status.
+	 * @param expectedEntity Expected entity.
+	 */
+	private void doErrorTest(Exception failure, int expectedStatus, String expectedEntity) throws Exception {
+
+		// Configure the server (once)
+		if (this.officeFloor == null) {
+			this.compile.web((context) -> {
+				context.link(false, "/path", MockJacksonException.class);
+			});
+			this.officeFloor = this.compile.compileAndOpenOfficeFloor();
+		}
 
 		// Send the request
+		MockJacksonException.failure = failure;
 		MockHttpResponse response = this.server
 				.send(MockHttpServer.mockRequest("/path").header("accept", "application/json"));
-		response.assertResponse(500, "{\"error\":\"ERROR with unsafe \\\" value\"}");
+		response.assertResponse(expectedStatus, expectedEntity);
 	}
 
 	public static class MockJacksonException {
+
+		private static Exception failure;
+
 		public void service() throws Exception {
-			throw new Exception("ERROR with unsafe \" value");
+			throw failure;
 		}
 	}
 

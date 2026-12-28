@@ -1,0 +1,2 @@
+source: ${TestClass}$MockSecondSupplierSource
+source: ${TestClass}$MockFirstSupplierSource

@@ -1,0 +1,7 @@
+service:
+  class: H$One
+  next: other
+other:
+  class: H$Other
+other:
+  class: H$One

@@ -24,7 +24,6 @@ import net.officefloor.frame.api.build.Indexed;
 import net.officefloor.frame.api.function.ManagedFunctionContext;
 import net.officefloor.server.http.HttpMethod;
 import net.officefloor.server.http.ServerHttpConnection;
-import net.officefloor.web.state.HttpArgument;
 
 /**
  * {@link WebRouteNode} for static characters.
@@ -68,8 +67,9 @@ public class StaticWebRouteNode implements WebRouteNode {
 	 */
 
 	@Override
-	public WebServicer handle(HttpMethod method, String path, int index, HttpArgument headPathParameter,
-			ServerHttpConnection connection, ManagedFunctionContext<?, Indexed> context) {
+	public WebServicer handle(HttpMethod method, String path, int index, WebRoutePathValue headPathValue,
+			ServerHttpConnection connection, ManagedFunctionContext<?, Indexed> context,
+			WebRouteMatchState matchState) {
 
 		// Determine if enough characters
 		if (this.characters.length + index > path.length()) {
@@ -86,8 +86,8 @@ public class StaticWebRouteNode implements WebRouteNode {
 		}
 
 		// As here, match on paths, so continue matching
-		return WebServicer.getBestMatch(method, path, index + this.characters.length, headPathParameter, connection,
-				context, this.nodes);
+		return WebServicer.getBestMatch(method, path, index + this.characters.length, headPathValue, connection,
+				context, matchState, this.nodes);
 	}
 
 }
