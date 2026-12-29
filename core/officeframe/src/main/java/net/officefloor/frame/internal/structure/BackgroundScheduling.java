@@ -21,6 +21,7 @@
 package net.officefloor.frame.internal.structure;
 
 import net.officefloor.frame.api.executive.BackgroundScheduler;
+import net.officefloor.frame.api.manage.OfficeFloor;
 
 /**
  * <p>
