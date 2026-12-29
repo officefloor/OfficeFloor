@@ -22,4 +22,40 @@
         <module>officescala_cats</module>
         <module>officescala_zio</module>
     </modules>
+    <profiles>
+        <profile>
+            <!-- As the parent's release-to-maven-central -->
+            <id>scala-release-to-maven-central</id>
+            <activation>
+                <property>
+                    <name>officefloor-deploy</name>
+                    <value>sonatype</value>
+                </property>
+            </activation>
+            <build>
+                <pluginManagement>
+                    <plugins>
+                        <plugin>
+                            <!-- Maven Central requires a Javadoc jar. Scaladoc's holds a megabyte of fonts for a few pages, so only say where to look -->
+                            <groupId>org.apache.maven.plugins</groupId>
+                            <artifactId>maven-jar-plugin</artifactId>
+                            <executions>
+                                <execution>
+                                    <id>attach-javadocs</id>
+                                    <phase>package</phase>
+                                    <goals>
+                                        <goal>jar</goal>
+                                    </goals>
+                                    <configuration>
+                                        <classifier>javadoc</classifier>
+                                        <classesDirectory>${project.basedir}/../src/javadoc</classesDirectory>
+                                    </configuration>
+                                </execution>
+                            </executions>
+                        </plugin>
+                    </plugins>
+                </pluginManagement>
+            </build>
+        </profile>
+    </profiles>
 </project>
