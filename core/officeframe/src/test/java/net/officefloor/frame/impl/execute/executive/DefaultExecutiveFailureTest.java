@@ -191,6 +191,12 @@ public class DefaultExecutiveFailureTest {
 
 		// Failure should be logged
 		assertTrue(isComplete.await(5, TimeUnit.SECONDS), "Should run the following scheduled runnable");
+
+		// (Each may run on its own thread, so the failure may be logged after)
+		final long endTime = System.currentTimeMillis() + 5000;
+		while ((this.loggedFailure.get() == null) && (System.currentTimeMillis() < endTime)) {
+			Thread.sleep(1);
+		}
 		assertSame(failure, this.loggedFailure.get(), "Should log the failure of the scheduled runnable");
 	}
 
