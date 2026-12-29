@@ -347,20 +347,6 @@
 				<pluginManagement>
 					<plugins>
 						<plugin>
-							<!-- Provide Scala JavaDoc files -->
-							<groupId>net.alchim31.maven</groupId>
-							<artifactId>scala-maven-plugin</artifactId>
-							<executions>
-								<execution>
-									<id>attach-javadocs</id>
-									<phase>package</phase>
-									<goals>
-										<goal>doc-jar</goal>
-									</goals>
-								</execution>
-							</executions>
-						</plugin>
-						<plugin>
 							<!-- Provide Kotlin JavaDoc files -->
 							<groupId>org.jetbrains.dokka</groupId>
 							<artifactId>dokka-maven-plugin</artifactId>
@@ -405,6 +391,10 @@
 								<goals>
 									<goal>jar</goal>
 								</goals>
+								<configuration>
+									<!-- No page for each class listing where it is used, as IDEs show it, to keep releases small -->
+									<use>false</use>
+								</configuration>
 							</execution>
 						</executions>
 					</plugin>
