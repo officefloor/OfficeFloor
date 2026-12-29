@@ -143,14 +143,6 @@ public class GovernanceNodeImpl implements GovernanceNode {
 	private GovernanceSource<?, ?> usedGovernanceSource = null;
 
 	/**
-	 * Initiate.
-	 * 
-	 * @param governanceName Name of this {@link OfficeGovernance}.
-	 * @param officeNode     {@link OfficeNode} of the {@link Office} containing
-	 *                       this {@link Governance}.
-	 * @param context        {@link NodeContext}.
-	 */
-	/**
 	 * Flows by their name.
 	 */
 	private final Map<String, ResponsibilityFlowNodeImpl> flows = new HashMap<>();
@@ -160,6 +152,14 @@ public class GovernanceNodeImpl implements GovernanceNode {
 	 */
 	private final Map<String, ResponsibilityFlowNodeImpl> escalations = new HashMap<>();
 
+	/**
+	 * Initiate.
+	 * 
+	 * @param governanceName Name of this {@link OfficeGovernance}.
+	 * @param officeNode     {@link OfficeNode} of the {@link Office} containing
+	 *                       this {@link Governance}.
+	 * @param context        {@link NodeContext}.
+	 */
 	public GovernanceNodeImpl(String governanceName, OfficeNode officeNode, NodeContext context) {
 		this.governanceName = governanceName;
 		this.officeNode = officeNode;

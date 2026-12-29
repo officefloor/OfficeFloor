@@ -144,13 +144,6 @@ public class AdministrationNodeImpl implements AdministrationNode {
 	private AdministrationSource<?, ?, ?> usedAdministrationSource = null;
 
 	/**
-	 * Initiate.
-	 * 
-	 * @param administrationName Name of this {@link OfficeAdministration}.
-	 * @param officeNode         Parent {@link OfficeNode}.
-	 * @param context            {@link NodeContext}.
-	 */
-	/**
 	 * Flows by their name.
 	 */
 	private final Map<String, ResponsibilityFlowNodeImpl> flows = new HashMap<>();
@@ -166,6 +159,13 @@ public class AdministrationNodeImpl implements AdministrationNode {
 	 */
 	private final Map<String, OfficeGovernance> governances = new HashMap<>();
 
+	/**
+	 * Initiate.
+	 * 
+	 * @param administrationName Name of this {@link OfficeAdministration}.
+	 * @param officeNode         Parent {@link OfficeNode}.
+	 * @param context            {@link NodeContext}.
+	 */
 	public AdministrationNodeImpl(String administrationName, OfficeNode officeNode, NodeContext context) {
 		this.administrationName = administrationName;
 		this.officeNode = officeNode;
