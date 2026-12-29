@@ -70,7 +70,7 @@ Import the OfficeFloor BOM and add WoOF (Web on OfficeFloor):
     <dependency>
       <groupId>net.officefloor</groupId>
       <artifactId>bom</artifactId>
-      <version>4.1.0</version>
+      <version>4.2.0</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>
@@ -102,6 +102,16 @@ The paradigm behind OfficeFloor separates three concerns that most frameworks co
 
 Read more in the paper [OfficeFloor: using office patterns to improve software design](http://doi.acm.org/10.1145/2739011.2739013)
 or the [introductory blog post](https://sagenschneider.blogspot.com/2019/02/inversion-of-coupling-control.html).
+
+
+## Why
+
+AI is taking over much of the work junior developers once learned on, so fewer of them get the
+chance to gain experience. AI also brings down what custom software costs to build.
+[OfficeAssistant](https://github.com/officefloor/OfficeAssistant), built on OfficeFloor, aims to
+make custom software affordable for small businesses, a market that could rarely pay for it
+before. A bigger market means more work where junior developers can help small businesses with
+their IT, and gain experience doing it.
 
 
 ## What is in this repository
@@ -156,7 +166,7 @@ modules line up on one version, then add WoOF (Web on OfficeFloor):
     <dependency>
       <groupId>net.officefloor</groupId>
       <artifactId>bom</artifactId>
-      <version>4.1.0</version>
+      <version>4.2.0</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>
@@ -353,6 +363,10 @@ Rules:
 
 * Directory structure below `officefloor/rest/` becomes the URL path — deeper URLs are produced by nesting files in sub-directories.
 * Curly-brace segments such as `{name}` become URL path parameters.
+  A path parameter matches within the one segment of the path (it does not match `/`),
+  so `/greeting/{name}` does not serve `/greeting/a/b`.
+* A parameter ending with `+`, such as `{path+}`, matches the rest of the path (including `/`).
+  It may only be at the end of the path.
 * The special filename `index.{METHOD}.yml` maps to the root path `/`.
 
 On start-up OfficeFloor scans the classpath for these YAML files and registers each one as a
