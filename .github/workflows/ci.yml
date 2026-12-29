@@ -132,3 +132,40 @@ jobs:
           ~/.m2/repository/**
           !~/.m2/repository/net/officefloor/**
         key: ${{ runner.os }}-maven-latest-${{ secrets.CACHE_VERSION }}
+
+
+  # Only a release builds the Javadoc otherwise, so a broken link in it would
+  # stop the release. Builds with the release's profile, never publishing, as
+  # it only installs.
+  javadoc:
+    runs-on: ubuntu-latest
+    steps:
+
+    - name: Checkout
+      uses: actions/checkout@v7
+
+    - name: Set up Maven
+      uses: stCarolas/setup-maven@v5.1
+      with:
+        maven-version: ${{ env.BUILD_MAVEN_VERSION }}
+
+    - name: Set up JDK 17
+      uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: 17
+
+    - name: Restore Maven packages
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.m2/repository
+        key: ${{ runner.os }}-maven-supported-${{ secrets.CACHE_VERSION }}
+
+    - name: Build the Javadoc as the release does
+      run: |
+        mvn -V -B -ntp -fae \
+          -Dofficefloor-deploy=sonatype \
+          -Dgpg.skip \
+          -DskipTests -DskipStress \
+          clean install \
+          --file bom/pom.xml

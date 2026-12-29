@@ -309,6 +309,40 @@ public class WebThreadAffinityExecutiveMonitorTest {
 	}
 
 	/**
+	 * Ensure stops without failure when a {@link Runnable} is running as it stops,
+	 * to then schedule itself again.
+	 */
+	@Test
+	public void stopWhileRunnableIsRunningInBackground() throws Exception {
+
+		// Start (no offices to monitor)
+		WebThreadAffinityExecutive executive = this.createExecutive();
+		executive.startManaging(() -> new OfficeManager[0]);
+
+		// Run until stopping, to only then schedule again
+		final CountDownLatch isRunning = new CountDownLatch(1);
+		final CountDownLatch isScheduled = new CountDownLatch(1);
+		executive.schedule(1, () -> {
+			isRunning.countDown();
+			try {
+				Thread.sleep(10_000);
+			} catch (InterruptedException ex) {
+				// Stopping
+			}
+			executive.schedule(1, () -> {
+			});
+			isScheduled.countDown();
+		});
+		assertTrue(isRunning.await(5, TimeUnit.SECONDS), "Should be running in the background");
+
+		// Stop
+		this.executive = null;
+		executive.stopManaging();
+		assertEquals(null, this.loggedFailure.get(), "Should be no failure on stopping");
+		assertTrue(isScheduled.await(5, TimeUnit.SECONDS), "Should have scheduled without failure");
+	}
+
+	/**
 	 * Creates the {@link WebThreadAffinityExecutive} to use directly.
 	 *
 	 * @return {@link WebThreadAffinityExecutive}.
