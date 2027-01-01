@@ -108,7 +108,7 @@ Error Response Tutorial
 
   This sends status 500 with <<<\{"error":"Internal Server Error"\}>>>.
 
-  The exception to the format is a request body that is not JSON.  OfficeFloor sends status 400 with no body.
+  A request body that is not valid JSON is sent status 400, such as <<<\{"error":"Invalid JSON at line 1, column 1"\}>>>.  The body is not quoted, as it may contain the likes of passwords.
 
 
 

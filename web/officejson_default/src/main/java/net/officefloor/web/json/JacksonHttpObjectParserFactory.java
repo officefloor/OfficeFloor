@@ -26,7 +26,6 @@ import tools.jackson.databind.JavaType;
 import tools.jackson.databind.ObjectMapper;
 
 import net.officefloor.server.http.HttpException;
-import net.officefloor.server.http.HttpStatus;
 import net.officefloor.server.http.ServerHttpConnection;
 import net.officefloor.web.build.HttpObjectParser;
 import net.officefloor.web.build.HttpObjectParserFactory;
@@ -90,9 +89,8 @@ public class JacksonHttpObjectParserFactory implements HttpObjectParserFactory {
 					// Failed to read the request, so not the client's JSON
 					throw new HttpException(ex);
 				} catch (JacksonException ex) {
-					// Client sent JSON that cannot be read. The parse error is not sent
-					// or kept, as it can quote the request, such as a password.
-					throw new HttpException(HttpStatus.BAD_REQUEST);
+					// Client sent JSON that cannot be read
+					throw new InvalidJsonHttpException(ex);
 				}
 			}
 		};

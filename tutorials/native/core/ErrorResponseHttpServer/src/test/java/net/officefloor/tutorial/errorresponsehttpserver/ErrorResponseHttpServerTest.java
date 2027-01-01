@@ -65,7 +65,8 @@ public class ErrorResponseHttpServerTest {
 	@Test
 	public void notJson() {
 		this.server.send(MockWoofServer.mockRequest("/bookings").method(HttpMethod.POST)
-				.header("Content-Type", "application/json").entity("not json")).assertResponse(400, "");
+				.header("Content-Type", "application/json").entity("not json"))
+				.assertJson(400, new ErrorResponse("Invalid JSON at line 1, column 1"));
 	}
 
 	private MockWoofResponse book(String path, String guest, int room) {

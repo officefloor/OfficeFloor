@@ -96,8 +96,20 @@ public class JacksonHttpObjectResponderFactory implements HttpObjectResponderFac
 	 * @throws IOException If fails to write.
 	 */
 	private static void writeError(OutputStream output, HttpStatus status, ObjectMapper mapper) throws IOException {
+		writeError(output, status.getStatusMessage(), mapper);
+	}
+
+	/**
+	 * Writes the error.
+	 *
+	 * @param output  {@link OutputStream} to write the error.
+	 * @param message Message safe to send to the client.
+	 * @param mapper  {@link ObjectMapper}.
+	 * @throws IOException If fails to write.
+	 */
+	private static void writeError(OutputStream output, String message, ObjectMapper mapper) throws IOException {
 		output.write(ERROR_MESSAGE_PREFIX);
-		mapper.writeValue(nonClosing(output), status.getStatusMessage());
+		mapper.writeValue(nonClosing(output), message);
 		output.write(ERROR_MESSAGE_SUFFIX);
 	}
 
@@ -167,8 +179,9 @@ public class JacksonHttpObjectResponderFactory implements HttpObjectResponderFac
 	public <E extends Throwable> HttpEscalationResponder<E> createHttpEscalationResponder(Class<E> escalationType,
 																						  boolean isOfficeFloorEscalation) {
 
-		// Leave OfficeFloor to handle its escalations
-		if (isOfficeFloorEscalation) {
+		// Leave OfficeFloor to handle its escalations (except for invalid JSON)
+		boolean isInvalidJson = InvalidJsonHttpException.class.isAssignableFrom(escalationType);
+		if (isOfficeFloorEscalation && (!isInvalidJson)) {
 			return null;
 		}
 
@@ -185,7 +198,13 @@ public class JacksonHttpObjectResponderFactory implements HttpObjectResponderFac
 				HttpResponse response = context.getServerHttpConnection().getResponse();
 				response.setContentType(contentType, null);
 				ServerOutputStream output = response.getEntity();
-				writeError(output, response.getStatus(), JacksonHttpObjectResponderFactory.this.mapper);
+				ObjectMapper mapper = JacksonHttpObjectResponderFactory.this.mapper;
+				if (context.getEscalation() instanceof InvalidJsonHttpException) {
+					// Description is safe to send
+					writeError(output, ((InvalidJsonHttpException) (Throwable) context.getEscalation()).getEntity(), mapper);
+				} else {
+					writeError(output, response.getStatus(), mapper);
+				}
 			}
 		};
 	}
