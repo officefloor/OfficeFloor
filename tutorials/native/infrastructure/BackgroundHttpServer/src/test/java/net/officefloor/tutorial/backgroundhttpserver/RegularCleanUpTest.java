@@ -25,6 +25,7 @@ public class RegularCleanUpTest {
 
 	@Test
 	public void runsRegularly(DataSource dataSource) throws Exception {
+		Vouchers.clear(dataSource);
 		for (int i = 0; i < 3; i++) {
 			Vouchers.add(dataSource, "OLD", Duration.ofMinutes(-1));
 			Vouchers.waitFor(dataSource, List.of()); // deleted by itself
