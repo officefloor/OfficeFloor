@@ -1,0 +1,7 @@
+managed-object:
+  source: net.officefloor.jpa.hibernate.HibernateJpaManagedObjectSource
+  start-after:
+    - net.officefloor.flyway.FlywayMigration
+  properties:
+    persistence.unit.name: tickets
+    persistence.dependency: datasource

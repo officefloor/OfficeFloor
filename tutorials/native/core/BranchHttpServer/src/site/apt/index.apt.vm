@@ -70,6 +70,28 @@ Branch Tutorial
 
 
 
+*Call and come back
+
+  A branch may also come back to the function that took it.  Add a <<<FlowCallback>>> as the last parameter of the method:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/branchhttpserver/PlaceOrder.java|ignoreDownloadError=false}
+
+  The YAML is no different to any other branch:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/rest/payments.POST.yml|ignoreDownloadError=false}
+
+  The callback is run once the branch, and all the functions it goes on to, are complete.  It is given the exception of the branch, or <<<null>>> if there was none:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/branchhttpserver/TakePayment.java|ignoreDownloadError=false}
+
+  Throwing the exception again passes it on to be handled as if thrown by this function.
+
+  The branch is a separate function, so it may have its own <<<govern>>> and run on its own team.  Do not wait for it in the code, as the function returns before the branch is run.
+
+  Prefer <<<next>>> and <<<outputs>>> where the endpoint only goes forward, as all of its path can then be seen in the YAML.  Use a callback when the function has more to do after the branch.
+
+
+
 *Branch or exception
 
   Use a branch when each path is an expected result.  Use an exception when the function can not continue, as covered by the {{{../ErrorResponseHttpServer/index.html}Error Response tutorial}}.
@@ -81,6 +103,10 @@ Branch Tutorial
   The following tests each path through the endpoint:
 
 %{snippet|id=tutorial|file=${basedir}/src/test/java/net/officefloor/tutorial/branchhttpserver/BranchHttpServerTest.java|ignoreDownloadError=false}
+
+  and the payments:
+
+%{snippet|id=callback|file=${basedir}/src/test/java/net/officefloor/tutorial/branchhttpserver/BranchHttpServerTest.java|ignoreDownloadError=false}
 
   The decision can also be tested by itself, as the branches are only parameters:
 

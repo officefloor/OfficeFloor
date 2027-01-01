@@ -1,0 +1,3 @@
+security:
+  Basic:
+    any-role: [ staff, manager ]

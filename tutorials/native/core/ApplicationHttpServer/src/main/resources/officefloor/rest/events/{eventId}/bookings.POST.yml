@@ -1,0 +1,31 @@
+identify:
+  class: net.officefloor.tutorial.applicationhttpserver.user.IdentifyGuest
+  next: validate
+
+validate:
+  class: net.officefloor.tutorial.applicationhttpserver.booking.ValidateBooking
+  next: loadEvent
+
+loadEvent:
+  class: net.officefloor.tutorial.applicationhttpserver.event.LoadEventToChange
+  govern: [ transaction ]
+  next: takeTickets
+
+takeTickets:
+  class: net.officefloor.tutorial.applicationhttpserver.booking.TakeTickets
+  govern: [ transaction ]
+  next: build
+
+build:
+  class: net.officefloor.tutorial.applicationhttpserver.booking.BuildBooking
+  govern: [ transaction ]
+  next: save
+
+save:
+  class: net.officefloor.tutorial.applicationhttpserver.booking.SaveBooking
+  govern: [ transaction ]
+  next: respond
+
+respond:
+  class: net.officefloor.tutorial.applicationhttpserver.booking.RespondWithBookingCreated
+  govern: [ transaction ]

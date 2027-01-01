@@ -1,0 +1,99 @@
+~~~
+~~ #%L
+~~ State HTTP Server Tutorial
+~~ %%
+~~ Copyright (C) 2005 - 2027 Daniel Sagenschneider
+~~ %%
+~~ Licensed under the Apache License, Version 2.0 (the "License");
+~~ you may not use this file except in compliance with the License.
+~~ You may obtain a copy of the License at
+~~ 
+~~      http://www.apache.org/licenses/LICENSE-2.0
+~~ 
+~~ Unless required by applicable law or agreed to in writing, software
+~~ distributed under the License is distributed on an "AS IS" BASIS,
+~~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+~~ See the License for the specific language governing permissions and
+~~ limitations under the License.
+~~ #L%
+~~~
+
+                                               -----------------------
+                                               State Tutorial
+                                               -----------------------
+                                                Daniel Sagenschneider
+                                               -----------------------
+
+State Tutorial
+
+  This tutorial demonstrates objects that last for one request, for the session of a user, or for the whole application.
+
+  The example used in this tutorial counts visits.
+
+  {{{https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/StateHttpServer}Tutorial Source}}
+
+
+
+*No static fields
+
+  State is in an object that is dependency injected.  How long the object lasts is part of its configuration, rather than how the functions use it.  Avoid <<<static>>> fields, as they are also shared between tests.
+
+
+
+*For the request
+
+  An object in <<<officefloor/objects>>> is new for each request:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/objects/RequestNotes.yml|ignoreDownloadError=false}
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/statehttpserver/RequestNotes.java|ignoreDownloadError=false}
+
+  All functions of the request are given the same object.  To only pass a value from one function to the next, {{{../VariableHttpServer/index.html}variables}} are simpler.
+
+
+
+*For the session
+
+  The <<<@HttpSessionStateful>>> annotation keeps the object in the session of the user.  There is no other configuration:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/statehttpserver/UserVisits.java|ignoreDownloadError=false}
+
+  The object must be <<<Serializable>>>, so that the session may be stored.  See the {{{../../native-security/SessionHttpServer/index.html}Session tutorial}} for more on sessions.
+
+
+
+*For the application
+
+  The <<<@HttpApplicationStateful>>> annotation has one object for all requests:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/statehttpserver/TotalVisits.java|ignoreDownloadError=false}
+
+  Requests use the object at the same time, so it must be thread safe.  This is also so for the session object, as a browser may send requests together.
+
+  The object is lost when the application stops, and each running copy of the application has its own.  Keep anything that matters in a database.
+
+
+
+*Using the objects
+
+  The functions have the objects as parameters, and do not know how long each lasts:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/statehttpserver/CountVisit.java|ignoreDownloadError=false}
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/statehttpserver/RespondWithVisits.java|ignoreDownloadError=false}
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/rest/visit.POST.yml|ignoreDownloadError=false}
+
+
+
+*Unit Test
+
+  The following tests how long each object lasts:
+
+%{snippet|id=tutorial|file=${basedir}/src/test/java/net/officefloor/tutorial/statehttpserver/StateHttpServerTest.java|ignoreDownloadError=false}
+
+
+
+Next
+
+  The {{{../ErrorResponseHttpServer/index.html}next tutorial}} covers consistent error responses.

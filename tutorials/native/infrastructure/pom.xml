@@ -22,5 +22,6 @@
 		<module>AsynchronousHttpServer</module>
 		<module>CorsHttpServer</module>
 		<module>HealthHttpServer</module>
+		<module>BackgroundHttpServer</module>
 	</modules>
 </project>

@@ -1,0 +1,8 @@
+load:
+  class: net.officefloor.tutorial.applicationhttpserver.event.LoadEvents
+  govern: [ transaction ]
+  next: respond
+
+respond:
+  class: net.officefloor.tutorial.applicationhttpserver.event.RespondWithEvents
+  govern: [ transaction ]

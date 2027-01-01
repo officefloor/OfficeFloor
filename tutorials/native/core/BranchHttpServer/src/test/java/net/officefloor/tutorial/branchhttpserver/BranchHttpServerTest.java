@@ -44,6 +44,20 @@ public class BranchHttpServerTest {
 	}
 	// END SNIPPET: tutorial
 
+	// START SNIPPET: callback
+	@Test
+	public void paid() {
+		this.server.send(MockWoofServer.mockJsonRequest(HttpMethod.POST, "/payments", new Order("pen", 3)))
+				.assertJson(200, new OrderResponse("PLACED", "3 of pen"));
+	}
+
+	@Test
+	public void declined() {
+		this.server.send(MockWoofServer.mockJsonRequest(HttpMethod.POST, "/payments", new Order("pen", 11)))
+				.assertJson(402, new OrderResponse("DECLINED", "Please use another card"));
+	}
+	// END SNIPPET: callback
+
 	// START SNIPPET: unit
 	@Test
 	public void decision() {

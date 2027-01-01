@@ -55,6 +55,8 @@ OfficeFloor Tutorials
   The foundation tutorials for OfficeFloor REST applications.
 
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+| {{{./native/native-core/InputHttpServer/index.html}Request Inputs}} | Obtain query parameters, headers, cookies and forms, including optional and invalid values. | @HttpQueryParameter , @HttpParameters
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
 || Tutorial                                                    || Description                                               || Covered
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
 | {{{./native/native-core/RestHttpServer/index.html}REST}}            | Declare REST endpoints as YAML configuration; dependency inject request data and services. | REST\
@@ -68,6 +70,8 @@ OfficeFloor Tutorials
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
 | {{{./native/native-core/VariableHttpServer/index.html}Variables}} | Pass values downstream with variables, without the caller sending them directly. | In / Out / Val / Var
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+| {{{./native/native-core/StateHttpServer/index.html}State}} | Keep objects for one request, the session of a user, or the whole application. | @HttpSessionStateful , @HttpApplicationStateful
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
 | {{{./native/native-core/SwaggerHttpServer/index.html}OpenAPI / Swagger}} | Generate OpenAPI documentation from OfficeFloor REST YAML endpoint declarations. | {{{https://www.openapis.org/}OpenAPI}}\
 |                                                              |                                                            | {{{https://swagger.io/}Swagger}}
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
@@ -79,6 +83,8 @@ OfficeFloor Tutorials
 | {{{./native/native-core/BranchHttpServer/index.html}Branching}} | Choose which function is next with the outputs of a function. | outputs , @Flow
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
 | {{{./native/native-core/GovernanceHttpServer/index.html}Governance}} | Write your own governance, such as auditing, and place it around functions. | Governance
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+| {{{./native/native-core/ApplicationHttpServer/index.html}Complete Application}} | Bring CRUD, validation, errors, transactions, security, OpenAPI and tests together. | REST
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
 
 
@@ -109,6 +115,8 @@ OfficeFloor Tutorials
 || Tutorial                                                    || Description                                               || Covered
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
 | {{{./native/native-security/AuthenticationHttpServer/index.html}Authentication}} | Configure HTTP authentication across REST endpoints. | Authentication
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+| {{{./native/native-security/RoleHttpServer/index.html}Roles}} | Restrict endpoints to users with a role. | any-role , @HttpAccess
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
 | {{{./native/native-security/JwtHttpServer/index.html}JWT}}          | Single-server application with combined JWT security and authority. | JWT Security\
 |                                                              |                                                            | JWT Authority
@@ -147,6 +155,8 @@ OfficeFloor Tutorials
 | {{{./native/native-infrastructure/CorsHttpServer/index.html}CORS}} | Intercept every request to allow web pages from other sites. | WebInterceptServiceFactory
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
 | {{{./native/native-infrastructure/HealthHttpServer/index.html}Health Checks}} | Provide health checks for the likes of Kubernetes and load balancers. | REST
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+| {{{./native/native-infrastructure/BackgroundHttpServer/index.html}Background Work}} | Run work regularly without a request, such as deleting expired data. | StatePoller
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
 | {{{./native/native-infrastructure/ActivityHttpServer/index.html}Activity}} | Modularise REST YAML configuration into reusable Activity units. | Activity (Section)
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+

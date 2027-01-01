@@ -24,5 +24,8 @@
 		<module>ErrorResponseHttpServer</module>
 		<module>BranchHttpServer</module>
 		<module>GovernanceHttpServer</module>
+		<module>InputHttpServer</module>
+		<module>StateHttpServer</module>
+		<module>ApplicationHttpServer</module>
 	</modules>
 </project>

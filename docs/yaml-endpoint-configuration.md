@@ -378,8 +378,35 @@ whole subtree:
 secure: true
 ```
 
-The endpoint's own setting is used first, then the nearest path config up the path. Authentication
-and authorisation are configured under `officefloor/security/`; see the security tutorials.
+The endpoint's own setting is used first, then the nearest path config up the path.
+
+### Roles
+
+How users log in is configured under `officefloor/security/`. `security:` then restricts endpoints to
+users with a role, naming the file in `officefloor/security/` (here `Basic.yml`). It is inherited in the
+same way:
+
+```yaml
+# File: officefloor/rest/staff.yml  → everything under /staff
+security:
+  Basic:
+    any-role: [ staff, manager ]
+```
+
+```yaml
+# File: officefloor/rest/staff/pay.GET.yml  → only this endpoint
+composition:
+  security:
+    Basic:
+      any-role: [ manager ]
+```
+
+* `any-role` — the user must have at least one. The nearest `any-role` is used.
+* `all-roles` — the user must have every one. Those of the paths above are added, unless
+  `inherit-all-roles: false`.
+
+A user not logged in receives a 401, and without the role a 403. See the
+[Role tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/security/RoleHttpServer).
 
 ## Other configuration folders
 

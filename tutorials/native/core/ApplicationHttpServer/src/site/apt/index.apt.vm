@@ -1,0 +1,155 @@
+~~~
+~~ #%L
+~~ Application HTTP Server Tutorial
+~~ %%
+~~ Copyright (C) 2005 - 2027 Daniel Sagenschneider
+~~ %%
+~~ Licensed under the Apache License, Version 2.0 (the "License");
+~~ you may not use this file except in compliance with the License.
+~~ You may obtain a copy of the License at
+~~ 
+~~      http://www.apache.org/licenses/LICENSE-2.0
+~~ 
+~~ Unless required by applicable law or agreed to in writing, software
+~~ distributed under the License is distributed on an "AS IS" BASIS,
+~~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+~~ See the License for the specific language governing permissions and
+~~ limitations under the License.
+~~ #L%
+~~~
+
+                                               -----------------------
+                                               Application Tutorial
+                                               -----------------------
+                                                Daniel Sagenschneider
+                                               -----------------------
+
+Application Tutorial
+
+  This tutorial demonstrates a complete application, bringing together what the other tutorials cover one at a time.
+
+  The example used in this tutorial sells tickets.  An organiser creates events.  Guests book tickets, see their bookings and cancel them.
+
+  {{{https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/ApplicationHttpServer}Tutorial Source}}
+
+
+
+*The endpoints
+
+  The directory <<<officefloor/rest>>> is the list of what the application does:
+
+*----------------------------------------+------------------------------+------------------+
+|| File                                  || Does                        || Who             |
+*----------------------------------------+------------------------------+------------------+
+| events.GET.yml                         | List the events              | Anyone           |
+*----------------------------------------+------------------------------+------------------+
+| events.POST.yml                        | Create an event              | Organiser        |
+*----------------------------------------+------------------------------+------------------+
+| events/\{eventId\}/bookings.POST.yml   | Book tickets                 | Logged in        |
+*----------------------------------------+------------------------------+------------------+
+| bookings.GET.yml                       | List own bookings            | Logged in        |
+*----------------------------------------+------------------------------+------------------+
+| bookings/\{bookingId\}.DELETE.yml      | Cancel own booking           | Logged in        |
+*----------------------------------------+------------------------------+------------------+
+
+  The classes are in packages by what they are about: <<<event>>>, <<<booking>>>, <<<user>>> and <<<error>>>.
+
+
+
+*Booking tickets
+
+  Each step of booking is a function, and the file reads as what happens:
+
+%{snippet|file=${basedir}/target/site-snippets/events/id/bookings.POST.yml|ignoreDownloadError=false}
+
+  The functions from <<<loadEvent>>> are all within the one {{{../../native-persistence/TransactionHttpServer/index.html}transaction}}.  Either the tickets are taken and the booking saved, or neither.  Checking the user and the request is before the transaction, so invalid requests do not use the database.
+
+  The rule of the booking is by itself, with no database or HTTP:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/applicationhttpserver/booking/TakeTickets.java|ignoreDownloadError=false}
+
+  so is tested by itself:
+
+%{snippet|id=tutorial|file=${basedir}/src/test/java/net/officefloor/tutorial/applicationhttpserver/booking/TakeTicketsTest.java|ignoreDownloadError=false}
+
+
+
+*Booking at the same time
+
+  Two guests may want the last ticket at the same time.  The event is loaded so that the second waits for the transaction of the first:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/applicationhttpserver/event/EventRepository.java|ignoreDownloadError=false}
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/applicationhttpserver/event/LoadEventToChange.java|ignoreDownloadError=false}
+
+  The second then sees the tickets that are really left.
+
+
+
+*Using functions again
+
+  Cancelling starts with the same function to identify the guest:
+
+%{snippet|file=${basedir}/target/site-snippets/bookings/id.DELETE.yml|ignoreDownloadError=false}
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/applicationhttpserver/user/IdentifyGuest.java|ignoreDownloadError=false}
+
+  It puts the guest in a {{{../VariableHttpServer/index.html}variable}}, so the functions after do not depend on how the user logs in.
+
+
+
+*Who may do what
+
+  Creating an event is for the role of organiser, so is in the YAML as covered by the {{{../../native-security/RoleHttpServer/index.html}Role tutorial}}:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/rest/events.POST.yml|ignoreDownloadError=false}
+
+  A booking belongs to one guest.  This depends on the data, so is checked by the function loading it:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/applicationhttpserver/booking/LoadBooking.java|ignoreDownloadError=false}
+
+
+
+*Errors
+
+  Functions throw an exception when they can not continue, with one {{{../ErrorResponseHttpServer/index.html}handler}} for each exception:
+
+*------------------------------+------------------+
+|| Exception                   || Status          |
+*------------------------------+------------------+
+| InvalidRequestException      | 400              |
+*------------------------------+------------------+
+| NotFoundException            | 404              |
+*------------------------------+------------------+
+| SoldOutException             | 409              |
+*------------------------------+------------------+
+
+  The handlers are not within the transaction, so the transaction is undone before the response is sent.
+
+
+
+*Documentation
+
+  Adding the {{{../SwaggerHttpServer/index.html}OpenAPI}} dependency documents the endpoints at <<</swagger>>>, including who may use them and the error responses.  Only the <<<204>>> of cancelling is not included, as it has no object to respond with.
+
+
+
+*Unit Test
+
+  The following tests the application through its endpoints, including what is refused:
+
+%{snippet|id=tutorial|file=${basedir}/src/test/java/net/officefloor/tutorial/applicationhttpserver/ApplicationHttpServerTest.java|ignoreDownloadError=false}
+
+  with ten guests booking the last five tickets at the same time:
+
+%{snippet|id=together|file=${basedir}/src/test/java/net/officefloor/tutorial/applicationhttpserver/ApplicationHttpServerTest.java|ignoreDownloadError=false}
+
+  These use the following to make the requests:
+
+%{snippet|id=helpers|file=${basedir}/src/test/java/net/officefloor/tutorial/applicationhttpserver/ApplicationHttpServerTest.java|ignoreDownloadError=false}
+
+
+
+Next
+
+  Return to the {{{../../../index.html}tutorials}}.

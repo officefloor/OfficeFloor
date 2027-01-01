@@ -1,0 +1,111 @@
+~~~
+~~ #%L
+~~ Request Input HTTP Server Tutorial
+~~ %%
+~~ Copyright (C) 2005 - 2027 Daniel Sagenschneider
+~~ %%
+~~ Licensed under the Apache License, Version 2.0 (the "License");
+~~ you may not use this file except in compliance with the License.
+~~ You may obtain a copy of the License at
+~~ 
+~~      http://www.apache.org/licenses/LICENSE-2.0
+~~ 
+~~ Unless required by applicable law or agreed to in writing, software
+~~ distributed under the License is distributed on an "AS IS" BASIS,
+~~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+~~ See the License for the specific language governing permissions and
+~~ limitations under the License.
+~~ #L%
+~~~
+
+                                               -----------------------
+                                               Request Input Tutorial
+                                               -----------------------
+                                                Daniel Sagenschneider
+                                               -----------------------
+
+Request Input Tutorial
+
+  This tutorial demonstrates obtaining the inputs of a request: query parameters, headers, cookies and forms.
+
+  For values in the path and JSON bodies, see the {{{../RestHttpServer/index.html}REST tutorial}}.
+
+  {{{https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/InputHttpServer}Tutorial Source}}
+
+
+
+*Query parameters
+
+  Annotate the parameter with the name of the query parameter:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/inputhttpserver/SearchProducts.java|ignoreDownloadError=false}
+
+  The value is always a <<<String>>>, and is <<<null>>> if not in the request.  Therefore:
+
+  * an optional value is a check for <<<null>>>
+
+  * a default is used when <<<null>>>
+
+  * a number is parsed by the function, so that the function decides the response when it is not a number
+
+  []
+
+  The name must match exactly, including upper and lower case.
+
+
+
+*Headers and cookies
+
+  Headers and cookies are the same, with their own annotations:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/inputhttpserver/Greet.java|ignoreDownloadError=false}
+
+  The name of the header must also match exactly as sent.  Some clients, and all using HTTP/2, send header names in lower case.  To obtain the header however it is sent, use <<<ServerHttpConnection>>>:
+
++--
+connection.getRequest().getHeaders().getHeader("Accept-Language")
++--
+
+  This returns the <<<HttpHeader>>>, or <<<null>>> if not in the request.
+
+
+
+*Forms
+
+  The values of an HTML form are loaded onto an object, by the names of its set methods:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/inputhttpserver/Contact.java|ignoreDownloadError=false}
+
+  The object is then a parameter of any function of the endpoint:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/inputhttpserver/ReceiveContact.java|ignoreDownloadError=false}
+
+  The object must be <<<Serializable>>>.  It is loaded from all the values of the request, including the query parameters, so do not trust a value because of where it is expected to be.
+
+  For only one value of a form, use <<<@HttpContentParameter>>>:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/inputhttpserver/Subscribe.java|ignoreDownloadError=false}
+
+
+
+*Invalid values
+
+  Each function throws the same exception, and one handler responds for all endpoints:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/inputhttpserver/HandleInvalidInput.java|ignoreDownloadError=false}
+
+  See the {{{../ErrorResponseHttpServer/index.html}Error Response tutorial}} for how the handler is configured.
+
+
+
+*Unit Test
+
+  The following tests each of the inputs:
+
+%{snippet|id=tutorial|file=${basedir}/src/test/java/net/officefloor/tutorial/inputhttpserver/InputHttpServerTest.java|ignoreDownloadError=false}
+
+
+
+Next
+
+  The {{{../StateHttpServer/index.html}next tutorial}} covers keeping state for the request, session and application.

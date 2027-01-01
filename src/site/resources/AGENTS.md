@@ -225,7 +225,17 @@ composition:
 ```
 
 Authentication is configured under `officefloor/security/`; follow the security
-tutorials rather than writing filters.
+tutorials rather than writing filters. Restrict an endpoint to roles (in a `<path>.yml`
+file, `security:` is at the top level, and covers everything below the path):
+
+```yaml
+composition:
+  security:
+    Basic:                      # file name in officefloor/security/
+      any-role: [ manager ]     # 401 if not logged in, 403 without the role
+```
+
+A function with an `HttpAccessControl` parameter requires a logged in user.
 
 ### Testing
 
@@ -250,5 +260,11 @@ read its `src/main` and follow it. All are under
 - `infrastructure/AsynchronousHttpServer` — Call another service without holding a thread while waiting.
 - `infrastructure/CorsHttpServer` — Intercept every request to allow web pages from other sites.
 - `infrastructure/HealthHttpServer` — Provide health checks for the likes of Kubernetes and load balancers.
+- `core/ApplicationHttpServer` — Bring CRUD, validation, errors, transactions, security, OpenAPI and tests together.
+- `core/InputHttpServer` — Obtain query parameters, headers, cookies and forms, including optional and invalid values.
+- `core/StateHttpServer` — Keep objects for one request, the session of a user, or the whole application.
+- `security/RoleHttpServer` — Restrict endpoints to users with a role.
+- `infrastructure/BackgroundHttpServer` — Run work regularly without a request, such as deleting expired data.
+- `core/SwaggerHttpServer` — Document the endpoints, including error responses and security.
 
 - Full reference: https://framework.officefloor.net/llms.txt
