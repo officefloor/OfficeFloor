@@ -234,4 +234,21 @@ Test endpoints in memory with `MockWoofServerExtension` (`net.officefloor.web:wo
 `.assertJson(200, expected)`. Function classes are plain objects, so unit test them
 directly too.
 
+### Worked examples
+
+Each is a complete, tested application. Before building one of these for the first time,
+read its `src/main` and follow it. All are under
+`https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/`:
+
+- `persistence/CrudHttpServer` — Create, read, update and delete with JPA, using small functions again across the endpoints.
+- `persistence/TransactionHttpServer` — Commit or undo the changes of the functions of an endpoint.
+- `core/ErrorResponseHttpServer` — Send every error in one consistent format, and choose which handler is used.
+- `core/BranchHttpServer` — Choose which function is next with the outputs of a function.
+- `core/GovernanceHttpServer` — Write your own governance, such as auditing, and place it around functions.
+- `persistence/QualifierHttpServer` — Choose between dependencies of the same type, such as two databases.
+- `infrastructure/SupplierHttpServer` — Provide the objects of another library for dependency injection.
+- `infrastructure/AsynchronousHttpServer` — Call another service without holding a thread while waiting.
+- `infrastructure/CorsHttpServer` — Intercept every request to allow web pages from other sites.
+- `infrastructure/HealthHttpServer` — Provide health checks for the likes of Kubernetes and load balancers.
+
 - Full reference: https://framework.officefloor.net/llms.txt

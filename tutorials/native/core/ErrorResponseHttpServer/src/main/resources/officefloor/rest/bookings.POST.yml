@@ -1,0 +1,10 @@
+validate:
+  class: net.officefloor.tutorial.errorresponsehttpserver.ValidateBooking
+  next: book
+
+book:
+  class: net.officefloor.tutorial.errorresponsehttpserver.BookRoom
+  next: respond
+
+respond:
+  class: net.officefloor.tutorial.errorresponsehttpserver.RespondWithBooked

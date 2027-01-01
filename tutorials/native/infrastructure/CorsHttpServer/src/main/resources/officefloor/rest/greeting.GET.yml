@@ -1,0 +1,2 @@
+greet:
+  class: net.officefloor.tutorial.corshttpserver.Greet

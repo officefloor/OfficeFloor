@@ -1,0 +1,8 @@
+load:
+  class: net.officefloor.tutorial.crudhttpserver.LoadBook
+  govern: [ transaction ]
+  next: respond
+
+respond:
+  class: net.officefloor.tutorial.crudhttpserver.RespondWithBook
+  govern: [ transaction ]

@@ -1,0 +1,7 @@
+managed-object:
+  source: net.officefloor.jdbc.DataSourceManagedObjectSource
+  qualifier: net.officefloor.tutorial.qualifierhttpserver.Archive
+  properties:
+    datasource.class: org.h2.jdbcx.JdbcDataSource
+    url: "jdbc:h2:mem:archiveDb;DB_CLOSE_DELAY=-1;INIT=RUNSCRIPT FROM 'classpath:archive.sql'"
+    user: sa

@@ -1,0 +1,89 @@
+~~~
+~~ #%L
+~~ CORS HTTP Server Tutorial
+~~ %%
+~~ Copyright (C) 2005 - 2027 Daniel Sagenschneider
+~~ %%
+~~ Licensed under the Apache License, Version 2.0 (the "License");
+~~ you may not use this file except in compliance with the License.
+~~ You may obtain a copy of the License at
+~~ 
+~~      http://www.apache.org/licenses/LICENSE-2.0
+~~ 
+~~ Unless required by applicable law or agreed to in writing, software
+~~ distributed under the License is distributed on an "AS IS" BASIS,
+~~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+~~ See the License for the specific language governing permissions and
+~~ limitations under the License.
+~~ #L%
+~~~
+
+                                               -----------------------
+                                               CORS Tutorial
+                                               -----------------------
+                                                Daniel Sagenschneider
+                                               -----------------------
+
+CORS Tutorial
+
+  This tutorial demonstrates intercepting every request, to allow a web page from another site to use the REST endpoints.
+
+  Browsers stop a page from one site reading the responses of another.  The other site allows it by headers on its responses.  This is Cross-Origin Resource Sharing (CORS).  It is necessary when the web page and the REST endpoints are on different hosts.
+
+  {{{https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/infrastructure/CorsHttpServer}Tutorial Source}}
+
+
+
+*Intercepting requests
+
+  The following is run before the endpoint of every request:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/corshttpserver/CorsIntercept.java|ignoreDownloadError=false}
+
+  The interceptor must have one method and one flow.  Calling the flow continues on to the endpoint.  Not calling it responds without the endpoint.
+
+  Before some requests, the browser first asks whether it is allowed.  This <preflight> request has the method <<<OPTIONS>>>, and there is no endpoint for it.  Therefore, the interceptor responds to it.
+
+  Only list the sites that are to be allowed.  Do not send back whatever <<<Origin>>> was received.
+
+
+
+*Registering the interceptor
+
+  The interceptor is provided by a service:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/corshttpserver/CorsInterceptServiceFactory.java|ignoreDownloadError=false}
+
+  The service is registered by the file <<<META-INF/services/net.officefloor.web.build.WebInterceptServiceFactory>>>:
+
+%{snippet|file=${basedir}/src/main/resources/META-INF/services/net.officefloor.web.build.WebInterceptServiceFactory|ignoreDownloadError=false}
+
+  The endpoints do not change.
+
+
+
+*Errors
+
+  When an exception is not handled, OfficeFloor clears the response before sending the error.  This removes the CORS headers, and the web page is not able to read the error.
+
+  A handled exception keeps the headers.  Therefore, the following handles every exception that does not have its own handler.  It is configured by <<<officefloor/escalation/java.lang.Exception.yml>>>:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/corshttpserver/HandleException.java|ignoreDownloadError=false}
+
+  As the exception is now handled, it must be logged here.
+
+
+
+*Unit Test
+
+%{snippet|id=tutorial|file=${basedir}/src/test/java/net/officefloor/tutorial/corshttpserver/CorsHttpServerTest.java|ignoreDownloadError=false}
+
+  The following checks the web page can read the errors:
+
+%{snippet|id=error|file=${basedir}/src/test/java/net/officefloor/tutorial/corshttpserver/CorsHttpServerTest.java|ignoreDownloadError=false}
+
+
+
+Next
+
+  The {{{../HealthHttpServer/index.html}next tutorial}} covers health checks.

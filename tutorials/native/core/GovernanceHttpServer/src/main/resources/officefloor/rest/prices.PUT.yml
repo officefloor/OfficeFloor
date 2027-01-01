@@ -1,0 +1,17 @@
+change:
+  class: net.officefloor.tutorial.governancehttpserver.ChangePrice
+  govern: [ audit ]
+  next: check
+
+check:
+  class: net.officefloor.tutorial.governancehttpserver.CheckPrice
+  govern: [ audit ]
+  next: respond
+  escalations:
+    net.officefloor.tutorial.governancehttpserver.PriceTooLowException: tooLow
+
+respond:
+  class: net.officefloor.tutorial.governancehttpserver.RespondWithPrice
+
+tooLow:
+  class: net.officefloor.tutorial.governancehttpserver.HandlePriceTooLow

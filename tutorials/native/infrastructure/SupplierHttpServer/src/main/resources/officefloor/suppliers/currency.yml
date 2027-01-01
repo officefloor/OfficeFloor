@@ -1,0 +1,3 @@
+source: net.officefloor.tutorial.supplierhttpserver.CurrencySupplierSource
+properties:
+  base: AUD

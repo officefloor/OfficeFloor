@@ -1,0 +1,2 @@
+convert:
+  class: net.officefloor.tutorial.supplierhttpserver.ConvertCurrency

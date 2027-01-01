@@ -74,6 +74,12 @@ OfficeFloor Tutorials
 | {{{./native/native-core/ExceptionHttpServer/index.html}Exception Handling}} | Handle and map exceptions within OfficeFloor REST flows. | @Parameter\
 |                                                              |                                                            | Exception handling
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+| {{{./native/native-core/ErrorResponseHttpServer/index.html}Error Responses}} | Send every error in one consistent format, and choose which handler is used. | @HttpResponse , HttpException
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+| {{{./native/native-core/BranchHttpServer/index.html}Branching}} | Choose which function is next with the outputs of a function. | outputs , @Flow
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+| {{{./native/native-core/GovernanceHttpServer/index.html}Governance}} | Write your own governance, such as auditing, and place it around functions. | Governance
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
 
 
 ** Persistence
@@ -85,7 +91,11 @@ OfficeFloor Tutorials
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
 | {{{./native/native-persistence/DatabaseHttpServer/index.html}Database}} | Dependency inject a customised managed object backed by a database connection pool. | ManagedObjectSource
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+| {{{./native/native-persistence/CrudHttpServer/index.html}CRUD}} | Create, read, update and delete with JPA, using small functions again across the endpoints. | GET / POST / PUT / DELETE
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
 | {{{./native/native-persistence/TransactionHttpServer/index.html}Transactions}} | Run the functions of an endpoint within a transaction, with exception handlers keeping or undoing the changes. | Governance
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+| {{{./native/native-persistence/QualifierHttpServer/index.html}Qualifiers}} | Choose between dependencies of the same type, such as two databases. | @Qualified , @Qualifier
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
 | {{{./native/native-persistence/FlywayHttpServer/index.html}Flyway}} | Run Flyway schema migrations on application start up. | {{{https://flywaydb.org/}Flyway}}
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
@@ -128,7 +138,15 @@ OfficeFloor Tutorials
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
 | {{{./native/native-infrastructure/ThreadAffinityHttpServer/index.html}Thread Affinity}} | Bind procedures to CPU cores using the Executive for cache-friendly execution. | Executive
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+| {{{./native/native-infrastructure/AsynchronousHttpServer/index.html}Asynchronous}} | Call another service without holding a thread while waiting. | AsynchronousFlow
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
 | {{{./native/native-infrastructure/StartBeforeHttpServer/index.html}Start-up Ordering}} | Declare ordered start-up dependencies between ManagedObjectSource instances. | start-before , start-after
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+| {{{./native/native-infrastructure/SupplierHttpServer/index.html}Suppliers}} | Provide the objects of another library for dependency injection. | SupplierSource
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+| {{{./native/native-infrastructure/CorsHttpServer/index.html}CORS}} | Intercept every request to allow web pages from other sites. | WebInterceptServiceFactory
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+| {{{./native/native-infrastructure/HealthHttpServer/index.html}Health Checks}} | Provide health checks for the likes of Kubernetes and load balancers. | REST
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
 | {{{./native/native-infrastructure/ActivityHttpServer/index.html}Activity}} | Modularise REST YAML configuration into reusable Activity units. | Activity (Section)
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+

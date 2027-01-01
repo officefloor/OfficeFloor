@@ -1,0 +1,75 @@
+~~~
+~~ #%L
+~~ Health Check HTTP Server Tutorial
+~~ %%
+~~ Copyright (C) 2005 - 2027 Daniel Sagenschneider
+~~ %%
+~~ Licensed under the Apache License, Version 2.0 (the "License");
+~~ you may not use this file except in compliance with the License.
+~~ You may obtain a copy of the License at
+~~ 
+~~      http://www.apache.org/licenses/LICENSE-2.0
+~~ 
+~~ Unless required by applicable law or agreed to in writing, software
+~~ distributed under the License is distributed on an "AS IS" BASIS,
+~~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+~~ See the License for the specific language governing permissions and
+~~ limitations under the License.
+~~ #L%
+~~~
+
+                                               -----------------------
+                                               Health Check Tutorial
+                                               -----------------------
+                                                Daniel Sagenschneider
+                                               -----------------------
+
+Health Check Tutorial
+
+  This tutorial demonstrates health checks, for the likes of Kubernetes and load balancers to know whether to send requests to the application.
+
+  A health check is an endpoint the same as any other.  There is nothing further to add to the application.
+
+  {{{https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/infrastructure/HealthHttpServer}Tutorial Source}}
+
+
+
+*Is the application running?
+
+  The <live> check only says that the application responds.  The following is <<<officefloor/rest/health/live.GET.yml>>>:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/rest/health/live.GET.yml|ignoreDownloadError=false}
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/healthhttpserver/RespondWithUp.java|ignoreDownloadError=false}
+
+  Do not check the database here.  Failing this check typically restarts the application, and that does not fix a database.
+
+
+
+*Can the application service requests?
+
+  The <ready> check also checks what the application needs.  Failing it stops requests being sent to the application, until it is ready again.  The following is <<<officefloor/rest/health/ready.GET.yml>>>:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/rest/health/ready.GET.yml|ignoreDownloadError=false}
+
+  The check uses a table of the application, so it also finds when the database has not been set up:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/healthhttpserver/CheckDatabase.java|ignoreDownloadError=false}
+
+  Each further check is another function in the file.
+
+  The handler responds with status 503.  The reason is logged, and not sent, as anyone may be able to call the health check.
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/healthhttpserver/RespondWithDown.java|ignoreDownloadError=false}
+
+
+
+*Unit Test
+
+%{snippet|id=tutorial|file=${basedir}/src/test/java/net/officefloor/tutorial/healthhttpserver/HealthHttpServerTest.java|ignoreDownloadError=false}
+
+
+
+Next
+
+  Return to the {{{../../../index.html}tutorials}}.

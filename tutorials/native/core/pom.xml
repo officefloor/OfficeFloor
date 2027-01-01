@@ -21,5 +21,8 @@
 		<module>SwaggerHttpServer</module>
 <module>ExceptionHttpServer</module>
 		<module>StaticContentHttpServer</module>
+		<module>ErrorResponseHttpServer</module>
+		<module>BranchHttpServer</module>
+		<module>GovernanceHttpServer</module>
 	</modules>
 </project>

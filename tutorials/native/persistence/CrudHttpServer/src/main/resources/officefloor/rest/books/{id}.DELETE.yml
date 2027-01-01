@@ -1,0 +1,12 @@
+load:
+  class: net.officefloor.tutorial.crudhttpserver.LoadBook
+  govern: [ transaction ]
+  next: delete
+
+delete:
+  class: net.officefloor.tutorial.crudhttpserver.DeleteBook
+  govern: [ transaction ]
+  next: respond
+
+respond:
+  class: net.officefloor.tutorial.crudhttpserver.RespondWithNoContent
