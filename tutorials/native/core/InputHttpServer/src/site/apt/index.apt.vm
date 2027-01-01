@@ -60,13 +60,7 @@ Request Input Tutorial
 
 %{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/inputhttpserver/Greet.java|ignoreDownloadError=false}
 
-  The name of the header must also match exactly as sent.  Some clients, and all using HTTP/2, send header names in lower case.  To obtain the header however it is sent, use <<<ServerHttpConnection>>>:
-
-+--
-connection.getRequest().getHeaders().getHeader("Accept-Language")
-+--
-
-  This returns the <<<HttpHeader>>>, or <<<null>>> if not in the request.
+  Upper and lower case do not matter in the name of a header.  Some clients, and all using HTTP/2, send header names in lower case.
 
 
 

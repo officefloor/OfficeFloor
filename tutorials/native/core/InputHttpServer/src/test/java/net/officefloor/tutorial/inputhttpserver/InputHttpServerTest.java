@@ -39,7 +39,7 @@ public class InputHttpServerTest {
 	@Test
 	public void headerAndCookie() {
 		this.server.send(MockWoofServer.mockRequest("/greeting")).assertJson(200, "Hello");
-		this.server.send(MockWoofServer.mockRequest("/greeting").header("Accept-Language", "fr-FR").cookie("nickname",
+		this.server.send(MockWoofServer.mockRequest("/greeting").header("accept-language", "fr-FR").cookie("nickname",
 				"Ada")).assertJson(200, "Bonjour Ada");
 	}
 

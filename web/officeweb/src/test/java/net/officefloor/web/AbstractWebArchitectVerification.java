@@ -451,6 +451,34 @@ public abstract class AbstractWebArchitectVerification {
         response.assertResponse(200, "Value=value");
     }
 
+    /**
+     * Ensure {@link HttpHeader} name is case insensitive (HTTP/2 sends lower case
+     * names).
+     */
+    @Test
+    public void headerValueCaseInsensitive() throws Exception {
+        MockHttpResponse response = this.service("GET", "/path", MockMixedCaseHeaderValue.class,
+                this.mockRequest("/path").header("x-test", "lower"));
+        response.assertResponse(200, "Value=lower");
+    }
+
+    public static class MockMixedCaseHeaderValue {
+        public void service(@HttpHeaderParameter("X-Test") String param, ServerHttpConnection connection)
+                throws IOException {
+            connection.getResponse().getEntityWriter().write("Value=" + param);
+        }
+    }
+
+    /**
+     * Ensure query parameter name is case sensitive.
+     */
+    @Test
+    public void queryValueCaseSensitive() throws Exception {
+        MockHttpResponse response = this.service("GET", "/path", MockQueryValue.class,
+                this.mockRequest("/path?PARAM=value"));
+        response.assertResponse(200, "Value=null");
+    }
+
     public static class MockHeaderValue {
         public void service(@HttpHeaderParameter("x-test") String param, ServerHttpConnection connection)
                 throws IOException {
