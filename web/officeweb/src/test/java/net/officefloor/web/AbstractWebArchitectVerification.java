@@ -1398,6 +1398,84 @@ public abstract class AbstractWebArchitectVerification {
     }
 
     /**
+     * Ensure can store state within {@link HttpRequestState}.
+     */
+    @Test
+    public void requestStateful() throws Exception {
+
+        // Configure the server
+        this.compile.web((context) -> context.link(false, "/path", MockRequestStateful.class));
+        this.officeFloor = this.compile.compileAndOpenOfficeFloor();
+
+        // Ensure same object across functions, with new object for each request
+        for (int i = 0; i < 2; i++) {
+            MockHttpResponse response = this.server.send(this.mockRequest("/path"));
+            response.assertResponse(200, "state=null,one");
+        }
+    }
+
+    @HttpRequestStateful
+    public static class RequestObject implements Serializable {
+        private static final long serialVersionUID = 1L;
+
+        private String value = null;
+    }
+
+    public static class MockRequestStateful {
+        @Next("write")
+        public void service(RequestObject object) {
+            object.value = object.value + ",one";
+        }
+
+        public void write(RequestObject object, ServerHttpConnection connection) throws IOException {
+            connection.getResponse().getEntityWriter().write("state=" + object.value);
+        }
+    }
+
+    /**
+     * Ensure {@link HttpRequestStateful} object still has {@link HttpParameters}
+     * loaded.
+     */
+    @Test
+    public void requestStatefulWithParameters() throws Exception {
+        MockHttpResponse response = this.service("GET", "/path", MockRequestStatefulParameters.class,
+                this.mockRequest("/path?param=value"));
+        response.assertResponse(200, "first=value, second=value");
+    }
+
+    @HttpRequestStateful
+    @HttpParameters
+    public static class StatefulThenParameters implements Serializable {
+        private static final long serialVersionUID = 1L;
+
+        private String param;
+
+        public void setParam(String param) {
+            this.param = param;
+        }
+    }
+
+    @HttpParameters
+    @HttpRequestStateful("bound")
+    public static class ParametersThenStateful implements Serializable {
+        private static final long serialVersionUID = 1L;
+
+        private String param;
+
+        public void setParam(String param) {
+            this.param = param;
+        }
+    }
+
+    public static class MockRequestStatefulParameters {
+        public void service(StatefulThenParameters first, ParametersThenStateful second,
+                ServerHttpConnection connection) throws IOException {
+            connection.getResponse().getEntityWriter()
+                    .write("first=" + first.param + ", second=" + second.param);
+        }
+    }
+
+    /**
      * Ensure can store state within {@link HttpSession}.
      */
     @Test

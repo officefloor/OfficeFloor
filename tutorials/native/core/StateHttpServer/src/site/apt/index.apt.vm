@@ -48,6 +48,8 @@ State Tutorial
 
 %{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/statehttpserver/RequestNotes.java|ignoreDownloadError=false}
 
+  The <<<@HttpRequestStateful>>> annotation on the class does the same without the YAML, but the class must then be <<<Serializable>>>.
+
   All functions of the request are given the same object.  To only pass a value from one function to the next, {{{../VariableHttpServer/index.html}variables}} are simpler.
 
 

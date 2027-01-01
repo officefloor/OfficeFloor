@@ -684,6 +684,14 @@ public class WebArchitectEmployer implements WebArchitect {
                         this.addHttpSessionObject(objectType, stateful.bind());
                     }
 
+                    // Request object (also loading the parameters if annotated to do so)
+                    if (annotation instanceof HttpRequestStateful) {
+                        HttpRequestStateful stateful = (HttpRequestStateful) annotation;
+                        boolean isLoadParameters = (functionParameterType.getAnnotation(HttpParameters.class) != null)
+                                || (functionParameterType.getAnnotation(HttpParametersAnnotation.class) != null);
+                        this.addHttpRequestObject(objectType, isLoadParameters, stateful.value());
+                    }
+
                     // HTTP parameters
                     HttpParametersAnnotation httpParametersAnnotation = null;
                     if (annotation instanceof HttpParameters) {
@@ -691,7 +699,8 @@ public class WebArchitectEmployer implements WebArchitect {
                     } else if (annotation instanceof HttpParametersAnnotation) {
                         httpParametersAnnotation = (HttpParametersAnnotation) annotation;
                     }
-                    if (httpParametersAnnotation != null) {
+                    if ((httpParametersAnnotation != null)
+                            && (functionParameterType.getAnnotation(HttpRequestStateful.class) == null)) {
                         this.addHttpRequestObject(objectType, true);
                     }
 
