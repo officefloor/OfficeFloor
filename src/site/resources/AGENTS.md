@@ -211,7 +211,8 @@ Exception`) so it appears in the `throws` clause. Put the handler in
 handler or step that only needs a status, throw
 `new HttpException(HttpStatus.FORBIDDEN, null, "message")`
 (`net.officefloor.server.http`; the third argument is the response body). Anything
-unhandled is sent as a 500 with `{"error":"<message>"}`.
+unhandled is logged and sent as a 500 with `{"error":"Internal Server Error"}`: the
+exception's message is **not** sent, so add a handler if the client needs it.
 
 ### Security
 
