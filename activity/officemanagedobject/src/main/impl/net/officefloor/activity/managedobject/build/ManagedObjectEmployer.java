@@ -25,8 +25,12 @@ import net.officefloor.activity.compose.build.ComposeContext;
 import net.officefloor.activity.compose.build.ComposeLinkHandler;
 import net.officefloor.activity.compose.build.ComposeSource;
 import net.officefloor.activity.managedobject.ManagedObjectConfiguration;
+import net.officefloor.activity.managedobject.ManagedObjectDependencyConfiguration;
 import net.officefloor.activity.managedobject.ManagedObjectSourceConfiguration;
+import net.officefloor.compile.impl.util.CompileUtil;
+import net.officefloor.compile.managedobject.ManagedObjectDependencyType;
 import net.officefloor.compile.managedobject.ManagedObjectFlowType;
+import net.officefloor.compile.managedobject.ManagedObjectFunctionDependencyType;
 import net.officefloor.compile.managedobject.ManagedObjectType;
 import net.officefloor.compile.properties.PropertyList;
 import net.officefloor.compile.spi.office.OfficeArchitect;
@@ -43,6 +47,8 @@ import net.officefloor.plugin.managedobject.clazz.ClassManagedObjectSource;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
 /** Employs {@link ManagedObjectArchitect} instances. */
 public class ManagedObjectEmployer {
@@ -189,8 +195,68 @@ public class ManagedObjectEmployer {
             managedObject.addTypeQualification(null, objectType);
             managedObject.addTypeQualification(qualifier != null ? qualifier : managedObjectName, objectType);
 
+            // Configure the dependencies
+            Map<String, ManagedObjectDependencyConfiguration> dependencies = configuration.getDependencies();
+            if (dependencies != null) {
+                for (Map.Entry<String, ManagedObjectDependencyConfiguration> entry : dependencies.entrySet()) {
+                    this.qualifyDependency(managedObjectName, entry.getKey(), entry.getValue(), managedObjectType,
+                            managedObjectSource, managedObject, officeArchitect);
+                }
+            }
+
             // Return the managed object
             return managedObject;
+        }
+
+        /**
+         * Qualifies the dependencies of the type.
+         */
+        private void qualifyDependency(String managedObjectName, String dependencyTypeName,
+                                       ManagedObjectDependencyConfiguration configuration, ManagedObjectType<?> managedObjectType,
+                                       OfficeManagedObjectSource managedObjectSource, OfficeManagedObject managedObject,
+                                       OfficeArchitect officeArchitect) {
+
+            // Ensure have qualifier
+            String qualifier = (configuration != null) ? configuration.getQualifier() : null;
+            if (CompileUtil.isBlank(qualifier)) {
+                officeArchitect.addIssue("Must configure qualifier for dependency " + dependencyTypeName
+                        + " of managed-object " + managedObjectName);
+                return;
+            }
+
+            // Qualify the dependencies of the type
+            Set<String> availableTypes = new TreeSet<>();
+            boolean isQualified = false;
+            for (ManagedObjectDependencyType<?> dependencyType : managedObjectType.getDependencyTypes()) {
+                String typeName = dependencyType.getDependencyType().getName();
+                availableTypes.add(typeName);
+                if (typeName.equals(dependencyTypeName)) {
+                    String dependencyName = dependencyType.getDependencyName();
+                    managedObject.getOfficeManagedObjectDependency(dependencyName).setOverrideQualifier(qualifier);
+                    if (managedObjectType.isInput()) {
+                        managedObjectSource.getInputOfficeManagedObjectDependency(dependencyName)
+                                .setOverrideQualifier(qualifier);
+                    }
+                    isQualified = true;
+                }
+            }
+
+            // Qualify also for the functions (such as used on start up)
+            for (ManagedObjectFunctionDependencyType dependencyType : managedObjectType.getFunctionDependencyTypes()) {
+                String typeName = dependencyType.getFunctionObjectType().getName();
+                availableTypes.add(typeName);
+                if (typeName.equals(dependencyTypeName)) {
+                    managedObjectSource.getOfficeManagedObjectFunctionDependency(dependencyType.getFunctionObjectName())
+                            .setOverrideQualifier(qualifier);
+                    isQualified = true;
+                }
+            }
+
+            // Ensure have the dependency (otherwise likely misspelled)
+            if (!isQualified) {
+                officeArchitect.addIssue("No dependency of type " + dependencyTypeName + " for managed-object "
+                        + managedObjectName + " (has " + String.join(", ", availableTypes) + ")");
+            }
         }
     }
 

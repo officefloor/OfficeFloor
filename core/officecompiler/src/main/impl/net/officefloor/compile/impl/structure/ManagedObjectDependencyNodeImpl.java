@@ -35,6 +35,7 @@ import net.officefloor.compile.managedobject.ManagedObjectType;
 import net.officefloor.compile.object.DependentObjectType;
 import net.officefloor.compile.object.ObjectDependencyType;
 import net.officefloor.compile.spi.managedobject.ManagedObjectDependency;
+import net.officefloor.frame.api.managedobject.source.ManagedObjectSource;
 
 /**
  * {@link ManagedObjectDependencyNode} implementation.
@@ -62,6 +63,11 @@ public class ManagedObjectDependencyNodeImpl implements ManagedObjectDependencyN
 	 * {@link ManagedObjectSourceNode} for this {@link ManagedObjectDependencyNode}.
 	 */
 	private final ManagedObjectSourceNode managedObjectSource;
+
+	/**
+	 * Qualifier overriding that of the {@link ManagedObjectSource}.
+	 */
+	private String overrideQualifier = null;
 
 	/**
 	 * Initialised state.
@@ -153,6 +159,11 @@ public class ManagedObjectDependencyNodeImpl implements ManagedObjectDependencyN
 		this.state = NodeUtil.initialise(this, this.context, this.state, () -> new InitialisedState());
 	}
 
+	@Override
+	public String getOverrideQualifier() {
+		return this.overrideQualifier;
+	}
+
 	/*
 	 * ==================== ManagedObjectDependency ============================
 	 */
@@ -164,8 +175,7 @@ public class ManagedObjectDependencyNodeImpl implements ManagedObjectDependencyN
 
 	@Override
 	public void setOverrideQualifier(String qualifier) {
-		// TODO implement setOverrideQualifier
-		throw new UnsupportedOperationException("TODO implement setOverrideQualifier");
+		this.overrideQualifier = qualifier;
 	}
 
 	@Override
@@ -202,7 +212,8 @@ public class ManagedObjectDependencyNodeImpl implements ManagedObjectDependencyN
 
 		// Obtain the type information
 		Class<?> dependencyType = dependency.getDependencyType();
-		String typeQualifier = dependency.getTypeQualifier();
+		String typeQualifier = (this.overrideQualifier != null) ? this.overrideQualifier
+				: dependency.getTypeQualifier();
 
 		// Obtain dependent object
 		DependentObjectNode dependentObjectNode = LinkUtil.retrieveFurtherestTarget(this, DependentObjectNode.class,

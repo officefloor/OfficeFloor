@@ -57,6 +57,15 @@ public class ManagedObjectSourceConfiguration {
     private ManagedObjectScope scope;
 
     /*
+     * ============ Dependencies ================
+     */
+
+    /**
+     * {@link ManagedObjectDependencyConfiguration} by type of dependency.
+     */
+    private Map<String, ManagedObjectDependencyConfiguration> dependencies;
+
+    /*
      * ========== Ordering ===========
      */
 

@@ -26,6 +26,7 @@ import net.officefloor.compile.spi.managedobject.ManagedObjectDependency;
 import net.officefloor.compile.spi.office.OfficeManagedObjectDependency;
 import net.officefloor.compile.spi.officefloor.OfficeFloorManagedObjectDependency;
 import net.officefloor.compile.spi.section.SectionManagedObjectDependency;
+import net.officefloor.frame.api.managedobject.source.ManagedObjectSource;
 
 /**
  * {@link ManagedObjectDependency} node.
@@ -44,6 +45,15 @@ public interface ManagedObjectDependencyNode extends LinkObjectNode, SectionMana
 	 * Initialises the {@link ManagedObjectDependencyNode}.
 	 */
 	void initialise();
+
+	/**
+	 * Obtains the qualifier overriding the qualifier specified by the
+	 * {@link ManagedObjectSource}.
+	 * 
+	 * @return Override qualifier or <code>null</code> to use the qualifier
+	 *         specified by the {@link ManagedObjectSource}.
+	 */
+	String getOverrideQualifier();
 
 	/**
 	 * Loads the {@link ObjectDependencyType}.

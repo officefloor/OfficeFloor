@@ -150,6 +150,10 @@ Declare only what the step needs; they resolve by role:
   `class:` for a plain class, or `source:` for a managed object source such as a
   `DataSource` or JPA `EntityManager`); injected by type. A plain class gets its own
   dependencies through `@Dependency` fields.
+- Two objects of the same type (such as two databases) — choose by
+  `@Qualified("<file name>")`. Where there is no code to annotate, such as a
+  `Connection`, configure it under `managed-object:` with
+  `dependencies: { javax.sql.DataSource: { qualifier: <file name> } }`.
 - `ObjectResponse<T>` (`net.officefloor.web.ObjectResponse`) — send the response as
   JSON with `response.send(dto)`. Annotate the parameter
   `@HttpResponse(status = 201)` (`net.officefloor.web.HttpResponse`) for another

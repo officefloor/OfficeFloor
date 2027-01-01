@@ -1,0 +1,6 @@
+managed-object:
+  source: net.officefloor.jdbc.ConnectionManagedObjectSource
+  qualifier: net.officefloor.tutorial.qualifierhttpserver.Archive
+  dependencies:
+    javax.sql.DataSource:
+      qualifier: net.officefloor.tutorial.qualifierhttpserver.Archive

@@ -70,9 +70,35 @@ Qualifier Tutorial
 
 
 
-*Connections and transactions
+*Qualifying the dependencies of an object
 
-  The <<<Connection>>> and <<<EntityManager>>> of the other tutorials find their <<<DataSource>>> by type only.  They are for applications with one <<<DataSource>>>.  Therefore, this tutorial injects each <<<DataSource>>>, and the repository obtains and closes its own connections.  Each connection is then its own transaction.
+  The <<<Connection>>> is provided by OfficeFloor, so there is no code to annotate with which <<<DataSource>>> it is to use.  This is configured by <<<dependencies>>>, with the type of the dependency and its qualifier.  The following is <<<ShopConnection.yml>>>:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/objects/ShopConnection.yml|ignoreDownloadError=false}
+
+  The first <<<qualifier>>> is the name the <<<Connection>>> is injected by.  The second is the <<<DataSource>>> it uses.  Likewise for the archive:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/objects/ArchiveConnection.yml|ignoreDownloadError=false}
+
+  An <<<EntityManager>>> is configured the same.
+
+
+
+*Transaction over both
+
+  Each function uses one of the connections:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/qualifierhttpserver/AddToArchive.java|ignoreDownloadError=false}
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/qualifierhttpserver/AddToShop.java|ignoreDownloadError=false}
+
+  The transaction governs every <<<Connection>>> used within it:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/rest/purchases.POST.yml|ignoreDownloadError=false}
+
+  Should either function fail, the changes to both databases are undone.
+
+  Once the functions are successful, each database is committed one after the other.  Should the second commit then fail, such as from losing the connection, the first is already committed.  Keep changes that must never be separated in the one database.
 
 
 

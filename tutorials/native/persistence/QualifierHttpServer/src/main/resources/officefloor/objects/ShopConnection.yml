@@ -1,0 +1,6 @@
+managed-object:
+  source: net.officefloor.jdbc.ConnectionManagedObjectSource
+  qualifier: shop
+  dependencies:
+    javax.sql.DataSource:
+      qualifier: shop

@@ -413,6 +413,7 @@ A user not logged in receives a 401, and without the role a 403. See the
 Alongside `officefloor/rest/`, endpoints can draw on:
 
 * `officefloor/objects/` — managed objects (state) injected into functions, such as a `DataSource` or `EntityManager`
+  (see [Objects of the same type](#objects-of-the-same-type))
 * `officefloor/suppliers/` — suppliers providing a library of managed objects from one declaration
 * `officefloor/teams/` — teams (thread pools) assigned to functions by their dependencies
 * `officefloor/escalation/` — global exception handlers, named by exception class
@@ -420,6 +421,27 @@ Alongside `officefloor/rest/`, endpoints can draw on:
 * `officefloor/security/` — HTTP authentication
 
 Each folder can be moved with a system property, such as `officefloor.rest.directory`.
+
+### Objects of the same type
+
+With two objects of the same type, such as two databases, each is chosen by its qualifier. This is the
+file name, or the `qualifier:` if configured. Functions and classes use `@Qualified("archive")`.
+
+Objects without code to annotate, such as a `Connection` or `EntityManager`, have the qualifier of their
+dependency configured by its type:
+
+```yaml
+# File: officefloor/objects/ArchiveConnection.yml
+managed-object:
+  source: net.officefloor.jdbc.ConnectionManagedObjectSource
+  qualifier: archive
+  dependencies:
+    javax.sql.DataSource:
+      qualifier: archive        # uses officefloor/objects/archive.yml
+```
+
+See the [Qualifier tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/persistence/QualifierHttpServer).
+
 
 ## Putting it together
 

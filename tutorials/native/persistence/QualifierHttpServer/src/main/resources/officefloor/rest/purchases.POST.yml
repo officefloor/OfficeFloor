@@ -1,0 +1,8 @@
+archive:
+  class: net.officefloor.tutorial.qualifierhttpserver.AddToArchive
+  govern: [ transaction ]
+  next: shop
+
+shop:
+  class: net.officefloor.tutorial.qualifierhttpserver.AddToShop
+  govern: [ transaction ]
