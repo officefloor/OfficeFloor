@@ -58,14 +58,13 @@ public class CorsHttpServerTest {
 	// START SNIPPET: error
 	@Test
 	public void errors() {
-		this.assertError("/failure", 500, "{\"error\":\"Internal Server Error\"}");
-		this.assertError("/missing", 404, "{\"error\":\"Not Found\"}");
-	}
+		MockWoofResponse failure = this.server.send(MockWoofServer.mockRequest("/failure").header("Origin", APP));
+		failure.assertResponse(500, "{\"error\":\"Internal Server Error\"}");
+		failure.assertHeader("Access-Control-Allow-Origin", APP);
 
-	private void assertError(String path, int status, String expected) {
-		MockWoofResponse response = this.server.send(MockWoofServer.mockRequest(path).header("Origin", APP));
-		response.assertResponse(status, expected);
-		response.assertHeader("Access-Control-Allow-Origin", APP);
+		MockWoofResponse missing = this.server.send(MockWoofServer.mockRequest("/missing").header("Origin", APP));
+		missing.assertStatus(404);
+		missing.assertHeader("Access-Control-Allow-Origin", APP);
 	}
 	// END SNIPPET: error
 

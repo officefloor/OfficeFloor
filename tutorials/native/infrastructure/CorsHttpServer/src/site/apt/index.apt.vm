@@ -64,13 +64,9 @@ CORS Tutorial
 
 *Errors
 
-  When an exception is not handled, OfficeFloor clears the response before sending the error.  This removes the CORS headers, and the web page is not able to read the error.
+  The headers added by the interceptor are also on errors, including when there is no endpoint or an exception is not handled.  Therefore, the web page is able to read why the request failed.
 
-  A handled exception keeps the headers.  Therefore, the following handles every exception that does not have its own handler.  It is configured by <<<officefloor/escalation/java.lang.Exception.yml>>>:
-
-%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/corshttpserver/HandleException.java|ignoreDownloadError=false}
-
-  As the exception is now handled, it must be logged here.
+  Headers added by the endpoint are not on the error sent for an exception that is not handled.
 
 
 

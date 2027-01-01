@@ -1798,6 +1798,48 @@ public abstract class AbstractWebArchitectVerification {
     }
 
     /**
+     * Ensure the {@link HttpHeader} instances of the interceptor are on errors
+     * (such as for CORS), but not those of the servicing that failed.
+     */
+    @Test
+    public void interceptHeadersOnError() throws Exception {
+
+        // Configure the server
+        this.compile.web((context) -> {
+            context.link(false, "/path", MockFailWithHeader.class);
+            OfficeSection intercept = context.addSection("INTERCEPT", MockHeaderIntercept.class);
+            context.getWebArchitect().intercept(intercept.getOfficeSectionInput("intercept"),
+                    intercept.getOfficeSectionOutput("service"));
+        });
+        this.officeFloor = this.compile.compileAndOpenOfficeFloor();
+
+        // Ensure on failure of servicing
+        MockHttpResponse response = this.server.send(this.mockRequest("/path"));
+        assertEquals(500, response.getStatus().getStatusCode(), "Should fail");
+        response.assertHeader("intercept", "value");
+        assertNull(response.getHeader("service"), "Should clear header of failed servicing");
+
+        // Ensure on not found
+        response = this.server.send(this.mockRequest("/missing"));
+        assertEquals(404, response.getStatus().getStatusCode(), "Should not be found");
+        response.assertHeader("intercept", "value");
+    }
+
+    public static class MockHeaderIntercept {
+        @Next("service")
+        public void intercept(ServerHttpConnection connection) {
+            connection.getResponse().getHeaders().addHeader("intercept", "value");
+        }
+    }
+
+    public static class MockFailWithHeader {
+        public void service(ServerHttpConnection connection) throws Exception {
+            connection.getResponse().getHeaders().addHeader("service", "value");
+            throw new Exception("TEST");
+        }
+    }
+
+    /**
      * Ensure an load intercept via service.
      */
     @Test

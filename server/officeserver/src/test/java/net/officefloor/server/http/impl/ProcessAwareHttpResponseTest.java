@@ -940,6 +940,33 @@ public class ProcessAwareHttpResponseTest implements HttpResponseWriter<ByteBuff
 	}
 
 	/**
+	 * Ensure keeps only the {@link HttpHeader} instances for errors on sending
+	 * {@link Escalation}, even should the {@link HttpEscalationHandler} fail.
+	 */
+	@Test
+	public void keepHeadersForError() throws IOException {
+		this.response.getHeaders().addHeader("keep", "one");
+		this.response.getHeaders().addHeader("keep", "two");
+		this.response.keepHeadersForError();
+		this.response.getHeaders().removeHeaders("keep");
+		this.response.getHeaders().addHeader("clear", "value");
+		this.response.setEscalationHandler((context) -> {
+			throw new RuntimeException("HANDLER");
+		});
+
+		// Send escalation
+		this.response.flushResponseToHttpResponseWriter(new Exception("TEST"));
+
+		// Ensure only kept headers
+		assertSame(HttpStatus.INTERNAL_SERVER_ERROR, this.status, "Incorrect status");
+		assertEquals("keep", this.httpHeader.getName(), "Incorrect first header");
+		assertEquals("one", this.httpHeader.getValue(), "Incorrect first value");
+		assertEquals("keep", this.httpHeader.next.getName(), "Incorrect second header");
+		assertEquals("two", this.httpHeader.next.getValue(), "Incorrect second value");
+		assertNull(this.httpHeader.next.next, "Should be no further headers");
+	}
+
+	/**
 	 * Ensure can reset {@link HttpResponse} send {@link Escalation}.
 	 */
 	@Test

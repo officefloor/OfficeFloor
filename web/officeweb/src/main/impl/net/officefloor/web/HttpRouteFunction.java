@@ -100,6 +100,9 @@ public class HttpRouteFunction implements ManagedFunctionFactory<HttpRouteFuncti
 			connection.getResponse().setEscalationHandler(this.escalationHandler);
 		}
 
+		// Interception complete, so its headers are for every response
+		connection.getResponse().keepHeadersForError();
+
 		// Determine if potentially redirect
 		HttpRequestCookie cookie = connection.getRequest().getCookies()
 				.getCookie(HttpRedirectFunction.REDIRECT_COOKIE_NAME);

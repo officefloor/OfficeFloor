@@ -207,6 +207,19 @@ public interface HttpResponse {
 	void setEscalationHandler(HttpEscalationHandler escalationHandler);
 
 	/**
+	 * <p>
+	 * Keeps the current {@link HttpHeader} instances should an error be sent.
+	 * <p>
+	 * On sending an error for an unhandled failure, the {@link HttpResponse} is
+	 * cleared. This is used once all interception of the request is complete, so
+	 * that the {@link HttpHeader} instances for every response (such as for CORS)
+	 * are also on the error.
+	 */
+	default void keepHeadersForError() {
+		// By default, no headers are kept
+	}
+
+	/**
 	 * Resets the {@link HttpResponse} by clearing {@link HttpHeader} instances
 	 * and the entity.
 	 * 
