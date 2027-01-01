@@ -59,6 +59,13 @@ OpenAPI / Swagger Tutorial
   The properties <<<swagger.ui.path>>>, <<<openapi.json.path>>> and <<<openapi.yaml.path>>> change the paths.  Setting <<<swagger.ui.disable>>> or <<<openapi.disable>>> to <<<true>>> turns them off, such as in production.
 
 
+  The title, version and description of the application are also properties.  The following is <<<application.properties>>>:
+
+%{snippet|file=${basedir}/src/main/resources/application.properties|ignoreDownloadError=false}
+
+  Use <<<openapi.description>>> for the description.
+
+
 *What is documented
 
   The document is created from the functions of each endpoint, so there is nothing to keep in step.  For example, this endpoint:
@@ -75,6 +82,8 @@ OpenAPI / Swagger Tutorial
 
   * the <<<404>>> response, from the handler of the exception (below)
 
+  * the summary and description, from the Swagger <<<@Operation>>> annotation
+
   * the <<<Messages>>> group the endpoint is in, from the <<<@Tag>>> annotation
 
   []
@@ -88,17 +97,15 @@ OpenAPI / Swagger Tutorial
 
 *Customising OpenAPI
 
-  The title of the application, and the <<<@Operation>>> annotation, are not included by default.  An extension adds them:
+  An extension may change anything in the document.  For example, this documents that any endpoint may respond with a server error:
 
-%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/swaggerhttpserver/DescribeOperations.java|ignoreDownloadError=false}
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/swaggerhttpserver/DocumentServerError.java|ignoreDownloadError=false}
 
   The extension is configured by its class name in the following file:
 
 +--
 META-INF/services/net.officefloor.web.openapi.operation.OpenApiOperationExtensionServiceFactory
 +--
-
-  The extension may change anything in the document, such as adding responses that are not documented by default.
 
 
 *Unit Test

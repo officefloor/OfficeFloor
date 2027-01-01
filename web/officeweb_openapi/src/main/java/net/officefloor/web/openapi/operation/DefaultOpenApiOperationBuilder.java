@@ -84,6 +84,11 @@ public class DefaultOpenApiOperationBuilder implements OpenApiOperationBuilder {
 	private final List<Class<?>> unhandledEscalations = new LinkedList<>();
 
 	/**
+	 * Indicates if the {@link Operation} is already described by annotation.
+	 */
+	private boolean isOperationDescribed = false;
+
+	/**
 	 * Obtains the listing of unhandled {@link Escalation} types.
 	 * 
 	 * @return Listing of unhandled {@link Escalation} types.
@@ -137,6 +142,30 @@ public class DefaultOpenApiOperationBuilder implements OpenApiOperationBuilder {
 		if (httpAccess != null) {
 			String httpSecurityName = httpAccess.withHttpSecurity();
 			this.addSecurityRequirement(httpSecurityName, context);
+		}
+
+		// Describe the operation (by first function annotated)
+		io.swagger.v3.oas.annotations.Operation description = type
+				.getAnnotation(io.swagger.v3.oas.annotations.Operation.class);
+		if ((description != null) && (!this.isOperationDescribed)) {
+			this.isOperationDescribed = true;
+			if (!CompileUtil.isBlank(description.summary())) {
+				operation.setSummary(description.summary());
+			}
+			if (!CompileUtil.isBlank(description.description())) {
+				operation.setDescription(description.description());
+			}
+			if (!CompileUtil.isBlank(description.operationId())) {
+				operation.setOperationId(description.operationId());
+			}
+			if (description.deprecated()) {
+				operation.setDeprecated(true);
+			}
+			for (String tagName : description.tags()) {
+				if ((operation.getTags() == null) || (!operation.getTags().contains(tagName))) {
+					operation.addTagsItem(tagName);
+				}
+			}
 		}
 
 		// Determine if tag

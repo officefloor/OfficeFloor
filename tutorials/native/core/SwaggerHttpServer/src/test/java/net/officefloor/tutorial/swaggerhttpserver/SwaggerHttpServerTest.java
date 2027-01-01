@@ -40,12 +40,13 @@ public class SwaggerHttpServerTest {
 		String body = this.server.send(MockWoofServer.mockRequest("/openapi.json")).getEntity(null);
 		OpenAPI openApi = Json.mapper().readValue(body, OpenAPI.class);
 		assertEquals("Messages", openApi.getInfo().getTitle());
+		assertEquals("1.0", openApi.getInfo().getVersion());
 
 		// Details of the operation
 		Operation update = openApi.getPaths().get("/messages/{id}").getPut();
 		assertEquals("Update the message", update.getSummary());
 		assertEquals("Number of the message", update.getParameters().get(0).getDescription());
-		assertEquals(Set.of("200", "404"), update.getResponses().keySet());
+		assertEquals(Set.of("200", "404", "500"), update.getResponses().keySet());
 
 		// Only the secure operation requires security
 		assertNull(update.getSecurity());

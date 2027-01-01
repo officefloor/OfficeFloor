@@ -33,6 +33,7 @@ import io.swagger.v3.core.util.Yaml;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import io.swagger.v3.oas.annotations.tags.Tags;
 import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.PathItem.HttpMethod;
 import io.swagger.v3.oas.models.parameters.CookieParameter;
@@ -264,6 +265,37 @@ public class OpenApiTest extends OfficeFrameTestCase {
 		public void service() {
 			// no operation
 		}
+	}
+
+	/**
+	 * Ensure can describe the {@link Operation} by annotation.
+	 */
+	public void testOperation() {
+		this.doOpenApiTest((context) -> context.link(false, "/path", OperationService.class)
+				.setDocumentation("Overridden. By annotation"));
+	}
+
+	public static class OperationService {
+		@io.swagger.v3.oas.annotations.Operation(summary = "SUMMARY", description = "DESCRIPTION", operationId = "ID", deprecated = true, tags = {
+				"ONE", "TWO" })
+		@Tag(name = "TWO")
+		@Next("next")
+		public void service() {
+			// no operation
+		}
+
+		@io.swagger.v3.oas.annotations.Operation(summary = "Not used, as first function describes")
+		public void next() {
+			// no operation
+		}
+	}
+
+	/**
+	 * Ensure can provide {@link Info} of the application.
+	 */
+	public void testInfo() {
+		this.doOpenApiTest((context) -> context.link(false, "/path", NoOpService.class), "openapi.title", "TITLE",
+				"openapi.version", "1.2", "openapi.description", "ABOUT");
 	}
 
 	/**
@@ -756,10 +788,16 @@ public class OpenApiTest extends OfficeFrameTestCase {
 	/**
 	 * Undertakes the OpenAPI test.
 	 * 
-	 * @param extension {@link CompileWebExtension}.
+	 * @param extension              {@link CompileWebExtension}.
+	 * @param propertyNameValuePairs Property name/value pairs.
 	 */
-	private void doOpenApiTest(CompileWebExtension extension) {
+	private void doOpenApiTest(CompileWebExtension extension, String... propertyNameValuePairs) {
 		try {
+			this.compiler.officeFloor((context) -> {
+				for (int i = 0; i < propertyNameValuePairs.length; i += 2) {
+					context.getDeployedOffice().addProperty(propertyNameValuePairs[i], propertyNameValuePairs[i + 1]);
+				}
+			});
 			this.compiler.web(extension);
 			try (MockWoofServer server = this.compiler.open()) {
 
@@ -772,6 +810,9 @@ public class OpenApiTest extends OfficeFrameTestCase {
 				OpenAPI expectedApi = Json.mapper().readerFor(OpenAPI.class)
 						.with(JsonParser.Feature.ALLOW_COMMENTS)
 						.readValue(expectedContent);
+				if (expectedApi.getInfo() == null) {
+					expectedApi.setInfo(new Info().title("OpenAPI definition").version("v0"));
+				}
 
 				// Ensure correct JSON
 				MockWoofResponse response = server.send(MockHttpServer.mockRequest("/openapi.json"));
