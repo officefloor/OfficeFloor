@@ -356,10 +356,11 @@ consistent ownership rule rather than three local patches; decide the rule in 1.
 
 ---
 
-### 3.15 Escalation handler requiring the same governance commits the failed transaction — `done 9179d37009`
+### 3.15 Escalation handler requiring the same governance commits the failed transaction — `done 9179d37009`, reversed 2027-01-01
 - **Opened 2026-12-22 by Daniel from 3.1.** **Where:** `EX/thread/ThreadStateImpl.handleEscalation` (`OFFICE` case), `ManagedFunctionContainerImpl` governance set up (~386-417). **Level:** read, not reproduced.
 - **Problem:** an office escalation handler function is created with `isEnforceGovernance=false`, so governance it does not require is disregarded when it starts. If the handler requires the same governance, the governance of the failed function stays active and later commits with the handler's work.
 - **Fix direction (to confirm):** disregard active governance before the handler function starts, so the handler gets a fresh one. Report which existing tests rely on the current behaviour before changing.
+- **Decision (Daniel, 2027-01-01):** reversed. The governance configured on the handler decides, for function and office handlers alike: a handler requiring the same governance continues it, and one not requiring it has it disregarded before it runs. OfficeSpring relies on this (`checkedExceptionNoRollback` and the `TransactionHttpServer` tutorial), which was not seen as it is in another repository. Released in 4.2.0 with the changed behaviour. 3.1 (failure swallowed by a `FlowCallback`) is kept.
 
 ### 3.16 Failed governance disregard on thread clean up is retried without end — `done 94acd33a4e` (pin test only; covered by 3.14 part C)
 - **Opened 2026-12-25 by Daniel from 3.14 part C.** **Where:** `EX/thread/ThreadStateImpl.handleEscalation` (`FLOW_COMPLETION` case disregards active governance; `LOG` case). **Level:** seen once through 3.14 part C (cause there now fixed); not reproduced on its own.

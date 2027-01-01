@@ -330,8 +330,18 @@ save:
 ```
 
 List the governance on **every** function it covers. The transaction spans those functions,
-commits when the flow leaves them normally, and rolls back when an exception escapes them, whether
-it is then handled by an escalation handler or sent as a 500. Without the governance, the
+commits when the flow leaves them normally, and rolls back when an exception escapes them and is sent
+as a 500. When an escalation handler handles the exception, the `govern:` of the handler decides:
+
+| Handler | What happens to the transaction |
+|---|---|
+| Does not list the governance | Rolled back before the handler runs |
+| Lists the same governance | Continues with the handler, and commits once the handler completes normally |
+
+This is the same for a handler in the endpoint's file and a global handler under
+`officefloor/escalation/`. So list the governance on a handler only to keep the changes made before
+the exception. This matters most for a global handler, as it handles the exceptions of every
+endpoint and would commit changes that only got part way. Without the governance, the
 `EntityManager` or `Connection` commits at the end of the request even when an error response is
 sent.
 

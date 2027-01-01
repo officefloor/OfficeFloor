@@ -190,7 +190,10 @@ responder. Steps in between work with entities.
   `govern: [ transaction ]` on **every** step that reads or writes entities, with
   `officefloor/govern/transaction.yml` naming `JpaTransactionGovernanceSource`. The
   transaction commits when the flow leaves the governed steps, and rolls back when an
-  exception escapes them (a handled 4xx or an unhandled 500 alike). Do not call
+  exception escapes them (a handled 4xx or an unhandled 500 alike). So do **not** list
+  the governance on an escalation handler, unless the changes made before the
+  exception are to be kept: a handler listing it continues the transaction, and
+  commits them. Do not call
   `getTransaction()` on the injected `EntityManager`: OfficeFloor manages it.
 - For a plain JDBC `Connection` (`officejdbc`), do the same with
   `net.officefloor.jdbc.JdbcTransactionGovernanceSource`, and do not call `commit()`
