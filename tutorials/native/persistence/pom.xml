@@ -15,5 +15,6 @@
 	<modules>
 		<module>DatabaseHttpServer</module>
 		<module>FlywayHttpServer</module>
+		<module>TransactionHttpServer</module>
 	</modules>
 </project>

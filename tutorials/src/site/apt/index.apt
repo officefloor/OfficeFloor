@@ -85,6 +85,8 @@ OfficeFloor Tutorials
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
 | {{{./native/native-persistence/DatabaseHttpServer/index.html}Database}} | Dependency inject a customised managed object backed by a database connection pool. | ManagedObjectSource
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
+| {{{./native/native-persistence/TransactionHttpServer/index.html}Transactions}} | Run the functions of an endpoint within a transaction, with exception handlers keeping or undoing the changes. | Governance
+*--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
 | {{{./native/native-persistence/FlywayHttpServer/index.html}Flyway}} | Run Flyway schema migrations on application start up. | {{{https://flywaydb.org/}Flyway}}
 *--------------------------------------------------------------+------------------------------------------------------------+------------------------------+
 

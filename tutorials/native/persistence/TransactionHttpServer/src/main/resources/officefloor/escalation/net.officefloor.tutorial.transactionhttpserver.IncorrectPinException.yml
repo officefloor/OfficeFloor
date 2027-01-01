@@ -1,0 +1,5 @@
+# Lists the transaction, so the changes are kept
+handle:
+  class: net.officefloor.tutorial.transactionhttpserver.GlobalExceptionHandler
+  method: incorrectPin
+  govern: [ transaction ]

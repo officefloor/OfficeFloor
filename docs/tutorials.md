@@ -26,6 +26,7 @@ Using Spring Boot? See the [OfficeSpring tutorials](https://spring.officefloor.n
 ## Persistence
 
 * **[Database](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/persistence/DatabaseHttpServer)**: Dependency inject a customised managed object backed by a database connection pool.
+* **[Transactions](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/persistence/TransactionHttpServer)**: Run the functions of an endpoint within a transaction, with exception handlers keeping or undoing the changes.
 * **[Flyway](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/persistence/FlywayHttpServer)**: Run Flyway schema migrations on application start up.
 
 ## Security

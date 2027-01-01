@@ -547,6 +547,7 @@
   &lt;url&gt;&lt;loc&gt;https://framework.officefloor.net/tutorials/native/native-infrastructure/ThreadAffinityHttpServer/index.html&lt;/loc&gt;&lt;/url&gt;
   &lt;url&gt;&lt;loc&gt;https://framework.officefloor.net/tutorials/native/native-persistence/DatabaseHttpServer/index.html&lt;/loc&gt;&lt;/url&gt;
   &lt;url&gt;&lt;loc&gt;https://framework.officefloor.net/tutorials/native/native-persistence/FlywayHttpServer/index.html&lt;/loc&gt;&lt;/url&gt;
+  &lt;url&gt;&lt;loc&gt;https://framework.officefloor.net/tutorials/native/native-persistence/TransactionHttpServer/index.html&lt;/loc&gt;&lt;/url&gt;
   &lt;url&gt;&lt;loc&gt;https://framework.officefloor.net/tutorials/native/native-security/AuthenticationHttpServer/index.html&lt;/loc&gt;&lt;/url&gt;
   &lt;url&gt;&lt;loc&gt;https://framework.officefloor.net/tutorials/native/native-security/JwtAuthorityHttpServer/index.html&lt;/loc&gt;&lt;/url&gt;
   &lt;url&gt;&lt;loc&gt;https://framework.officefloor.net/tutorials/native/native-security/JwtHttpServer/index.html&lt;/loc&gt;&lt;/url&gt;
