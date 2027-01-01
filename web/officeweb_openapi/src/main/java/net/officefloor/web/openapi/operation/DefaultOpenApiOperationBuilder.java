@@ -84,6 +84,11 @@ public class DefaultOpenApiOperationBuilder implements OpenApiOperationBuilder {
 	private final List<Class<?>> unhandledEscalations = new LinkedList<>();
 
 	/**
+	 * Indicates if the {@link Operation} is already described by annotation.
+	 */
+	private boolean isOperationDescribed = false;
+
+	/**
 	 * Obtains the listing of unhandled {@link Escalation} types.
 	 * 
 	 * @return Listing of unhandled {@link Escalation} types.
@@ -139,6 +144,30 @@ public class DefaultOpenApiOperationBuilder implements OpenApiOperationBuilder {
 			this.addSecurityRequirement(httpSecurityName, context);
 		}
 
+		// Describe the operation (by first function annotated)
+		io.swagger.v3.oas.annotations.Operation description = type
+				.getAnnotation(io.swagger.v3.oas.annotations.Operation.class);
+		if ((description != null) && (!this.isOperationDescribed)) {
+			this.isOperationDescribed = true;
+			if (!CompileUtil.isBlank(description.summary())) {
+				operation.setSummary(description.summary());
+			}
+			if (!CompileUtil.isBlank(description.description())) {
+				operation.setDescription(description.description());
+			}
+			if (!CompileUtil.isBlank(description.operationId())) {
+				operation.setOperationId(description.operationId());
+			}
+			if (description.deprecated()) {
+				operation.setDeprecated(true);
+			}
+			for (String tagName : description.tags()) {
+				if ((operation.getTags() == null) || (!operation.getTags().contains(tagName))) {
+					operation.addTagsItem(tagName);
+				}
+			}
+		}
+
 		// Determine if tag
 		Tag tag = type.getAnnotation(Tag.class);
 		if (tag != null) {
@@ -154,6 +183,7 @@ public class DefaultOpenApiOperationBuilder implements OpenApiOperationBuilder {
 		}
 
 		// Load managed function specification
+		boolean isObjectResponse = false;
 		for (ManagedFunctionObjectType<?> objectType : type.getObjectTypes()) {
 
 			// Include possible security
@@ -281,86 +311,24 @@ public class DefaultOpenApiOperationBuilder implements OpenApiOperationBuilder {
 				}
 			}
 
-			// Include possible Object Responder
-			Class<?> objectClass = objectType.getObjectType();
-			if (ObjectResponse.class.equals(objectClass)) {
-
-				// Obtain the response information
-				int statusCode;
-				Type responseType;
-				ObjectResponseAnnotation responseAnnotation = type.getAnnotation(ObjectResponseAnnotation.class);
-				if (responseAnnotation != null) {
-					// Use specific information of response
-					statusCode = responseAnnotation.getStatusCode();
-					responseType = responseAnnotation.getResponseType();
-				} else {
-					// Use defaults
-					statusCode = HttpStatus.OK.getStatusCode();
-					responseType = Object.class;
-				}
-
-				// Determine if response details
-				Class<?> responseClass;
-				boolean isArray;
-				Type schemaType;
-				if (responseType instanceof Class) {
-					// Class so determine if array
-					responseClass = (Class<?>) responseType;
-					isArray = responseClass.isArray();
-					schemaType = isArray ? responseClass.getComponentType() : responseType;
-				} else {
-					// Not class, so determine
-					responseClass = Object.class;
-					isArray = false;
-					schemaType = responseType;
-				}
-
-				// Obtain the response schema
-				ResolvedSchema resolvedSchema = ModelConverters.getInstance().readAllAsResolvedSchema(schemaType);
-
-				// Determine schema (handle if array)
-				Schema<?> responseSchema;
-				if (isArray) {
-					responseSchema = new ArraySchema().type("array").items(resolvedSchema.schema);
-				} else {
-					responseSchema = resolvedSchema != null ? resolvedSchema.schema : null;
-				}
-
-				// Lazy add responses
-				ApiResponses responses = operation.getResponses();
-				if (responses == null) {
-					responses = new ApiResponses();
-					operation.setResponses(responses);
-				}
-
-				// Load the response content types
-				boolean isIncludeResponse = false;
-				for (HttpObjectResponderFactory objectResponderFactory : context.getHttpInput()
-						.getHttpObjectResponderFactories()) {
-
-					// Determine if can send object type
-					boolean isHandleResponse;
-					try {
-						isHandleResponse = objectResponderFactory.createHttpObjectResponder(responseClass) != null;
-					} catch (Exception ex) {
-						isHandleResponse = false;
-					}
-
-					// Able to send response
-					if (isHandleResponse) {
-						Content content = new Content();
-						content.put(objectResponderFactory.getContentType(), new MediaType().schema(responseSchema));
-						responses.addApiResponse(String.valueOf(statusCode), new ApiResponse().content(content));
-						isIncludeResponse = true;
-					}
-				}
-
-				// Ensure referenced schemas are included
-				if (isIncludeResponse && (resolvedSchema != null)) {
-					resolvedSchema.referencedSchemas
-							.forEach((key, schema) -> context.getComponents().addSchemas(key, schema));
-				}
+			// Determine if Object Response
+			if (ObjectResponse.class.equals(objectType.getObjectType())) {
+				isObjectResponse = true;
 			}
+		}
+
+		// Include the responses (function may have many, such as for different status)
+		boolean isResponseAnnotated = false;
+		for (Object annotation : type.getAnnotations()) {
+			if (annotation instanceof ObjectResponseAnnotation) {
+				ObjectResponseAnnotation response = (ObjectResponseAnnotation) annotation;
+				this.addResponse(response.getStatusCode(), response.getResponseType(), operation, context);
+				isResponseAnnotated = true;
+			}
+		}
+		if (isObjectResponse && (!isResponseAnnotated)) {
+			// Use defaults
+			this.addResponse(HttpStatus.OK.getStatusCode(), Object.class, operation, context);
 		}
 
 		// Determine if escalated exception (no handler managed function)
@@ -391,6 +359,89 @@ public class DefaultOpenApiOperationBuilder implements OpenApiOperationBuilder {
 			ApiResponse response = new ApiResponse();
 			responses.addApiResponse("200", response);
 			response.content(new Content().addMediaType("application/octet-stream", new MediaType()));
+		}
+	}
+
+	/**
+	 * Adds the {@link ApiResponse}.
+	 * 
+	 * @param statusCode   Status code.
+	 * @param responseType Response type.
+	 * @param operation    {@link Operation}.
+	 * @param context      {@link OpenApiOperationFunctionContext}.
+	 */
+	private void addResponse(int statusCode, Type responseType, Operation operation,
+			OpenApiOperationFunctionContext context) {
+
+		// Determine if response details
+		Class<?> responseClass;
+		boolean isArray;
+		Type schemaType;
+		if (responseType instanceof Class) {
+			// Class so determine if array
+			responseClass = (Class<?>) responseType;
+			isArray = responseClass.isArray();
+			schemaType = isArray ? responseClass.getComponentType() : responseType;
+		} else {
+			// Not class, so determine
+			responseClass = Object.class;
+			isArray = false;
+			schemaType = responseType;
+		}
+
+		// Obtain the response schema
+		ResolvedSchema resolvedSchema = ModelConverters.getInstance().readAllAsResolvedSchema(schemaType);
+
+		// Determine schema (handle if array)
+		Schema<?> responseSchema;
+		if (isArray) {
+			responseSchema = new ArraySchema().type("array").items(resolvedSchema.schema);
+		} else {
+			responseSchema = resolvedSchema != null ? resolvedSchema.schema : null;
+		}
+
+		// Lazy add responses
+		ApiResponses responses = operation.getResponses();
+		if (responses == null) {
+			responses = new ApiResponses();
+			operation.setResponses(responses);
+		}
+
+		// Load the response content types
+		boolean isIncludeResponse = false;
+		for (HttpObjectResponderFactory objectResponderFactory : context.getHttpInput()
+				.getHttpObjectResponderFactories()) {
+
+			// Determine if can send object type
+			boolean isHandleResponse;
+			try {
+				isHandleResponse = objectResponderFactory.createHttpObjectResponder(responseClass) != null;
+			} catch (Exception ex) {
+				isHandleResponse = false;
+			}
+
+			// Able to send response
+			if (isHandleResponse) {
+				// Status may have many content types
+				String status = String.valueOf(statusCode);
+				ApiResponse response = responses.get(status);
+				if (response == null) {
+					response = new ApiResponse();
+					responses.addApiResponse(status, response);
+				}
+				if (response.getContent() == null) {
+					response.setContent(new Content());
+				}
+				response.getContent().addMediaType(objectResponderFactory.getContentType(),
+						new MediaType().schema(responseSchema));
+				isIncludeResponse = true;
+			}
+		}
+
+		// Ensure referenced schemas are included
+		if (isIncludeResponse && (resolvedSchema != null)) {
+			resolvedSchema.referencedSchemas
+					.forEach((key, schema) -> context.getComponents().addSchemas(key, schema));
 		}
 	}
 

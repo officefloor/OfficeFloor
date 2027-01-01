@@ -25,6 +25,7 @@ import net.officefloor.compile.object.ObjectDependencyType;
 import net.officefloor.compile.spi.office.OfficeManagedObjectFunctionDependency;
 import net.officefloor.compile.spi.officefloor.OfficeFloorManagedObjectFunctionDependency;
 import net.officefloor.frame.api.managedobject.source.ManagedObjectFunctionDependency;
+import net.officefloor.frame.api.managedobject.source.ManagedObjectSource;
 
 /**
  * {@link ManagedObjectFunctionDependency} node.
@@ -43,6 +44,15 @@ public interface ManagedObjectFunctionDependencyNode
 	 * Initialises the {@link ManagedObjectFunctionDependencyNode}.
 	 */
 	void initialise();
+
+	/**
+	 * Obtains the qualifier overriding the qualifier specified by the
+	 * {@link ManagedObjectSource}.
+	 * 
+	 * @return Override qualifier or <code>null</code> to use the qualifier
+	 *         specified by the {@link ManagedObjectSource}.
+	 */
+	String getOverrideQualifier();
 
 	/**
 	 * Loads the {@link ObjectDependencyType}.

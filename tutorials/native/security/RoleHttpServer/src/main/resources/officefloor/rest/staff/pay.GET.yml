@@ -1,0 +1,7 @@
+composition:
+  security:
+    Basic:
+      any-role: [ manager ]
+
+respond:
+  class: net.officefloor.tutorial.rolehttpserver.RespondWithPay

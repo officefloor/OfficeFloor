@@ -150,6 +150,10 @@ Declare only what the step needs; they resolve by role:
   `class:` for a plain class, or `source:` for a managed object source such as a
   `DataSource` or JPA `EntityManager`); injected by type. A plain class gets its own
   dependencies through `@Dependency` fields.
+- Two objects of the same type (such as two databases) — choose by
+  `@Qualified("<file name>")`. Where there is no code to annotate, such as a
+  `Connection`, configure it under `managed-object:` with
+  `dependencies: { javax.sql.DataSource: { qualifier: <file name> } }`.
 - `ObjectResponse<T>` (`net.officefloor.web.ObjectResponse`) — send the response as
   JSON with `response.send(dto)`. Annotate the parameter
   `@HttpResponse(status = 201)` (`net.officefloor.web.HttpResponse`) for another
@@ -190,7 +194,10 @@ responder. Steps in between work with entities.
   `govern: [ transaction ]` on **every** step that reads or writes entities, with
   `officefloor/govern/transaction.yml` naming `JpaTransactionGovernanceSource`. The
   transaction commits when the flow leaves the governed steps, and rolls back when an
-  exception escapes them (a handled 4xx or an unhandled 500 alike). Do not call
+  exception escapes them (a handled 4xx or an unhandled 500 alike). So do **not** list
+  the governance on an escalation handler, unless the changes made before the
+  exception are to be kept: a handler listing it continues the transaction, and
+  commits them. Do not call
   `getTransaction()` on the injected `EntityManager`: OfficeFloor manages it.
 - For a plain JDBC `Connection` (`officejdbc`), do the same with
   `net.officefloor.jdbc.JdbcTransactionGovernanceSource`, and do not call `commit()`
@@ -208,7 +215,8 @@ Exception`) so it appears in the `throws` clause. Put the handler in
 handler or step that only needs a status, throw
 `new HttpException(HttpStatus.FORBIDDEN, null, "message")`
 (`net.officefloor.server.http`; the third argument is the response body). Anything
-unhandled is sent as a 500 with `{"error":"<message>"}`.
+unhandled is logged and sent as a 500 with `{"error":"Internal Server Error"}`: the
+exception's message is **not** sent, so add a handler if the client needs it.
 
 ### Security
 
@@ -221,7 +229,17 @@ composition:
 ```
 
 Authentication is configured under `officefloor/security/`; follow the security
-tutorials rather than writing filters.
+tutorials rather than writing filters. Restrict an endpoint to roles (in a `<path>.yml`
+file, `security:` is at the top level, and covers everything below the path):
+
+```yaml
+composition:
+  security:
+    Basic:                      # file name in officefloor/security/
+      any-role: [ manager ]     # 401 if not logged in, 403 without the role
+```
+
+A function with an `HttpAccessControl` parameter requires a logged in user.
 
 ### Testing
 
@@ -229,5 +247,28 @@ Test endpoints in memory with `MockWoofServerExtension` (`net.officefloor.web:wo
 `server.send(MockHttpServer.mockRequest("/owners/1"))` then
 `.assertJson(200, expected)`. Function classes are plain objects, so unit test them
 directly too.
+
+### Worked examples
+
+Each is a complete, tested application. Before building one of these for the first time,
+read its `src/main` and follow it. All are under
+`https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/`:
+
+- `persistence/CrudHttpServer` — Create, read, update and delete with JPA, using small functions again across the endpoints.
+- `persistence/TransactionHttpServer` — Commit or undo the changes of the functions of an endpoint.
+- `core/ErrorResponseHttpServer` — Send every error in one consistent format, and choose which handler is used.
+- `core/BranchHttpServer` — Choose which function is next with the outputs of a function.
+- `core/GovernanceHttpServer` — Write your own governance, such as auditing, and place it around functions.
+- `persistence/QualifierHttpServer` — Choose between dependencies of the same type, such as two databases.
+- `infrastructure/SupplierHttpServer` — Provide the objects of another library for dependency injection.
+- `infrastructure/AsynchronousHttpServer` — Call another service without holding a thread while waiting.
+- `infrastructure/CorsHttpServer` — Intercept every request to allow web pages from other sites.
+- `infrastructure/HealthHttpServer` — Provide health checks for the likes of Kubernetes and load balancers.
+- `core/ApplicationHttpServer` — Bring CRUD, validation, errors, transactions, security, OpenAPI and tests together.
+- `core/InputHttpServer` — Obtain query parameters, headers, cookies and forms, including optional and invalid values.
+- `core/StateHttpServer` — Keep objects for one request, the session of a user, or the whole application.
+- `security/RoleHttpServer` — Restrict endpoints to users with a role.
+- `infrastructure/BackgroundHttpServer` — Run work regularly without a request, such as deleting expired data.
+- `core/SwaggerHttpServer` — Document the endpoints, including error responses and security.
 
 - Full reference: https://framework.officefloor.net/llms.txt

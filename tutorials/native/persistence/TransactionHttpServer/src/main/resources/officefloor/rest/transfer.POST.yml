@@ -1,0 +1,36 @@
+checkPin:
+  class: net.officefloor.tutorial.transactionhttpserver.TransferService
+  method: checkPin
+  govern: [ transaction ]
+  next: withdraw
+
+withdraw:
+  class: net.officefloor.tutorial.transactionhttpserver.TransferService
+  method: withdraw
+  govern: [ transaction ]
+  next: deposit
+  escalations:
+    net.officefloor.tutorial.transactionhttpserver.DeclinedException: declined
+
+deposit:
+  class: net.officefloor.tutorial.transactionhttpserver.TransferService
+  method: deposit
+  govern: [ transaction ]
+  next: transferred
+  escalations:
+    net.officefloor.tutorial.transactionhttpserver.AccountClosedException: accountClosed
+
+transferred:
+  class: net.officefloor.tutorial.transactionhttpserver.TransferService
+  method: transferred
+
+# Lists the transaction, so the changes are kept
+declined:
+  class: net.officefloor.tutorial.transactionhttpserver.TransferExceptionHandler
+  method: declined
+  govern: [ transaction ]
+
+# Does not list the transaction, so the changes are undone
+accountClosed:
+  class: net.officefloor.tutorial.transactionhttpserver.TransferExceptionHandler
+  method: accountClosed

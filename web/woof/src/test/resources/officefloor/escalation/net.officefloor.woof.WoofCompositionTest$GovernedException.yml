@@ -1,0 +1,4 @@
+handle:
+  class: ${TestClass}$GovernedEscalationHandler
+  method: governed
+  govern: [ escalation ]

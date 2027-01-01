@@ -733,9 +733,12 @@ public class ManagedObjectSourceNodeImpl implements ManagedObjectSourceNode {
 						return; // must have type
 					}
 
-					// Auto-wire the dependency
+					// Auto-wire the dependency (with possible overridden qualifier)
+					String overrideQualifier = dependency.getOverrideQualifier();
+					String qualifier = (overrideQualifier != null) ? overrideQualifier
+							: dependencyType.getTypeQualifier();
 					AutoWireLink<ManagedObjectDependencyNode, LinkObjectNode> link = autoWirer.getAutoWireLink(
-							dependency, new AutoWire(dependencyType.getTypeQualifier(), dependencyType.getDependencyType()));
+							dependency, new AutoWire(qualifier, dependencyType.getDependencyType()));
 					if (link != null) {
 						LinkUtil.linkAutoWireObjectNode(dependency, link.getTargetNode(office), office, autoWirer,
 								compileContext, this.context.getCompilerIssues(), dependency::linkObjectNode);
@@ -776,11 +779,13 @@ public class ManagedObjectSourceNodeImpl implements ManagedObjectSourceNode {
 						return; // must have type
 					}
 
-					// Auto-wire the dependency
+					// Auto-wire the dependency (with possible overridden qualifier)
+					String overrideQualifier = functionDependency.getOverrideQualifier();
+					String qualifier = (overrideQualifier != null) ? overrideQualifier
+							: functionDependencyType.getFunctionObjectTypeQualifier();
 					AutoWireLink<ManagedObjectFunctionDependencyNode, LinkObjectNode> link = autoWirer
 							.getAutoWireLink(functionDependency,
-									new AutoWire(functionDependencyType.getFunctionObjectTypeQualifier(),
-											functionDependencyType.getFunctionObjectType()));
+									new AutoWire(qualifier, functionDependencyType.getFunctionObjectType()));
 					if (link != null) {
 						LinkUtil.linkAutoWireObjectNode(functionDependency, link.getTargetNode(office), office,
 								autoWirer, compileContext, this.context.getCompilerIssues(), functionDependency::linkObjectNode);

@@ -1,0 +1,137 @@
+~~~
+~~ #%L
+~~ Error Response HTTP Server Tutorial
+~~ %%
+~~ Copyright (C) 2005 - 2027 Daniel Sagenschneider
+~~ %%
+~~ Licensed under the Apache License, Version 2.0 (the "License");
+~~ you may not use this file except in compliance with the License.
+~~ You may obtain a copy of the License at
+~~ 
+~~      http://www.apache.org/licenses/LICENSE-2.0
+~~ 
+~~ Unless required by applicable law or agreed to in writing, software
+~~ distributed under the License is distributed on an "AS IS" BASIS,
+~~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+~~ See the License for the specific language governing permissions and
+~~ limitations under the License.
+~~ #L%
+~~~
+
+                                               -----------------------
+                                               Error Response Tutorial
+                                               -----------------------
+                                                Daniel Sagenschneider
+                                               -----------------------
+
+Error Response Tutorial
+
+  This tutorial demonstrates responding to errors in the one consistent format, and which handler is used when there is more than one.
+
+  The example used in this tutorial books rooms of a hotel.
+
+  {{{https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/ErrorResponseHttpServer}Tutorial Source}}
+
+
+
+*Format of errors
+
+  Every error is sent in the following format:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/errorresponsehttpserver/ErrorResponse.java|ignoreDownloadError=false}
+
+  This is the same format OfficeFloor uses for errors that are not handled, such as <<<\{"error":"Internal Server Error"\}>>>.
+
+
+
+*Throwing the exception
+
+  Functions do not create error responses.  They throw an exception:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/errorresponsehttpserver/ValidateBooking.java|ignoreDownloadError=false}
+
+  The exception extends <<<Exception>>>, so that it must be declared in the <<<throws>>> of the function.  OfficeFloor uses this to know what can go wrong in each function.
+
+
+
+*Handler for every endpoint
+
+  A file in the <<<officefloor/escalation/>>> directory handles the exception for every endpoint.  The name of the file is the full name of the exception.  The following is <<<net.officefloor.tutorial.errorresponsehttpserver.InvalidBookingException.yml>>>:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/escalation/net.officefloor.tutorial.errorresponsehttpserver.InvalidBookingException.yml|ignoreDownloadError=false}
+
+  The <<<@Parameter>>> is the exception, and <<<@HttpResponse>>> provides the status:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/errorresponsehttpserver/HandleInvalidBooking.java|ignoreDownloadError=false}
+
+  Therefore, the endpoint has only the functions for when all goes well:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/rest/bookings.POST.yml|ignoreDownloadError=false}
+
+
+
+*Handler for one endpoint
+
+  An endpoint may need to handle an exception differently.  The <<<composition>>> handles it for all functions of the endpoint.  This is used before the handler for every endpoint.
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/rest/bookings/flexible.POST.yml|ignoreDownloadError=false}
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/errorresponsehttpserver/SuggestRoom.java|ignoreDownloadError=false}
+
+
+
+*Handler for one function
+
+  A function can also have its own handler.  This is used before the handler of the endpoint.
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/rest/bookings/waiting.POST.yml|ignoreDownloadError=false}
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/errorresponsehttpserver/AddToWaitingList.java|ignoreDownloadError=false}
+
+
+
+*Which handler is used
+
+  The closest handler to the function is used:
+
+   [[1]] <<<escalations>>> of the function
+
+   [[2]] <<<escalations>>> of the <<<composition>>>, for the endpoint
+
+   [[3]] file in <<<officefloor/escalation/>>>, for every endpoint
+
+   [[4]] otherwise, OfficeFloor sends the error
+
+  For errors sent by OfficeFloor, the failure is logged and only the message of the status is sent.  The message of the exception is not sent, as it may contain details that should not be seen outside the application:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/errorresponsehttpserver/LoadBookings.java|ignoreDownloadError=false}
+
+  This sends status 500 with <<<\{"error":"Internal Server Error"\}>>>.
+
+  A request body that is not valid JSON is sent status 400, such as <<<\{"error":"Invalid JSON at line 1, column 1"\}>>>.  The body is not quoted, as it may contain the likes of passwords.
+
+
+
+*HttpException
+
+  Where only a status is necessary, throw <<<HttpException>>>.  It needs no handler.  The last parameter is the whole body of the response.
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/errorresponsehttpserver/CancelBookings.java|ignoreDownloadError=false}
+
+
+
+*Changes to data
+
+  A handler also decides whether changes to the data are kept.  This is covered in the {{{../../native-persistence/TransactionHttpServer/index.html}Transaction tutorial}}.
+
+
+
+*Unit Test
+
+%{snippet|id=tutorial|file=${basedir}/src/test/java/net/officefloor/tutorial/errorresponsehttpserver/ErrorResponseHttpServerTest.java|ignoreDownloadError=false}
+
+
+
+Next
+
+  The {{{../BranchHttpServer/index.html}next tutorial}} covers choosing which function is next.

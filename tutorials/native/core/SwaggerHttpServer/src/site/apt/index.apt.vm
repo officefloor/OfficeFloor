@@ -44,9 +44,75 @@ OpenAPI / Swagger Tutorial
 [./images/SwaggerHttpServer-swagger.png] SwaggerHttpServer swagger.
 
 
+*Where it is served
+
+  The following are served by default:
+
+  * <<</swagger>>> is the web page to read and try the endpoints
+
+  * <<</openapi.json>>> is the document as JSON
+
+  * <<</openapi.yaml>>> is the document as YAML
+
+  []
+
+  The properties <<<swagger.ui.path>>>, <<<openapi.json.path>>> and <<<openapi.yaml.path>>> change the paths.  Setting <<<swagger.ui.disable>>> or <<<openapi.disable>>> to <<<true>>> turns them off, such as in production.
+
+
+  The title, version and description of the application are also properties.  The following is <<<application.properties>>>:
+
+%{snippet|file=${basedir}/src/main/resources/application.properties|ignoreDownloadError=false}
+
+  Use <<<openapi.description>>> for the description.
+
+
+*What is documented
+
+  The document is created from the functions of each endpoint, so there is nothing to keep in step.  For example, this endpoint:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/swaggerhttpserver/UpdateMessage.java|ignoreDownloadError=false}
+
+  documents:
+
+  * the path parameter, with its description from the Swagger <<<@Parameter>>> annotation.  Query parameters, headers and cookies are documented likewise
+
+  * the body of the request, from the <<<@HttpObject>>>
+
+  * the <<<200>>> response, from the <<<ObjectResponse>>>
+
+  * the <<<404>>> response, from the handler of the exception (below)
+
+  * the summary and description, from the Swagger <<<@Operation>>> annotation
+
+  * the <<<Messages>>> group the endpoint is in, from the <<<@Tag>>> annotation
+
+  []
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/swaggerhttpserver/HandleMessageNotFound.java|ignoreDownloadError=false}
+
+  Security is also documented for the endpoints requiring it, whether by <<<HttpAccessControl>>>, <<<@HttpAccess>>> or the YAML configuration.
+
+  A function may have many <<<ObjectResponse>>> parameters, such as for different statuses, and each is documented.  A response sent by <<<ServerHttpConnection>>> or <<<HttpException>>> is not documented, as its details are only known when run.
+
+
 *Customising OpenAPI
 
-  The defaults are generally adequate to document most applications.  However, if more control is required, the {{{/apidocs/net/officefloor/web/openapi/operation/OpenApiOperationExtensionServiceFactory.html}OpenApiOperationExtensionServiceFactory}} provides means to customise the OpenAPI.
+  An extension may change anything in the document.  For example, this documents that any endpoint may respond with a server error:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/swaggerhttpserver/DocumentServerError.java|ignoreDownloadError=false}
+
+  The extension is configured by its class name in the following file:
+
++--
+META-INF/services/net.officefloor.web.openapi.operation.OpenApiOperationExtensionServiceFactory
++--
+
+
+*Unit Test
+
+  As the document is relied upon by others, it is worth testing:
+
+%{snippet|id=tutorial|file=${basedir}/src/test/java/net/officefloor/tutorial/swaggerhttpserver/SwaggerHttpServerTest.java|ignoreDownloadError=false}
 
 
 Next

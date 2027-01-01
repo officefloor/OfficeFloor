@@ -1,0 +1,119 @@
+~~~
+~~ #%L
+~~ Branch HTTP Server Tutorial
+~~ %%
+~~ Copyright (C) 2005 - 2027 Daniel Sagenschneider
+~~ %%
+~~ Licensed under the Apache License, Version 2.0 (the "License");
+~~ you may not use this file except in compliance with the License.
+~~ You may obtain a copy of the License at
+~~ 
+~~      http://www.apache.org/licenses/LICENSE-2.0
+~~ 
+~~ Unless required by applicable law or agreed to in writing, software
+~~ distributed under the License is distributed on an "AS IS" BASIS,
+~~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+~~ See the License for the specific language governing permissions and
+~~ limitations under the License.
+~~ #L%
+~~~
+
+                                               -----------------------
+                                               Branch Tutorial
+                                               -----------------------
+                                                Daniel Sagenschneider
+                                               -----------------------
+
+Branch Tutorial
+
+  This tutorial demonstrates a function choosing what happens next.
+
+  The example used in this tutorial is an order, which is approved, rejected or reviewed by the manager.
+
+  {{{https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/BranchHttpServer}Tutorial Source}}
+
+
+
+*Configuring the branches
+
+  The <<<outputs>>> of a function name each branch, and the function it goes to:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/rest/orders.POST.yml|ignoreDownloadError=false}
+
+  All the paths an order can take are seen in this one file.  Branches may also come back together, as both <<<price>>> and <<<askManager>>> go on to <<<respond>>>.
+
+
+
+*Choosing the branch
+
+  The <<<@Flow>>> annotation has the name of the output.  Its parameter is an interface with one method, and calling the method takes the branch:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/branchhttpserver/CheckOrder.java|ignoreDownloadError=false}
+
+  The function decides, but does not know what each branch does.  A branch can be changed in the YAML without changing this code.
+
+  Only the functions of the branch taken are run.  As <<<check>>> has no <<<next>>>, nothing is run should it not call any of them.
+
+
+
+*Passing a value along the branch
+
+  The value given to the method is the <<<@Parameter>>> of the function the branch goes to:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/branchhttpserver/AskManager.java|ignoreDownloadError=false}
+
+  The value returned from a function is likewise the <<<@Parameter>>> of its <<<next>>> function:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/branchhttpserver/RespondWithOrder.java|ignoreDownloadError=false}
+
+  Use {{{../VariableHttpServer/index.html}variables}} for values needed by functions further along.
+
+
+
+*Call and come back
+
+  A branch may also come back to the function that took it.  Add a <<<FlowCallback>>> as the last parameter of the method:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/branchhttpserver/PlaceOrder.java|ignoreDownloadError=false}
+
+  The YAML is no different to any other branch:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/rest/payments.POST.yml|ignoreDownloadError=false}
+
+  The callback is run once the branch, and all the functions it goes on to, are complete.  It is given the exception of the branch, or <<<null>>> if there was none:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/branchhttpserver/TakePayment.java|ignoreDownloadError=false}
+
+  Throwing the exception again passes it on to be handled as if thrown by this function.
+
+  The branch is a separate function, so it may have its own <<<govern>>> and run on its own team.  Do not wait for it in the code, as the function returns before the branch is run.
+
+  Prefer <<<next>>> and <<<outputs>>> where the endpoint only goes forward, as all of its path can then be seen in the YAML.  Use a callback when the function has more to do after the branch.
+
+
+
+*Branch or exception
+
+  Use a branch when each path is an expected result.  Use an exception when the function can not continue, as covered by the {{{../ErrorResponseHttpServer/index.html}Error Response tutorial}}.
+
+
+
+*Unit Test
+
+  The following tests each path through the endpoint:
+
+%{snippet|id=tutorial|file=${basedir}/src/test/java/net/officefloor/tutorial/branchhttpserver/BranchHttpServerTest.java|ignoreDownloadError=false}
+
+  and the payments:
+
+%{snippet|id=callback|file=${basedir}/src/test/java/net/officefloor/tutorial/branchhttpserver/BranchHttpServerTest.java|ignoreDownloadError=false}
+
+  The decision can also be tested by itself, as the branches are only parameters:
+
+%{snippet|id=unit|file=${basedir}/src/test/java/net/officefloor/tutorial/branchhttpserver/BranchHttpServerTest.java|ignoreDownloadError=false}
+
+
+
+Next
+
+  The {{{../GovernanceHttpServer/index.html}next tutorial}} covers placing your own context around functions.

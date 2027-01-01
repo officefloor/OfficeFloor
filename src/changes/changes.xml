@@ -22,6 +22,18 @@
 	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
 	xsi:schemaLocation="http://maven.apache.org/changes/1.0.0 http://maven.apache.org/xsd/changes-1.0.0.xsd">
 	<body>
+		<release version="4.3.0" date="2027-01-01" description="Escalation governance, error responses and tutorials">
+			<action type="update" dev="sagenschneider">The governance of an escalation handler decides whether governance continues: the same governance continues (so a transaction can still commit), otherwise it is disregarded before the handler runs (so the transaction is rolled back)</action>
+			<action type="update" dev="sagenschneider">Headers added by interceptors, such as for CORS, are kept on the error sent for an unhandled exception</action>
+			<action type="update" dev="sagenschneider">A request with invalid JSON is sent an error with the line and column of the problem, rather than an empty 400</action>
+			<action type="add" dev="sagenschneider">Dependencies of an object can be qualified by YAML, such as for an application with two databases</action>
+			<action type="add" dev="sagenschneider">OpenAPI includes info (openapi.title, openapi.version and openapi.description) and the details of @Operation</action>
+			<action type="add" dev="sagenschneider">Tutorials to cover building an application with OfficeFloor alone</action>
+			<action type="fix" dev="sagenschneider">Global escalation handlers can be governed</action>
+			<action type="fix" dev="sagenschneider">OpenAPI documents every response of a function, with its content types</action>
+			<action type="fix" dev="sagenschneider">Objects annotated with @HttpRequestStateful can be injected</action>
+			<action type="fix" dev="sagenschneider">HTTP header parameter names match ignoring case</action>
+		</release>
 		<release version="4.2.0" date="2026-12-28" description="Framework review of security, correctness and performance">
 			<action type="update" dev="sagenschneider">A path parameter matches only the one segment of the path, with {name+} matching the rest of the path</action>
 			<action type="update" dev="sagenschneider">Unknown, misspelt, duplicate and empty YAML configuration is reported, rather than ignored</action>

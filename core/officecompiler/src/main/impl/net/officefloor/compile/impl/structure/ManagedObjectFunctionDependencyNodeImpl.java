@@ -35,6 +35,7 @@ import net.officefloor.compile.managedobject.ManagedObjectType;
 import net.officefloor.compile.object.DependentObjectType;
 import net.officefloor.compile.object.ObjectDependencyType;
 import net.officefloor.compile.spi.managedobject.ManagedObjectDependency;
+import net.officefloor.frame.api.managedobject.source.ManagedObjectSource;
 
 /**
  * {@link ManagedObjectFunctionDependencyNode} implementation.
@@ -57,6 +58,11 @@ public class ManagedObjectFunctionDependencyNodeImpl implements ManagedObjectFun
 	 * {@link ManagedObjectSourceNode} for this {@link ManagedObjectDependencyNode}.
 	 */
 	private final ManagedObjectSourceNode managedObjectSource;
+
+	/**
+	 * Qualifier overriding that of the {@link ManagedObjectSource}.
+	 */
+	private String overrideQualifier = null;
 
 	/**
 	 * Initialised state.
@@ -122,6 +128,11 @@ public class ManagedObjectFunctionDependencyNodeImpl implements ManagedObjectFun
 		this.state = NodeUtil.initialise(this, this.context, this.state, () -> new InitialisedState());
 	}
 
+	@Override
+	public String getOverrideQualifier() {
+		return this.overrideQualifier;
+	}
+
 	/*
 	 * ==================== ManagedObjectDependency ============================
 	 */
@@ -133,8 +144,7 @@ public class ManagedObjectFunctionDependencyNodeImpl implements ManagedObjectFun
 
 	@Override
 	public void setOverrideQualifier(String qualifier) {
-		// TODO implement setOverrideQualifier
-		throw new UnsupportedOperationException("TODO implement setOverrideQualifier");
+		this.overrideQualifier = qualifier;
 	}
 
 	@Override
@@ -171,7 +181,8 @@ public class ManagedObjectFunctionDependencyNodeImpl implements ManagedObjectFun
 
 		// Obtain the type information
 		Class<?> dependencyType = functionDependency.getFunctionObjectType();
-		String typeQualifier = null;
+		String typeQualifier = (this.overrideQualifier != null) ? this.overrideQualifier
+				: functionDependency.getFunctionObjectTypeQualifier();
 
 		// Obtain dependent object
 		DependentObjectNode dependentObjectNode = LinkUtil.retrieveFurtherestTarget(this, DependentObjectNode.class,

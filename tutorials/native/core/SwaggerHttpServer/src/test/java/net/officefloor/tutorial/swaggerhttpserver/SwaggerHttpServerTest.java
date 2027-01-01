@@ -1,12 +1,16 @@
 package net.officefloor.tutorial.swaggerhttpserver;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 import io.swagger.v3.core.util.Json;
 import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.Operation;
 import net.officefloor.OfficeFloorMain;
 import net.officefloor.server.http.HttpMethod;
 import net.officefloor.server.http.HttpStatus;
@@ -27,7 +31,35 @@ public class SwaggerHttpServerTest {
 	public void openApiJson() throws Exception {
 		String body = this.server.send(MockWoofServer.mockRequest("/openapi.json")).getEntity(null);
 		OpenAPI openApi = Json.mapper().readValue(body, OpenAPI.class);
-		assertEquals(4, openApi.getPaths().size(), "Incorrect number of paths");
+		assertEquals(5, openApi.getPaths().size(), "Incorrect number of paths");
+	}
+
+	// START SNIPPET: tutorial
+	@Test
+	public void documented() throws Exception {
+		String body = this.server.send(MockWoofServer.mockRequest("/openapi.json")).getEntity(null);
+		OpenAPI openApi = Json.mapper().readValue(body, OpenAPI.class);
+		assertEquals("Messages", openApi.getInfo().getTitle());
+		assertEquals("1.0", openApi.getInfo().getVersion());
+
+		// Details of the operation
+		Operation update = openApi.getPaths().get("/messages/{id}").getPut();
+		assertEquals("Update the message", update.getSummary());
+		assertEquals("Number of the message", update.getParameters().get(0).getDescription());
+		assertEquals(Set.of("200", "404", "500"), update.getResponses().keySet());
+
+		// Only the secure operation requires security
+		assertNull(update.getSecurity());
+		assertEquals(Set.of("Basic"), openApi.getPaths().get("/secure").getGet().getSecurity().get(0).keySet());
+	}
+	// END SNIPPET: tutorial
+
+	@Test
+	public void update() {
+		this.server.send(MockWoofServer.mockJsonRequest(HttpMethod.PUT, "/messages/1", new Request(5))).assertJson(200,
+				new Response("UPDATED 5"));
+		this.server.send(MockWoofServer.mockJsonRequest(HttpMethod.PUT, "/messages/2", new Request(5))).assertJson(404,
+				new ErrorResponse("No such message"));
 	}
 
 	@Test

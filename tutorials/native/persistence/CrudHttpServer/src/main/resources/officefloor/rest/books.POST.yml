@@ -1,0 +1,16 @@
+validate:
+  class: net.officefloor.tutorial.crudhttpserver.ValidateBook
+  next: build
+
+build:
+  class: net.officefloor.tutorial.crudhttpserver.BuildBook
+  next: save
+
+save:
+  class: net.officefloor.tutorial.crudhttpserver.SaveBook
+  govern: [ transaction ]
+  next: respond
+
+respond:
+  class: net.officefloor.tutorial.crudhttpserver.RespondWithBookCreated
+  govern: [ transaction ]

@@ -39,6 +39,7 @@ import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.PathItem;
 import io.swagger.v3.oas.models.Paths;
+import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.parameters.Parameter;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
@@ -83,6 +84,31 @@ public class OpenApiWoofExtensionService implements WoofExtensionService, WoofEx
 	 * environments to be configured differently.
 	 */
 	public static final String PROPERTY_DISABLE_OPEN_API = "openapi.disable";
+
+	/**
+	 * {@link Property} name for the title of the application.
+	 */
+	public static final String PROPERTY_TITLE = "openapi.title";
+
+	/**
+	 * Default title (as OpenAPI requires a title).
+	 */
+	public static final String DEFAULT_TITLE = "OpenAPI definition";
+
+	/**
+	 * {@link Property} name for the version of the application.
+	 */
+	public static final String PROPERTY_VERSION = "openapi.version";
+
+	/**
+	 * Default version (as OpenAPI requires a version).
+	 */
+	public static final String DEFAULT_VERSION = "v0";
+
+	/**
+	 * {@link Property} name for the optional description of the application.
+	 */
+	public static final String PROPERTY_DESCRIPTION = "openapi.description";
 
 	/**
 	 * {@link Property} name for the OpenAPI JSON path.
@@ -158,6 +184,9 @@ public class OpenApiWoofExtensionService implements WoofExtensionService, WoofEx
 		OpenAPI openApi = new OpenAPI();
 		Paths paths = new Paths();
 		openApi.setPaths(paths);
+		openApi.setInfo(new Info().title(officeContext.getProperty(PROPERTY_TITLE, DEFAULT_TITLE))
+				.version(officeContext.getProperty(PROPERTY_VERSION, DEFAULT_VERSION))
+				.description(officeContext.getProperty(PROPERTY_DESCRIPTION, null)));
 
 		// Build the Open API
 		openApiArchitect.buildOpenApi(openApi, SELF_REGISTERED_PATHS);

@@ -1,0 +1,113 @@
+~~~
+~~ #%L
+~~ Qualifier HTTP Server Tutorial
+~~ %%
+~~ Copyright (C) 2005 - 2027 Daniel Sagenschneider
+~~ %%
+~~ Licensed under the Apache License, Version 2.0 (the "License");
+~~ you may not use this file except in compliance with the License.
+~~ You may obtain a copy of the License at
+~~ 
+~~      http://www.apache.org/licenses/LICENSE-2.0
+~~ 
+~~ Unless required by applicable law or agreed to in writing, software
+~~ distributed under the License is distributed on an "AS IS" BASIS,
+~~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+~~ See the License for the specific language governing permissions and
+~~ limitations under the License.
+~~ #L%
+~~~
+
+                                               -----------------------
+                                               Qualifier Tutorial
+                                               -----------------------
+                                                Daniel Sagenschneider
+                                               -----------------------
+
+Qualifier Tutorial
+
+  This tutorial demonstrates choosing between dependencies of the same type.
+
+  Dependencies are injected by their type.  This is not enough when an application has two of the same type.  The example used in this tutorial has two databases, one for the shop and one for its archive.
+
+  Without a qualifier, this application does not start.  OfficeFloor does not guess which one is wanted.
+
+  {{{https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/persistence/QualifierHttpServer}Tutorial Source}}
+
+
+
+*Qualifying by name
+
+  The name of the file in <<<officefloor/objects/>>> is the qualifier.  The following is <<<shop.yml>>>:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/objects/shop.yml|ignoreDownloadError=false}
+
+  It is injected by <<<@Qualified("shop")>>>.
+
+
+
+*Qualifying by annotation
+
+  Misspelling a name is only found when the application starts.  An annotation is checked by the compiler:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/qualifierhttpserver/Archive.java|ignoreDownloadError=false}
+
+  The full name of the annotation is the <<<qualifier>>>:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/objects/ArchiveDataSource.yml|ignoreDownloadError=false}
+
+
+
+*Using the qualifiers
+
+  Qualifiers can be on the fields of an object:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/qualifierhttpserver/PurchaseRepository.java|ignoreDownloadError=false}
+
+  They can also be on the parameters of a function:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/qualifierhttpserver/NameDatabases.java|ignoreDownloadError=false}
+
+
+
+*Qualifying the dependencies of an object
+
+  The <<<Connection>>> is provided by OfficeFloor, so there is no code to annotate with which <<<DataSource>>> it is to use.  This is configured by <<<dependencies>>>, with the type of the dependency and its qualifier.  The following is <<<ShopConnection.yml>>>:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/objects/ShopConnection.yml|ignoreDownloadError=false}
+
+  The first <<<qualifier>>> is the name the <<<Connection>>> is injected by.  The second is the <<<DataSource>>> it uses.  Likewise for the archive:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/objects/ArchiveConnection.yml|ignoreDownloadError=false}
+
+  An <<<EntityManager>>> is configured the same.
+
+
+
+*Transaction over both
+
+  Each function uses one of the connections:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/qualifierhttpserver/AddToArchive.java|ignoreDownloadError=false}
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/qualifierhttpserver/AddToShop.java|ignoreDownloadError=false}
+
+  The transaction governs every <<<Connection>>> used within it:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/rest/purchases.POST.yml|ignoreDownloadError=false}
+
+  Should either function fail, the changes to both databases are undone.
+
+  Once the functions are successful, each database is committed one after the other.  Should the second commit then fail, such as from losing the connection, the first is already committed.  Keep changes that must never be separated in the one database.
+
+
+
+*Unit Test
+
+%{snippet|id=tutorial|file=${basedir}/src/test/java/net/officefloor/tutorial/qualifierhttpserver/QualifierHttpServerTest.java|ignoreDownloadError=false}
+
+
+
+Next
+
+  Return to the {{{../../../index.html}tutorials}}.

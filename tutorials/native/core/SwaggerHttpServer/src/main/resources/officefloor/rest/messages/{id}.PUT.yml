@@ -1,0 +1,2 @@
+update:
+  class: net.officefloor.tutorial.swaggerhttpserver.UpdateMessage

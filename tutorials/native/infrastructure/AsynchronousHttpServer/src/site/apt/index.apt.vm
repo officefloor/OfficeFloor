@@ -1,0 +1,91 @@
+~~~
+~~ #%L
+~~ Asynchronous HTTP Server Tutorial
+~~ %%
+~~ Copyright (C) 2005 - 2027 Daniel Sagenschneider
+~~ %%
+~~ Licensed under the Apache License, Version 2.0 (the "License");
+~~ you may not use this file except in compliance with the License.
+~~ You may obtain a copy of the License at
+~~ 
+~~      http://www.apache.org/licenses/LICENSE-2.0
+~~ 
+~~ Unless required by applicable law or agreed to in writing, software
+~~ distributed under the License is distributed on an "AS IS" BASIS,
+~~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+~~ See the License for the specific language governing permissions and
+~~ limitations under the License.
+~~ #L%
+~~~
+
+                                               -----------------------
+                                               Asynchronous Tutorial
+                                               -----------------------
+                                                Daniel Sagenschneider
+                                               -----------------------
+
+Asynchronous Tutorial
+
+  This tutorial demonstrates calling another service without holding a thread while waiting for it.
+
+  The example used in this tutorial obtains the weather forecast from another service.
+
+  {{{https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/infrastructure/AsynchronousHttpServer}Tutorial Source}}
+
+
+
+*Endpoint
+
+  The endpoint is the same as for any other functions.  Nothing in it says that <<<fetch>>> is asynchronous.
+
+%{snippet|file=${basedir}/target/site-snippets/forecast/city.GET.yml|ignoreDownloadError=false}
+
+
+
+*Asynchronous function
+
+  A function becomes asynchronous by having an {{{/apidocs/net/officefloor/frame/api/function/AsynchronousFlow.html}AsynchronousFlow}} parameter:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/asynchronoushttpserver/FetchForecast.java|ignoreDownloadError=false}
+
+  The function returns straight away, and its thread goes on to other work.  The <<<next>>> function is not run until <<<complete>>> is called.
+
+  The logic given to <<<complete>>> is run safely with the request, even though the response arrives on another thread.  Only within it:
+
+   * set variables, or change other objects of the request
+
+   * throw exceptions, which are handled as if thrown by the function.  The function must still declare them in its <<<throws>>>.
+
+  Always call <<<complete>>>, including on failure.  Otherwise, the request waits until OfficeFloor times it out with an <<<AsynchronousFlowTimedOutEscalation>>>.  Also give the call its own timeout, as above.
+
+
+
+*Following function
+
+  The next function has the value, and does not know how it was obtained:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/asynchronoushttpserver/RespondWithForecast.java|ignoreDownloadError=false}
+
+
+
+*When to use
+
+  Use this for clients that are already asynchronous, such as the <<<HttpClient>>> of Java.  For clients that wait for their response, such as JDBC, use {{{../TeamHttpServer/index.html}Thread Injection}} to run them on their own threads.
+
+
+
+*Unit Test
+
+  The <<<forecastService>>> is a small server within the test.  The location of the service is overridden by the property:
+
+%{snippet|id=tutorial|file=${basedir}/src/test/java/net/officefloor/tutorial/asynchronoushttpserver/AsynchronousHttpServerTest.java|ignoreDownloadError=false}
+
+  The following sends all requests from the one thread, while the other service does not respond.  Were the thread held, it would not get past the first request.
+
+%{snippet|id=threads|file=${basedir}/src/test/java/net/officefloor/tutorial/asynchronoushttpserver/AsynchronousHttpServerTest.java|ignoreDownloadError=false}
+
+
+
+Next
+
+  Return to the {{{../../../index.html}tutorials}}.

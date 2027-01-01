@@ -127,6 +127,42 @@ public class DefaultJsonTest extends OfficeFrameTestCase {
 	}
 
 	/**
+	 * Ensure describes where the JSON is invalid.
+	 */
+	public void testDescribeInvalidJson() throws Exception {
+
+		// Configure the server
+		this.compile.web((context) -> {
+			context.link(false, "POST", "/path", MockJacksonJson.class);
+		});
+		this.officeFloor = this.compile.compileAndOpenOfficeFloor();
+
+		// Ensure describes in JSON
+		this.doInvalidJsonTest("{\n  \"input\": SECRET_VALUE }", null, "application/json",
+				"{\"error\":\"Invalid JSON at line 2, column [0-9]+\"}");
+		this.doInvalidJsonTest("{\n\n  \"input\": { \"a\": 1 } }", "application/json", "application/json",
+				"{\"error\":\"JSON does not match the expected format at line 3, column [0-9]+\"}");
+		this.doInvalidJsonTest("", null, "application/json", "{\"error\":\".+\"}");
+
+		// Ensure still describes if JSON not accepted
+		this.doInvalidJsonTest("not json", "text/plain", "text/plain", "Invalid JSON at line 1, column [0-9]+");
+	}
+
+	private void doInvalidJsonTest(String entity, String accept, String expectedContentType, String expectedEntity) {
+		MockHttpRequestBuilder request = MockHttpServer.mockRequest("/path").method(HttpMethod.POST)
+				.header("Content-Type", "application/json").entity(entity);
+		if (accept != null) {
+			request.header("Accept", accept);
+		}
+		MockHttpResponse response = this.server.send(request);
+		assertEquals("Should be bad request", 400, response.getStatus().getStatusCode());
+		String body = response.getEntity(null);
+		assertTrue("Incorrect body: " + body, body.matches(expectedEntity.replace("{", "\\{").replace("}", "\\}")));
+		assertEquals("Incorrect content type", expectedContentType,
+				response.getHeader("content-type").getValue().split(";")[0]);
+	}
+
+	/**
 	 * Ensure can decorate the {@link ObjectMapper}.
 	 */
 	public void testJacksonDecorateRequest() throws Exception {

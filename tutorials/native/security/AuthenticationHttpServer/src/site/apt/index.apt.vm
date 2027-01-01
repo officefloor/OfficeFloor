@@ -112,4 +112,4 @@ Authentication Tutorial
 
 Next
 
-  The {{{../JwtHttpServer/index.html}next tutorial}} covers JWT security — a single-server application with combined JWT security and authority.
+  The {{{../RoleHttpServer/index.html}next tutorial}} covers restricting endpoints by the roles of the user.

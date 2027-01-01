@@ -1,0 +1,11 @@
+database:
+  class: net.officefloor.tutorial.healthhttpserver.CheckDatabase
+  next: respond
+  escalations:
+    java.sql.SQLException: down
+
+respond:
+  class: net.officefloor.tutorial.healthhttpserver.RespondWithUp
+
+down:
+  class: net.officefloor.tutorial.healthhttpserver.RespondWithDown

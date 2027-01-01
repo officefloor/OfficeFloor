@@ -1,0 +1,6 @@
+count:
+  class: net.officefloor.tutorial.statehttpserver.CountVisit
+  next: respond
+
+respond:
+  class: net.officefloor.tutorial.statehttpserver.RespondWithVisits

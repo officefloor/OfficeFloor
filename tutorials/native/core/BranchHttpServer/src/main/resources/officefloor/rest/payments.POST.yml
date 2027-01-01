@@ -1,0 +1,7 @@
+place:
+  class: net.officefloor.tutorial.branchhttpserver.PlaceOrder
+  outputs:
+    payment: takePayment
+
+takePayment:
+  class: net.officefloor.tutorial.branchhttpserver.TakePayment

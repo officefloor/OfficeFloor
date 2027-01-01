@@ -18,5 +18,10 @@
 		<module>StartBeforeHttpServer</module>
 		<module>ActivityHttpServer</module>
 		<module>TestHttpServer</module>
+		<module>SupplierHttpServer</module>
+		<module>AsynchronousHttpServer</module>
+		<module>CorsHttpServer</module>
+		<module>HealthHttpServer</module>
+		<module>BackgroundHttpServer</module>
 	</modules>
 </project>

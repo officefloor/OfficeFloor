@@ -1,0 +1,2 @@
+search:
+  class: net.officefloor.tutorial.inputhttpserver.SearchProducts

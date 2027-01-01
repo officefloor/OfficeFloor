@@ -20,5 +20,6 @@
 		<module>SessionHttpServer</module>
 		<module>SecureLinkHttpServer</module>
 		<module>SecurePageHttpServer</module>
+		<module>RoleHttpServer</module>
 	</modules>
 </project>
