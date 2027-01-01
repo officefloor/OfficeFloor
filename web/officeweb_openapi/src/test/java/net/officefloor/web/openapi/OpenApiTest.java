@@ -437,6 +437,42 @@ public class OpenApiTest extends OfficeFrameTestCase {
 	}
 
 	/**
+	 * Ensure includes each {@link ApiResponse} of a function.
+	 */
+	public void testResponseMultiple() {
+		this.doOpenApiTest((context) -> context.link(false, "/path", MultipleResponseService.class));
+	}
+
+	public static class OtherResponse {
+		public String getError() {
+			return "MOCK";
+		}
+	}
+
+	public static class MultipleResponseService {
+		public void service(ObjectResponse<Response> success,
+				@HttpResponse(status = 402) ObjectResponse<OtherResponse> failure) {
+			// no operation
+		}
+	}
+
+	/**
+	 * Ensure includes each content type of the {@link ApiResponse}.
+	 */
+	public void testResponseMultipleContentTypes() {
+		this.doOpenApiTest((context) -> {
+			context.link(false, "/path", ResponseService.class);
+			context.getWebArchitect().addHttpObjectResponder(new MockHttpObjectResponderFactory<>());
+			context.getWebArchitect().addHttpObjectResponder(new MockHttpObjectResponderFactory<>() {
+				@Override
+				public String getContentType() {
+					return "mock/other";
+				}
+			});
+		});
+	}
+
+	/**
 	 * Ensure handle alternate {@link ApiResponse} format.
 	 */
 	public void testResponseAlternateContentType() {

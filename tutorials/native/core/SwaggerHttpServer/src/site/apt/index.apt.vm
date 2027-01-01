@@ -83,7 +83,7 @@ OpenAPI / Swagger Tutorial
 
   Security is also documented for the endpoints requiring it, whether by <<<HttpAccessControl>>>, <<<@HttpAccess>>> or the YAML configuration.
 
-  Only the first <<<ObjectResponse>>> parameter of a function is documented.  To have every status documented, respond with each from its own function.  A response sent by <<<ServerHttpConnection>>> or <<<HttpException>>> is not documented, as its details are only known when run.
+  A function may have many <<<ObjectResponse>>> parameters, such as for different statuses, and each is documented.  A response sent by <<<ServerHttpConnection>>> or <<<HttpException>>> is not documented, as its details are only known when run.
 
 
 *Customising OpenAPI
