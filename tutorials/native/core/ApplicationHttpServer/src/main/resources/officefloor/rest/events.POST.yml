@@ -1,0 +1,21 @@
+composition:
+  security:
+    Basic:
+      any-role: [ organiser ]
+
+validate:
+  class: net.officefloor.tutorial.applicationhttpserver.event.ValidateEvent
+  next: build
+
+build:
+  class: net.officefloor.tutorial.applicationhttpserver.event.BuildEvent
+  next: save
+
+save:
+  class: net.officefloor.tutorial.applicationhttpserver.event.SaveEvent
+  govern: [ transaction ]
+  next: respond
+
+respond:
+  class: net.officefloor.tutorial.applicationhttpserver.event.RespondWithEventCreated
+  govern: [ transaction ]

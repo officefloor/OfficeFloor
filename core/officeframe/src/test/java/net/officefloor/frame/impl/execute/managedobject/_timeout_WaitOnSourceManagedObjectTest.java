@@ -89,11 +89,12 @@ public class _timeout_WaitOnSourceManagedObjectTest {
 
 		// Time out the managed object (releasing all tasks)
 		// Note: large timeout as spawned threads may be slow to start
-		this.construct.adjustCurrentTimeMillis(100_000);
-		this.officeManager.runAssetChecks();
-
-		// Wait for all to fail time out
-		this.threading.waitForTrue(() -> numberOfFlows == work.failures.size());
+		// (repeated, as a function may only start waiting after the time is adjusted)
+		this.threading.waitForTrue(() -> {
+			this.construct.adjustCurrentTimeMillis(100_000);
+			this.officeManager.runAssetChecks();
+			return numberOfFlows == work.failures.size();
+		});
 
 		// Wait for completion
 		Throwable completionEscalation = failure.waitAndGet();

@@ -21,6 +21,22 @@ Key facts for reasoning about OfficeFloor:
 - [Tutorial series (website)](https://framework.officefloor.net/tutorials/index.html): Full narrated series; each tutorial is a complete runnable application.
 - [Tutorial index (markdown)](https://raw.githubusercontent.com/officefloor/OfficeFloor/master/docs/tutorials.md): Categorised list linking each tutorial's runnable source.
 - [REST tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/RestHttpServer): REST endpoints backed by JPA.
+- [CRUD tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/persistence/CrudHttpServer): Create, read, update and delete with JPA, using small functions again across the endpoints.
+- [Transactions tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/persistence/TransactionHttpServer): Commit or undo the changes of the functions of an endpoint.
+- [Error Responses tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/ErrorResponseHttpServer): Send every error in one consistent format, and choose which handler is used.
+- [Branching tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/BranchHttpServer): Choose which function is next with the outputs of a function.
+- [Governance tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/GovernanceHttpServer): Write your own governance, such as auditing, and place it around functions.
+- [Qualifiers tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/persistence/QualifierHttpServer): Choose between dependencies of the same type, such as two databases.
+- [Suppliers tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/infrastructure/SupplierHttpServer): Provide the objects of another library for dependency injection.
+- [Asynchronous tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/infrastructure/AsynchronousHttpServer): Call another service without holding a thread while waiting.
+- [CORS tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/infrastructure/CorsHttpServer): Intercept every request to allow web pages from other sites.
+- [Health Checks tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/infrastructure/HealthHttpServer): Provide health checks for the likes of Kubernetes and load balancers.
+- [Complete Application tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/ApplicationHttpServer): Bring CRUD, validation, errors, transactions, security, OpenAPI and tests together.
+- [Request Inputs tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/InputHttpServer): Obtain query parameters, headers, cookies and forms, including optional and invalid values.
+- [State tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/StateHttpServer): Keep objects for one request, the session of a user, or the whole application.
+- [Roles tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/security/RoleHttpServer): Restrict endpoints to users with a role.
+- [Background Work tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/infrastructure/BackgroundHttpServer): Run work regularly without a request, such as deleting expired data.
+- [OpenAPI tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/core/SwaggerHttpServer): Document the endpoints, including error responses and security.
 - [Testing tutorial](https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/infrastructure/TestHttpServer): Unit, system and integration testing.
 
 ## Reference

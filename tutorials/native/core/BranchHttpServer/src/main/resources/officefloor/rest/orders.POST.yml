@@ -1,0 +1,20 @@
+check:
+  class: net.officefloor.tutorial.branchhttpserver.CheckOrder
+  outputs:
+    approved: price
+    review: askManager
+    rejected: reject
+
+price:
+  class: net.officefloor.tutorial.branchhttpserver.PriceOrder
+  next: respond
+
+askManager:
+  class: net.officefloor.tutorial.branchhttpserver.AskManager
+  next: respond
+
+respond:
+  class: net.officefloor.tutorial.branchhttpserver.RespondWithOrder
+
+reject:
+  class: net.officefloor.tutorial.branchhttpserver.RejectOrder

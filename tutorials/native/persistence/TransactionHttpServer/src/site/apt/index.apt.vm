@@ -1,0 +1,116 @@
+~~~
+~~ #%L
+~~ Transaction HTTP Server Tutorial
+~~ %%
+~~ Copyright (C) 2005 - 2027 Daniel Sagenschneider
+~~ %%
+~~ Licensed under the Apache License, Version 2.0 (the "License");
+~~ you may not use this file except in compliance with the License.
+~~ You may obtain a copy of the License at
+~~ 
+~~      http://www.apache.org/licenses/LICENSE-2.0
+~~ 
+~~ Unless required by applicable law or agreed to in writing, software
+~~ distributed under the License is distributed on an "AS IS" BASIS,
+~~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+~~ See the License for the specific language governing permissions and
+~~ limitations under the License.
+~~ #L%
+~~~
+
+                                               -----------------------
+                                               Transaction Tutorial
+                                               -----------------------
+                                                Daniel Sagenschneider
+                                               -----------------------
+
+Transaction Tutorial
+
+  This tutorial demonstrates a transaction over the functions of a REST endpoint, and how an exception handler decides whether the changes are kept or undone.
+
+  The example used in this tutorial transfers money between accounts.  Money must never be taken from one account without arriving in the other.
+
+  {{{https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/persistence/TransactionHttpServer}Tutorial Source}}
+
+
+
+*Configuring the transaction
+
+  OfficeFloor provides transactions by {{{/apidocs/net/officefloor/frame/api/governance/Governance.html}Governance}}, which is context placed around functions.  Each governance is a file in the <<<officefloor/govern/>>> directory, with the file's name being the name of the governance.  The following is <<<transaction.yml>>>:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/govern/transaction.yml|ignoreDownloadError=false}
+
+  {{{/apidocs/net/officefloor/jdbc/JdbcTransactionGovernanceSource.html}JdbcTransactionGovernanceSource}} manages the transaction of the injected <<<Connection>>>.  The <<<Connection>>> is configured as per the {{{../DatabaseHttpServer/index.html}Database tutorial}}.
+
+  For JPA, use <<<net.officefloor.jpa.JpaTransactionGovernanceSource>>> in the same way to manage the transaction of the injected <<<EntityManager>>>.
+
+
+
+*Using the transaction
+
+  The endpoint lists the governance on every function to be within the transaction:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/rest/transfer.POST.yml|ignoreDownloadError=false}
+
+  The functions <<<checkPin>>>, <<<withdraw>>> and <<<deposit>>> are within the one transaction.  It is committed once the flow moves on to <<<transferred>>>, as that function does not list the governance.
+
+  The functions contain no transaction logic.  They only make their changes, or throw an exception.  For example, the following withdraws the money and then deposits it:
+
+%{snippet|id=withdraw|file=${basedir}/src/main/java/net/officefloor/tutorial/transactionhttpserver/TransferService.java|ignoreDownloadError=false}
+
+%{snippet|id=deposit|file=${basedir}/src/main/java/net/officefloor/tutorial/transactionhttpserver/TransferService.java|ignoreDownloadError=false}
+
+
+
+*Exception handler decides the transaction
+
+  When a function throws an exception, the <<<govern>>> of the handler decides what happens to the changes already made:
+
+   * handler does <<not>> list the governance: the transaction is rolled back before the handler is run
+
+   * handler lists the same governance: the transaction continues with the handler, and is committed once the handler completes
+
+  This is the same for a handler within the endpoint's file and a global handler in the <<<officefloor/escalation/>>> directory.  The transfer has one of each:
+
+*------------------------------+-------------------+----------------------+--------------------------------+
+|| Problem                     || Handler          || Lists transaction   || Result
+*------------------------------+-------------------+----------------------+--------------------------------+
+| Not enough money             | Endpoint          | Yes                  | Count of declined is kept
+*------------------------------+-------------------+----------------------+--------------------------------+
+| Receiving account is closed  | Endpoint          | No                   | Withdrawal is undone
+*------------------------------+-------------------+----------------------+--------------------------------+
+| Incorrect PIN                | Global            | Yes                  | Count of failed PINs is kept
+*------------------------------+-------------------+----------------------+--------------------------------+
+| No such account              | Global            | No                   | Withdrawal is undone
+*------------------------------+-------------------+----------------------+--------------------------------+
+
+  The handlers for the endpoint are as follows.  They also contain no transaction logic.
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/transactionhttpserver/TransferExceptionHandler.java|ignoreDownloadError=false}
+
+
+**Global handlers
+
+  The count of failed PINs must be kept, even though the transfer fails.  Therefore, its handler lists the transaction:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/escalation/net.officefloor.tutorial.transactionhttpserver.IncorrectPinException.yml|ignoreDownloadError=false}
+
+  When there is no such account to receive the money, the withdrawal must be undone.  Therefore, its handler does not:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/escalation/net.officefloor.tutorial.transactionhttpserver.AccountNotFoundException.yml|ignoreDownloadError=false}
+
+  Take care in listing a transaction on a global handler, as it handles the exception from every endpoint.  It keeps whatever changes were made before the exception, even if they are only part of the work.  It is safe for the incorrect PIN, as the PIN is checked before any money is moved.  If unsure, do not list the transaction.
+
+
+
+*Unit Test
+
+  The unit test checks the accounts after a successful transfer, and after each problem:
+
+%{snippet|id=tutorial|file=${basedir}/src/test/java/net/officefloor/tutorial/transactionhttpserver/TransactionHttpServerTest.java|ignoreDownloadError=false}
+
+
+
+Next
+
+  The {{{../FlywayHttpServer/index.html}next tutorial}} covers migrating the database on application start up.

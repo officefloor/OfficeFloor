@@ -1,0 +1,2 @@
+respond:
+  class: net.officefloor.tutorial.rolehttpserver.RespondWithHours

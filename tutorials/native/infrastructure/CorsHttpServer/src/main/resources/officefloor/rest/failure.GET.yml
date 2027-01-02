@@ -1,0 +1,2 @@
+fail:
+  class: net.officefloor.tutorial.corshttpserver.Fail

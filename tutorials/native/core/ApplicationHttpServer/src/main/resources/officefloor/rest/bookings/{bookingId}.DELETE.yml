@@ -1,0 +1,21 @@
+identify:
+  class: net.officefloor.tutorial.applicationhttpserver.user.IdentifyGuest
+  next: load
+
+load:
+  class: net.officefloor.tutorial.applicationhttpserver.booking.LoadBooking
+  govern: [ transaction ]
+  next: returnTickets
+
+returnTickets:
+  class: net.officefloor.tutorial.applicationhttpserver.booking.ReturnTickets
+  govern: [ transaction ]
+  next: delete
+
+delete:
+  class: net.officefloor.tutorial.applicationhttpserver.booking.DeleteBooking
+  govern: [ transaction ]
+  next: respond
+
+respond:
+  class: net.officefloor.tutorial.applicationhttpserver.RespondWithNoContent

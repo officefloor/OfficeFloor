@@ -1,0 +1,4 @@
+managed-object:
+  class: ${TestClass}$MockUnqualifiedDependency
+  dependencies:
+    ${TestClass}$MockQualifiedManagedObject:

@@ -1,0 +1,17 @@
+composition:
+  escalations:
+    net.officefloor.tutorial.errorresponsehttpserver.RoomTakenException: suggest
+
+validate:
+  class: net.officefloor.tutorial.errorresponsehttpserver.ValidateBooking
+  next: book
+
+book:
+  class: net.officefloor.tutorial.errorresponsehttpserver.BookRoom
+  next: respond
+
+respond:
+  class: net.officefloor.tutorial.errorresponsehttpserver.RespondWithBooked
+
+suggest:
+  class: net.officefloor.tutorial.errorresponsehttpserver.SuggestRoom

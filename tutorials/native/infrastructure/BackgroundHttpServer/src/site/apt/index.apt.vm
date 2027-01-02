@@ -1,0 +1,119 @@
+~~~
+~~ #%L
+~~ Background HTTP Server Tutorial
+~~ %%
+~~ Copyright (C) 2005 - 2027 Daniel Sagenschneider
+~~ %%
+~~ Licensed under the Apache License, Version 2.0 (the "License");
+~~ you may not use this file except in compliance with the License.
+~~ You may obtain a copy of the License at
+~~ 
+~~      http://www.apache.org/licenses/LICENSE-2.0
+~~ 
+~~ Unless required by applicable law or agreed to in writing, software
+~~ distributed under the License is distributed on an "AS IS" BASIS,
+~~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+~~ See the License for the specific language governing permissions and
+~~ limitations under the License.
+~~ #L%
+~~~
+
+                                               -----------------------
+                                               Background Tutorial
+                                               -----------------------
+                                                Daniel Sagenschneider
+                                               -----------------------
+
+Background Tutorial
+
+  This tutorial demonstrates work that runs regularly in the background, without a request.
+
+  The example used in this tutorial deletes expired vouchers each hour.
+
+  {{{https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/infrastructure/BackgroundHttpServer}Tutorial Source}}
+
+
+
+*How it works
+
+  OfficeFloor has no separate scheduler.  A <<<ManagedObjectSource>>> may start functions by itself, and <<<StatePoller>>> does so again after each interval.  It is what the JWT security uses to refresh its keys.
+
+  Each run is called a poll.  Its result is the state, which is kept for functions to use.  Here the state is the result of the last clean up:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/backgroundhttpserver/CleanUp.java|ignoreDownloadError=false}
+
+
+
+*Starting the work
+
+  The <<<ManagedObjectSource>>> has a flow, and creates the <<<StatePoller>>> to run it:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/backgroundhttpserver/CleanUpManagedObjectSource.java|ignoreDownloadError=false}
+
+  The first run is as the application starts, and requests wait until it is complete.  Keep it short.
+
+
+
+*Configuring the work
+
+  The <<<outputs>>> name the function the flow goes to, just as for a REST endpoint:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/objects/CleanUpSchedule.yml|ignoreDownloadError=false}
+
+  As the work is ordinary functions, it has dependency injection, <<<govern>>> and <<<next>>> like any other.  The <<<start-after>>> has the tables created before the first run.
+
+
+
+*The functions
+
+  The first function does the work:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/backgroundhttpserver/DeleteExpiredVouchers.java|ignoreDownloadError=false}
+
+  The last function provides the result, and when to run again:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/backgroundhttpserver/ScheduleNextCleanUp.java|ignoreDownloadError=false}
+
+  The next run is only scheduled once this one is complete, so two scheduled runs are never at the same time.  The interval is from the end of one to the start of the next.
+
+  Scheduling is its own function, after the function within the transaction.
+
+  Should a function fail, the failure is logged and the work is run again after the default interval of the <<<StatePoller>>>.
+
+
+
+*Using the result
+
+  The object of the <<<ManagedObjectSource>>> is dependency injected:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/backgroundhttpserver/CleanUpSchedule.java|ignoreDownloadError=false}
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/backgroundhttpserver/RespondWithCleanUp.java|ignoreDownloadError=false}
+
+  <<<poll>>> runs the work now, without changing when it is next scheduled.  It does not wait for the work:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/backgroundhttpserver/RunCleanUp.java|ignoreDownloadError=false}
+
+
+
+*More than one copy of the application
+
+  Each running copy of the application does the work.  This is fine for deleting, as the second finds nothing to delete.  For work that must happen only once, such as sending an email, have the function first claim the work in the database.
+
+
+
+*Unit Test
+
+  The following tests the run at start up, and running it now:
+
+%{snippet|id=tutorial|file=${basedir}/src/test/java/net/officefloor/tutorial/backgroundhttpserver/BackgroundHttpServerTest.java|ignoreDownloadError=false}
+
+  The interval is a property, so it is made short to test that the work is repeated:
+
+%{snippet|id=tutorial|file=${basedir}/src/test/java/net/officefloor/tutorial/backgroundhttpserver/RegularCleanUpTest.java|ignoreDownloadError=false}
+
+
+
+Next
+
+  The {{{../../native-core/ApplicationHttpServer/index.html}next tutorial}} brings the tutorials together in a complete application.

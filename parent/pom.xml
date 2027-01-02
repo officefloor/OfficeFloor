@@ -41,7 +41,7 @@
 		</developer>
 	</developers>
 	<properties>
-		<revision>4.2.0</revision>
+		<revision>4.3.0</revision>
 		<!-- Version of OfficeFloor (resolved on publishing, so OfficeSpring and OfficeExtras can version separately) -->
 		<officefloor.version>${revision}</officefloor.version>
 		<ant-version>1.10.17</ant-version>
@@ -100,7 +100,6 @@
 		<wagon-ssh-version>3.5.3</wagon-ssh-version>
 		<zio-version>2.1.26</zio-version>
 		<flyway-version>13.12.2</flyway-version>
-		<httpcore5-version>5.4.2</httpcore5-version>
 	</properties>
 	<build>
 		<extensions>

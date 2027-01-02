@@ -1,0 +1,5 @@
+managed-object:
+  class: ${TestClass}$MockUnqualifiedDependency
+  dependencies:
+    java.sql.Connection:
+      qualifier: qualified-two

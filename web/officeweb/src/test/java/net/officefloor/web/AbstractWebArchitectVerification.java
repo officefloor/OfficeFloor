@@ -451,6 +451,34 @@ public abstract class AbstractWebArchitectVerification {
         response.assertResponse(200, "Value=value");
     }
 
+    /**
+     * Ensure {@link HttpHeader} name is case insensitive (HTTP/2 sends lower case
+     * names).
+     */
+    @Test
+    public void headerValueCaseInsensitive() throws Exception {
+        MockHttpResponse response = this.service("GET", "/path", MockMixedCaseHeaderValue.class,
+                this.mockRequest("/path").header("x-test", "lower"));
+        response.assertResponse(200, "Value=lower");
+    }
+
+    public static class MockMixedCaseHeaderValue {
+        public void service(@HttpHeaderParameter("X-Test") String param, ServerHttpConnection connection)
+                throws IOException {
+            connection.getResponse().getEntityWriter().write("Value=" + param);
+        }
+    }
+
+    /**
+     * Ensure query parameter name is case sensitive.
+     */
+    @Test
+    public void queryValueCaseSensitive() throws Exception {
+        MockHttpResponse response = this.service("GET", "/path", MockQueryValue.class,
+                this.mockRequest("/path?PARAM=value"));
+        response.assertResponse(200, "Value=null");
+    }
+
     public static class MockHeaderValue {
         public void service(@HttpHeaderParameter("x-test") String param, ServerHttpConnection connection)
                 throws IOException {
@@ -1370,6 +1398,84 @@ public abstract class AbstractWebArchitectVerification {
     }
 
     /**
+     * Ensure can store state within {@link HttpRequestState}.
+     */
+    @Test
+    public void requestStateful() throws Exception {
+
+        // Configure the server
+        this.compile.web((context) -> context.link(false, "/path", MockRequestStateful.class));
+        this.officeFloor = this.compile.compileAndOpenOfficeFloor();
+
+        // Ensure same object across functions, with new object for each request
+        for (int i = 0; i < 2; i++) {
+            MockHttpResponse response = this.server.send(this.mockRequest("/path"));
+            response.assertResponse(200, "state=null,one");
+        }
+    }
+
+    @HttpRequestStateful
+    public static class RequestObject implements Serializable {
+        private static final long serialVersionUID = 1L;
+
+        private String value = null;
+    }
+
+    public static class MockRequestStateful {
+        @Next("write")
+        public void service(RequestObject object) {
+            object.value = object.value + ",one";
+        }
+
+        public void write(RequestObject object, ServerHttpConnection connection) throws IOException {
+            connection.getResponse().getEntityWriter().write("state=" + object.value);
+        }
+    }
+
+    /**
+     * Ensure {@link HttpRequestStateful} object still has {@link HttpParameters}
+     * loaded.
+     */
+    @Test
+    public void requestStatefulWithParameters() throws Exception {
+        MockHttpResponse response = this.service("GET", "/path", MockRequestStatefulParameters.class,
+                this.mockRequest("/path?param=value"));
+        response.assertResponse(200, "first=value, second=value");
+    }
+
+    @HttpRequestStateful
+    @HttpParameters
+    public static class StatefulThenParameters implements Serializable {
+        private static final long serialVersionUID = 1L;
+
+        private String param;
+
+        public void setParam(String param) {
+            this.param = param;
+        }
+    }
+
+    @HttpParameters
+    @HttpRequestStateful("bound")
+    public static class ParametersThenStateful implements Serializable {
+        private static final long serialVersionUID = 1L;
+
+        private String param;
+
+        public void setParam(String param) {
+            this.param = param;
+        }
+    }
+
+    public static class MockRequestStatefulParameters {
+        public void service(StatefulThenParameters first, ParametersThenStateful second,
+                ServerHttpConnection connection) throws IOException {
+            connection.getResponse().getEntityWriter()
+                    .write("first=" + first.param + ", second=" + second.param);
+        }
+    }
+
+    /**
      * Ensure can store state within {@link HttpSession}.
      */
     @Test
@@ -1688,6 +1794,48 @@ public abstract class AbstractWebArchitectVerification {
         @Next("service")
         public void intercept(ServerHttpConnection connection) throws IOException {
             connection.getResponse().getEntityWriter().write("intercepted ");
+        }
+    }
+
+    /**
+     * Ensure the {@link HttpHeader} instances of the interceptor are on errors
+     * (such as for CORS), but not those of the servicing that failed.
+     */
+    @Test
+    public void interceptHeadersOnError() throws Exception {
+
+        // Configure the server
+        this.compile.web((context) -> {
+            context.link(false, "/path", MockFailWithHeader.class);
+            OfficeSection intercept = context.addSection("INTERCEPT", MockHeaderIntercept.class);
+            context.getWebArchitect().intercept(intercept.getOfficeSectionInput("intercept"),
+                    intercept.getOfficeSectionOutput("service"));
+        });
+        this.officeFloor = this.compile.compileAndOpenOfficeFloor();
+
+        // Ensure on failure of servicing
+        MockHttpResponse response = this.server.send(this.mockRequest("/path"));
+        assertEquals(500, response.getStatus().getStatusCode(), "Should fail");
+        response.assertHeader("intercept", "value");
+        assertNull(response.getHeader("service"), "Should clear header of failed servicing");
+
+        // Ensure on not found
+        response = this.server.send(this.mockRequest("/missing"));
+        assertEquals(404, response.getStatus().getStatusCode(), "Should not be found");
+        response.assertHeader("intercept", "value");
+    }
+
+    public static class MockHeaderIntercept {
+        @Next("service")
+        public void intercept(ServerHttpConnection connection) {
+            connection.getResponse().getHeaders().addHeader("intercept", "value");
+        }
+    }
+
+    public static class MockFailWithHeader {
+        public void service(ServerHttpConnection connection) throws Exception {
+            connection.getResponse().getHeaders().addHeader("service", "value");
+            throw new Exception("TEST");
         }
     }
 

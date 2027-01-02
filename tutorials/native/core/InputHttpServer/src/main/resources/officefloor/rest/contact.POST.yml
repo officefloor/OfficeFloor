@@ -1,0 +1,2 @@
+receive:
+  class: net.officefloor.tutorial.inputhttpserver.ReceiveContact

@@ -36,6 +36,7 @@ import net.officefloor.frame.api.team.Team;
 import net.officefloor.frame.api.team.source.TeamSourceContext;
 import net.officefloor.frame.api.team.source.impl.AbstractTeamSource;
 import net.officefloor.frame.internal.structure.ManagedObjectScope;
+import net.officefloor.plugin.governance.clazz.Disregard;
 import net.officefloor.plugin.governance.clazz.Enforce;
 import net.officefloor.plugin.governance.clazz.Govern;
 import net.officefloor.plugin.managedobject.clazz.ClassManagedObjectSource;
@@ -50,6 +51,10 @@ import org.apache.http.impl.client.CloseableHttpClient;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -311,6 +316,71 @@ public class WoofCompositionTest {
         }
         @Enforce
         public void enforce() {}
+    }
+
+    /**
+     * Verifies that an escalation handler listing the governance continues it, so the governance is enforced
+     * once the handler completes.
+     */
+    @Test
+    public void escalationHandlerContinuesGovernance() throws Exception {
+        EscalationGovernance.events.clear();
+        this.doTest("/governedEscalation", "\"GOVERNED\"", null);
+        assertEquals(Arrays.asList("service", "handle", "enforce"), EscalationGovernance.events, "Should continue governance");
+    }
+
+    /**
+     * Verifies that governance is disregarded before an escalation handler that does not list the governance.
+     */
+    @Test
+    public void escalationHandlerWithoutGovernance() throws Exception {
+        EscalationGovernance.events.clear();
+        this.doTest("/ungovernedEscalation", "\"UNGOVERNED\"", null);
+        assertEquals(Arrays.asList("service", "disregard", "handle"), EscalationGovernance.events, "Should disregard governance before handler");
+    }
+
+    public static class GovernedException extends Exception {
+        private static final long serialVersionUID = 1L;
+    }
+
+    public static class UngovernedException extends Exception {
+        private static final long serialVersionUID = 1L;
+    }
+
+    public static class GovernedEscalationService {
+        public void governed(MockObject managedObject) throws GovernedException {
+            EscalationGovernance.events.add("service");
+            throw new GovernedException();
+        }
+        public void ungoverned(MockObject managedObject) throws UngovernedException {
+            EscalationGovernance.events.add("service");
+            throw new UngovernedException();
+        }
+    }
+
+    public static class GovernedEscalationHandler {
+        public void governed(@Parameter GovernedException escalation, MockObject managedObject, ObjectResponse<String> response) {
+            EscalationGovernance.events.add("handle");
+            response.send("GOVERNED");
+        }
+        public void ungoverned(@Parameter UngovernedException escalation, MockObject managedObject, ObjectResponse<String> response) {
+            EscalationGovernance.events.add("handle");
+            response.send("UNGOVERNED");
+        }
+    }
+
+    public static class EscalationGovernance {
+        private static final List<String> events = Collections.synchronizedList(new ArrayList<>());
+        @Govern
+        public void govern(MockObject managedObject) {}
+        @Enforce
+        public void enforce() {
+            events.add("enforce");
+        }
+        @Disregard
+        public void disregard() {
+            events.add("disregard");
+        }
     }
 
     /**

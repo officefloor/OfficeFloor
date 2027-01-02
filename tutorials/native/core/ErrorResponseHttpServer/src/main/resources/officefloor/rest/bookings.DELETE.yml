@@ -1,0 +1,2 @@
+cancel:
+  class: net.officefloor.tutorial.errorresponsehttpserver.CancelBookings

@@ -20,6 +20,17 @@
 
 package net.officefloor.activity.managedobject;
 
+import net.officefloor.compile.impl.issues.AbstractCompilerIssues;
+import net.officefloor.compile.impl.issues.DefaultCompilerIssue;
+import net.officefloor.frame.api.build.Indexed;
+import net.officefloor.frame.api.build.None;
+import net.officefloor.frame.api.managedobject.source.ManagedObjectFunctionBuilder;
+import net.officefloor.frame.api.managedobject.source.ManagedObjectSourceContext;
+import org.junit.jupiter.api.function.Executable;
+
+import java.util.ArrayList;
+import java.util.List;
+
 import net.officefloor.activity.compose.build.ComposeArchitect;
 import net.officefloor.activity.compose.build.ComposeEmployer;
 import net.officefloor.activity.managedobject.build.ManagedObjectArchitect;
@@ -196,6 +207,146 @@ public class ManagedObjectTest {
     }
 
     @Test
+    public void configuredQualifiedDependency() throws Throwable {
+        UnqualifiedDependencyService.managedObject = null;
+        this.doTest(UnqualifiedDependencyService.class, ((moArchitect, properties) -> {
+            this.addQualified(moArchitect, properties);
+            moArchitect.addManagedObject("configured", "officefloor/dependencies/configured.yml", properties);
+        }));
+        assertInstanceOf(MockQualifiedManagedObjectTwo.class, UnqualifiedDependencyService.managedObject.dependency, "Should inject by configured qualifier");
+    }
+
+    public static class UnqualifiedDependencyService {
+        public static MockUnqualifiedDependency managedObject;
+        public void service(MockUnqualifiedDependency managedObject) {
+            UnqualifiedDependencyService.managedObject = managedObject;
+        }
+    }
+
+    public static class MockUnqualifiedDependency {
+        private @Dependency MockQualifiedManagedObject dependency;
+    }
+
+    /**
+     * Ensure qualifies all uses of the dependency: by the object, by the object input with a flow and by a start up function.
+     */
+    @Test
+    public void configuredQualifiedDependencyOfSource() throws Throwable {
+        MockDependenciesManagedObjectSource.startupDependency = null;
+        DependenciesService.dependency = null;
+        DependenciesFlowService.dependency = null;
+        this.doTest(DependenciesService.class, ((moArchitect, properties) -> {
+            // Dependencies of input must be process scoped
+            moArchitect.addManagedObject("qualified-one", "officefloor/dependencies/process-one.yml", properties);
+            moArchitect.addManagedObject("qualified-two", "officefloor/dependencies/process-two.yml", properties);
+            moArchitect.addManagedObject("source", "officefloor/dependencies/source.yml", properties);
+        }));
+        assertInstanceOf(MockQualifiedManagedObjectTwo.class, DependenciesService.dependency, "Incorrect dependency of object");
+        assertInstanceOf(MockQualifiedManagedObjectTwo.class, DependenciesFlowService.dependency, "Incorrect dependency of input");
+        assertInstanceOf(MockQualifiedManagedObjectTwo.class, MockDependenciesManagedObjectSource.startupDependency, "Incorrect dependency of start up function");
+    }
+
+    public static class DependenciesService {
+        private static MockQualifiedManagedObject dependency;
+        public void service(MockDependenciesManagedObjectSource managedObject) {
+            dependency = managedObject.dependency;
+        }
+    }
+
+    public static class DependenciesFlowService {
+        private static MockQualifiedManagedObject dependency;
+        public void service(MockDependenciesManagedObjectSource managedObject) {
+            dependency = managedObject.dependency;
+        }
+    }
+
+    public static enum QualifiedKeys {
+        DEPENDENCY
+    }
+
+    @TestSource
+    public static class MockDependenciesManagedObjectSource extends AbstractManagedObjectSource<QualifiedKeys, FlowKeys>
+            implements CoordinatingManagedObject<QualifiedKeys> {
+
+        private static MockQualifiedManagedObject startupDependency;
+
+        private MockQualifiedManagedObject dependency;
+
+        @Override
+        protected void loadSpecification(SpecificationContext context) {
+            // No specification
+        }
+
+        @Override
+        protected void loadMetaData(MetaDataContext<QualifiedKeys, FlowKeys> context) throws Exception {
+            context.setObjectClass(this.getClass());
+            context.setManagedObjectClass(this.getClass());
+            context.addDependency(QualifiedKeys.DEPENDENCY, MockQualifiedManagedObject.class);
+            context.addFlow(FlowKeys.HANDLE_FLOW, null);
+
+            // Provide start up function with dependency
+            ManagedObjectSourceContext<FlowKeys> mosContext = context.getManagedObjectSourceContext();
+            ManagedObjectFunctionBuilder<Indexed, None> startup = mosContext.addManagedFunction("STARTUP",
+                    () -> (functionContext) -> startupDependency = (MockQualifiedManagedObject) functionContext.getObject(0));
+            startup.linkObject(0, mosContext.addFunctionDependency("FUNCTION_DEPENDENCY", MockQualifiedManagedObject.class));
+            mosContext.addStartupFunction("STARTUP", null);
+        }
+
+        @Override
+        public void start(ManagedObjectExecuteContext<FlowKeys> context) throws Exception {
+            context.invokeStartupProcess(FlowKeys.HANDLE_FLOW, null, new MockDependenciesManagedObjectSource(), null);
+        }
+
+        @Override
+        protected ManagedObject getManagedObject() throws Throwable {
+            return new MockDependenciesManagedObjectSource();
+        }
+
+        @Override
+        public void loadObjects(ObjectRegistry<QualifiedKeys> registry) throws Throwable {
+            this.dependency = (MockQualifiedManagedObject) registry.getObject(QualifiedKeys.DEPENDENCY);
+        }
+
+        @Override
+        public Object getObject() throws Throwable {
+            return this;
+        }
+    }
+
+    @Test
+    public void unknownDependency() throws Throwable {
+        this.doIssueTest("unknown", "No dependency of type java.sql.Connection for managed-object unknown (has "
+                + MockQualifiedManagedObject.class.getName() + ")");
+    }
+
+    @Test
+    public void dependencyWithoutQualifier() throws Throwable {
+        this.doIssueTest("blank", "Must configure qualifier for dependency " + MockQualifiedManagedObject.class.getName()
+                + " of managed-object blank");
+    }
+
+    private void addQualified(ManagedObjectArchitect moArchitect, PropertyList properties) throws Exception {
+        moArchitect.addManagedObject("qualified-one", "officefloor/managedobjects/qualified-one.yml", properties);
+        moArchitect.addManagedObject("qualified-two", "officefloor/managedobjects/qualified-two.yml", properties);
+    }
+
+    private void doIssueTest(String name, String expectedIssue) throws Throwable {
+        List<String> issues = new ArrayList<>();
+        CompileOfficeFloor compile = new CompileOfficeFloor();
+        compile.getOfficeFloorCompiler().setCompilerIssues(new AbstractCompilerIssues() {
+            @Override
+            protected void handleDefaultIssue(DefaultCompilerIssue issue) {
+                issues.add(issue.getIssueDescription());
+            }
+        });
+        this.doTest(compile, UnqualifiedDependencyService.class, (moArchitect, properties) -> {
+            moArchitect.addManagedObject("qualified-two", "officefloor/managedobjects/qualified-two.yml", properties);
+            moArchitect.addManagedObject(name, "officefloor/dependencies/" + name + ".yml", properties);
+        }, () -> compile.compileOfficeFloor());
+        assertTrue(issues.contains(expectedIssue), "Should have issue: " + expectedIssue + " but was " + issues);
+    }
+
+    @Test
     public void input() throws Throwable {
         MockInputManagedObjectSource.requiredProperty = null;
         FlowService.parameter = null;
@@ -326,6 +477,14 @@ public class ManagedObjectTest {
 
     private void doTest(Class<?> sectionClass, SetupManagedObjects setup) throws Throwable {
         CompileOfficeFloor compile = new CompileOfficeFloor();
+        this.doTest(compile, sectionClass, setup, () -> {
+            try (OfficeFloor officeFloor = compile.compileAndOpenOfficeFloor()) {
+                CompileOfficeFloor.invokeProcess(officeFloor, "SECTION.service", null);
+            }
+        });
+    }
+
+    private void doTest(CompileOfficeFloor compile, Class<?> sectionClass, SetupManagedObjects setup, Executable run) throws Throwable {
         compile.office((context) -> {
 
             // Load the architects
@@ -342,9 +501,7 @@ public class ManagedObjectTest {
             // Include function to use managed object
             context.addSection("SECTION", sectionClass);
         });
-        try (OfficeFloor officeFloor = compile.compileAndOpenOfficeFloor()) {
-            CompileOfficeFloor.invokeProcess(officeFloor, "SECTION.service", null);
-        }
+        run.execute();
     }
 
 }

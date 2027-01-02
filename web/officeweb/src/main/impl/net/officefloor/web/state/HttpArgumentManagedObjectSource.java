@@ -113,8 +113,10 @@ public class HttpArgumentManagedObjectSource
 				return; // not match location
 			}
 
-			// Load if match on name
-			if (HttpArgumentManagedObjectSource.this.parameterName.equals(name)) {
+			// Load if match on name (HTTP header names are case insensitive)
+			String parameterName = HttpArgumentManagedObjectSource.this.parameterName;
+			if ((location == HttpValueLocation.HEADER) ? parameterName.equalsIgnoreCase(name)
+					: parameterName.equals(name)) {
 				this.value = value;
 			}
 		}

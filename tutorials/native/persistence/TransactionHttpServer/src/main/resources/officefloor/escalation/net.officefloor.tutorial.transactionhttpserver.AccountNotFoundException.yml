@@ -1,0 +1,4 @@
+# Does not list the transaction, so the changes are undone
+handle:
+  class: net.officefloor.tutorial.transactionhttpserver.GlobalExceptionHandler
+  method: accountNotFound

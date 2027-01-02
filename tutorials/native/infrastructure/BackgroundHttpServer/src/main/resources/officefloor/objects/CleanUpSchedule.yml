@@ -1,0 +1,16 @@
+managed-object:
+  source: net.officefloor.tutorial.backgroundhttpserver.CleanUpManagedObjectSource
+  start-after:
+    - net.officefloor.flyway.FlywayMigration
+  outputs:
+    CLEAN_UP: deleteExpired
+
+deleteExpired:
+  class: net.officefloor.tutorial.backgroundhttpserver.DeleteExpiredVouchers
+  govern: [ transaction ]
+  next: schedule
+
+schedule:
+  class: net.officefloor.tutorial.backgroundhttpserver.ScheduleNextCleanUp
+  properties:
+    interval.milliseconds: 3600000

@@ -1,0 +1,115 @@
+~~~
+~~ #%L
+~~ Role HTTP Server Tutorial
+~~ %%
+~~ Copyright (C) 2005 - 2027 Daniel Sagenschneider
+~~ %%
+~~ Licensed under the Apache License, Version 2.0 (the "License");
+~~ you may not use this file except in compliance with the License.
+~~ You may obtain a copy of the License at
+~~ 
+~~      http://www.apache.org/licenses/LICENSE-2.0
+~~ 
+~~ Unless required by applicable law or agreed to in writing, software
+~~ distributed under the License is distributed on an "AS IS" BASIS,
+~~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+~~ See the License for the specific language governing permissions and
+~~ limitations under the License.
+~~ #L%
+~~~
+
+                                               -----------------------
+                                               Role Tutorial
+                                               -----------------------
+                                                Daniel Sagenschneider
+                                               -----------------------
+
+Role Tutorial
+
+  This tutorial demonstrates restricting REST endpoints to the users with a role.
+
+  The example used in this tutorial is a shop.  Anyone may see its hours, staff may see the roster, and only the manager may see the pay or close the shop.
+
+  {{{https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/security/RoleHttpServer}Tutorial Source}}
+
+
+
+*Users and their roles
+
+  The {{{../AuthenticationHttpServer/index.html}Authentication tutorial}} covers configuring how users log in.  This tutorial uses Basic authentication:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/security/Basic.yml|ignoreDownloadError=false}
+
+  The users, and their roles, are provided by a <<<CredentialStore>>>:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/rolehttpserver/UserStore.java|ignoreDownloadError=false}
+
+  Use a slow password hash, such as bcrypt, for users of your own in production.  Most applications instead have another service log in the user, such as by {{{../JwtHttpServer/index.html}JWT}}.
+
+
+
+*Restricting a path
+
+  A file named by only the path, with no method, applies to all endpoints below the path.  The following is <<<staff.yml>>>:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/rest/staff.yml|ignoreDownloadError=false}
+
+  <<<Basic>>> is the name of the file in <<<officefloor/security>>>.  As this covers endpoints added later, they can not be forgotten.  The functions have nothing of security in them:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/rolehttpserver/RespondWithRoster.java|ignoreDownloadError=false}
+
+
+
+*Restricting an endpoint
+
+  An endpoint is restricted within its <<<composition>>>.  The nearest <<<any-role>>> is used, so this replaces that of the path:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/rest/staff/pay.GET.yml|ignoreDownloadError=false}
+
+  Use <<<all-roles>>> when the user must have every one of the roles.  These add to the <<<all-roles>>> of the path, unless <<<inherit-all-roles: false>>>.
+
+
+
+*Restricting a function
+
+  The <<<@HttpAccess>>> annotation restricts the function, wherever it is used:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/rolehttpserver/CloseShop.java|ignoreDownloadError=false}
+
+  Prefer the YAML, as who may use the endpoint is then seen with the endpoint.
+
+
+
+*Using the user
+
+  A function with <<<HttpAccessControl>>> requires the user to be logged in, with any role:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/rolehttpserver/RespondWithProfile.java|ignoreDownloadError=false}
+
+  Roles are for what a kind of user may do.  Whether a record belongs to the user is a check in a function, as shown in the {{{../../native-core/ApplicationHttpServer/index.html}Application tutorial}}.
+
+
+
+*401 or 403
+
+  OfficeFloor responds before the restricted function is run:
+
+  * <<<401>>> when not logged in, or the password is wrong
+
+  * <<<403>>> when logged in, but without the role
+
+  []
+
+
+
+*Unit Test
+
+  The following tests each endpoint with each kind of user:
+
+%{snippet|id=tutorial|file=${basedir}/src/test/java/net/officefloor/tutorial/rolehttpserver/RoleHttpServerTest.java|ignoreDownloadError=false}
+
+
+
+Next
+
+  The {{{../JwtHttpServer/index.html}next tutorial}} covers JWT security - a single-server application with combined JWT security and authority.

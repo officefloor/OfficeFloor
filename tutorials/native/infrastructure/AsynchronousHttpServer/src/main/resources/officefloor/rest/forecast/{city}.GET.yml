@@ -1,0 +1,13 @@
+fetch:
+  class: net.officefloor.tutorial.asynchronoushttpserver.FetchForecast
+  properties:
+    forecast.url: http://localhost:8080
+  next: respond
+  escalations:
+    net.officefloor.tutorial.asynchronoushttpserver.ForecastUnavailableException: unavailable
+
+respond:
+  class: net.officefloor.tutorial.asynchronoushttpserver.RespondWithForecast
+
+unavailable:
+  class: net.officefloor.tutorial.asynchronoushttpserver.HandleForecastUnavailable

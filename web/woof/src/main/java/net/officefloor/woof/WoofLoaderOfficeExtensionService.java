@@ -268,14 +268,14 @@ public class WoofLoaderOfficeExtensionService implements OfficeExtensionService,
 				woofLoader.loadWoofConfiguration(woofContext);
 			}
 
-			// Load escalation handlers
-			EscalationEmployer.employEscalationArchitect(officeArchitect, compose, context)
-					.addEscalations(escalationDirectory, composeProperties);
-
 			// Load governance
 			GovernanceArchitect governanceArchitect = GovernanceEmployer.employGovernanceArchitect(officeArchitect, compose, context);
 			Map<String, OfficeGovernance> governances = governanceArchitect.addGovernances(governDirectory, composeProperties);
 			governances.forEach(compose::addGovernance);
+
+			// Load escalation handlers (after governance, as handlers may require governance)
+			EscalationEmployer.employEscalationArchitect(officeArchitect, compose, context)
+					.addEscalations(escalationDirectory, composeProperties);
 
 			// Load the HTTP Security and configure security
 			Map<String, HttpSecurityBuilder> securityBuilders = security.addHttpSecurities(securityDirectory, composeProperties);

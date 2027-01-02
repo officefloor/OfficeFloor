@@ -1,0 +1,12 @@
+identify:
+  class: net.officefloor.tutorial.applicationhttpserver.user.IdentifyGuest
+  next: load
+
+load:
+  class: net.officefloor.tutorial.applicationhttpserver.booking.LoadBookings
+  govern: [ transaction ]
+  next: respond
+
+respond:
+  class: net.officefloor.tutorial.applicationhttpserver.booking.RespondWithBookings
+  govern: [ transaction ]

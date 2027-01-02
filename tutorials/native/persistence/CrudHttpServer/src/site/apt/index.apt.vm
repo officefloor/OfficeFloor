@@ -1,0 +1,188 @@
+~~~
+~~ #%L
+~~ CRUD HTTP Server Tutorial
+~~ %%
+~~ Copyright (C) 2005 - 2027 Daniel Sagenschneider
+~~ %%
+~~ Licensed under the Apache License, Version 2.0 (the "License");
+~~ you may not use this file except in compliance with the License.
+~~ You may obtain a copy of the License at
+~~ 
+~~      http://www.apache.org/licenses/LICENSE-2.0
+~~ 
+~~ Unless required by applicable law or agreed to in writing, software
+~~ distributed under the License is distributed on an "AS IS" BASIS,
+~~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+~~ See the License for the specific language governing permissions and
+~~ limitations under the License.
+~~ #L%
+~~~
+
+                                               -----------------------
+                                               CRUD Tutorial
+                                               -----------------------
+                                                Daniel Sagenschneider
+                                               -----------------------
+
+CRUD Tutorial
+
+  This tutorial demonstrates creating, reading, updating and deleting by REST endpoints, with the data stored by JPA.
+
+  Each endpoint is small functions joined together in YAML.  The same functions are used again by the other endpoints.
+
+  {{{https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/persistence/CrudHttpServer}Tutorial Source}}
+
+
+
+*Endpoints
+
+  The example used in this tutorial is a library of books:
+
+*----------------------------+------------------------+------------------------------------+
+|| Request                   || Response             || Functions
+*----------------------------+------------------------+------------------------------------+
+| GET /books                 | 200 with the books     | load, respond
+*----------------------------+------------------------+------------------------------------+
+| POST /books                | 201 with the new book  | validate, build, save, respond
+*----------------------------+------------------------+------------------------------------+
+| GET /books/\{id\}        | 200 with the book      | load, respond
+*----------------------------+------------------------+------------------------------------+
+| PUT /books/\{id\}        | 200 with the book      | validate, load, apply, save, respond
+*----------------------------+------------------------+------------------------------------+
+| DELETE /books/\{id\}     | 204 with no content    | load, delete, respond
+*----------------------------+------------------------+------------------------------------+
+
+
+
+*Update
+
+  The update uses the most functions, so is explained first.  The path and method of the endpoint are the name of its file, <<<officefloor/rest/books/\{id\}.PUT.yml>>>:
+
+%{snippet|file=${basedir}/target/site-snippets/books/id.PUT.yml|ignoreDownloadError=false}
+
+
+**Validate
+
+  The request body is a class annotated with <<<@HttpObject>>>.  Any function may have it as a parameter.
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/crudhttpserver/BookRequest.java|ignoreDownloadError=false}
+
+  The request is checked first, so that nothing is loaded for an invalid request:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/crudhttpserver/ValidateBook.java|ignoreDownloadError=false}
+
+
+**Load
+
+  The book is loaded, and passed to the later functions by the <<<Out>>> variable.  See the {{{../../native-core/VariableHttpServer/index.html}Variables tutorial}} for more details.
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/crudhttpserver/LoadBook.java|ignoreDownloadError=false}
+
+  Path parameters are always a <<<String>>>.  An identifier that is not a number can not be a book, so is also not found.
+
+
+**Apply
+
+  The <<<@Val>>> is the same book that was loaded, not a copy.  Changing it is seen by the later functions.
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/crudhttpserver/ApplyBook.java|ignoreDownloadError=false}
+
+
+**Save
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/crudhttpserver/SaveBook.java|ignoreDownloadError=false}
+
+
+**Respond
+
+  The response is its own class, so that changes to the database do not change the response by accident.
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/crudhttpserver/RespondWithBook.java|ignoreDownloadError=false}
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/crudhttpserver/BookResponse.java|ignoreDownloadError=false}
+
+
+
+*Create
+
+  The create uses the same functions to validate and save.  Only building the new book, and responding with 201, are different.
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/rest/books.POST.yml|ignoreDownloadError=false}
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/crudhttpserver/BuildBook.java|ignoreDownloadError=false}
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/crudhttpserver/RespondWithBookCreated.java|ignoreDownloadError=false}
+
+
+
+*Delete
+
+  The delete uses the same function to load the book, so responds with the same 404 should there be no such book:
+
+%{snippet|file=${basedir}/target/site-snippets/books/id.DELETE.yml|ignoreDownloadError=false}
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/crudhttpserver/DeleteBook.java|ignoreDownloadError=false}
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/crudhttpserver/RespondWithNoContent.java|ignoreDownloadError=false}
+
+
+
+*Read
+
+  One book:
+
+%{snippet|file=${basedir}/target/site-snippets/books/id.GET.yml|ignoreDownloadError=false}
+
+  All the books:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/rest/books.GET.yml|ignoreDownloadError=false}
+
+
+
+*Repository
+
+  The repository is a plain class.  It is made available for dependency injection by the file <<<officefloor/objects/BookRepository.yml>>>:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/objects/BookRepository.yml|ignoreDownloadError=false}
+
+  The <<<@Dependency>>> annotation injects its own dependencies:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/crudhttpserver/BookRepository.java|ignoreDownloadError=false}
+
+  The <<<EntityManager>>> is also configured in <<<officefloor/objects/>>>:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/objects/EntityManager.yml|ignoreDownloadError=false}
+
+
+
+*Transaction
+
+  Every function using the book lists the <<<transaction>>>, so that all the work is either done or undone.  It is configured by <<<officefloor/govern/transaction.yml>>>:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/govern/transaction.yml|ignoreDownloadError=false}
+
+  See the {{{../TransactionHttpServer/index.html}Transaction tutorial}} for how exceptions undo the changes.
+
+
+
+*Errors
+
+  The functions throw an exception when they can not continue.  The handler for every endpoint is a file in <<<officefloor/escalation/>>> named by the exception:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/escalation/net.officefloor.tutorial.crudhttpserver.BookNotFoundException.yml|ignoreDownloadError=false}
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/crudhttpserver/HandleBookNotFound.java|ignoreDownloadError=false}
+
+  See the {{{../../native-core/ErrorResponseHttpServer/index.html}Error Response tutorial}} for more details.
+
+
+
+*Unit Test
+
+%{snippet|id=tutorial|file=${basedir}/src/test/java/net/officefloor/tutorial/crudhttpserver/CrudHttpServerTest.java|ignoreDownloadError=false}
+
+
+
+Next
+
+  The {{{../QualifierHttpServer/index.html}next tutorial}} covers using two databases.

@@ -27,6 +27,8 @@ import java.nio.channels.FileChannel;
 import java.io.PrintWriter;
 import java.io.Serializable;
 import java.nio.charset.Charset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -165,6 +167,12 @@ public class ProcessAwareHttpResponse<B> implements HttpResponse, HttpExternalRe
 	private HttpEscalationHandler escalationHandler = null;
 
 	/**
+	 * {@link HttpHeader} instances to keep on sending an error. May be
+	 * <code>null</code>.
+	 */
+	private List<HttpHeader> errorHeaders = null;
+
+	/**
 	 * <code>Content-Type</code> value.
 	 */
 	private HttpHeaderValue contentType = null;
@@ -280,7 +288,7 @@ public class ProcessAwareHttpResponse<B> implements HttpResponse, HttpExternalRe
 			this.isSent = false;
 
 			// Reset the response to send an error
-			this.unsafeReset();
+			this.unsafeResetForError();
 
 			// Provide status and headers
 			this.loadErrorStatusAndHeaders(escalation);
@@ -318,7 +326,7 @@ public class ProcessAwareHttpResponse<B> implements HttpResponse, HttpExternalRe
 					escalation = internalServerError;
 
 					// Reset the response to send generic error
-					this.unsafeReset();
+					this.unsafeResetForError();
 
 					// Provide status and headers
 					this.loadErrorStatusAndHeaders(escalation);
@@ -527,6 +535,20 @@ public class ProcessAwareHttpResponse<B> implements HttpResponse, HttpExternalRe
 
 		// Release the buffers
 		this.bufferPoolOutputStream.clear();
+	}
+
+	/**
+	 * Unsafe reset {@link HttpResponse} to send an error.
+	 * 
+	 * @throws IOException If fails to reset.
+	 */
+	private void unsafeResetForError() throws IOException {
+		this.unsafeReset();
+		if (this.errorHeaders != null) {
+			for (HttpHeader header : this.errorHeaders) {
+				this.headers.addHeader(header.getName(), header.getValue());
+			}
+		}
 	}
 
 	/**
@@ -786,6 +808,24 @@ public class ProcessAwareHttpResponse<B> implements HttpResponse, HttpExternalRe
 		public void close() throws IOException {
 			ProcessAwareHttpResponse.this.unsafeGetEntityWriter().close();
 		}
+	}
+
+	@Override
+	public void keepHeadersForError() {
+		this.safe(() -> {
+
+			// Keep the current headers (typically none)
+			this.errorHeaders = null;
+			for (HttpHeader header : this.headers) {
+				if (this.errorHeaders == null) {
+					this.errorHeaders = new ArrayList<>();
+				}
+				this.errorHeaders.add(header);
+			}
+
+			// Void return
+			return null;
+		});
 	}
 
 	@Override

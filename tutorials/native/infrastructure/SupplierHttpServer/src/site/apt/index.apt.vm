@@ -1,0 +1,89 @@
+~~~
+~~ #%L
+~~ Supplier HTTP Server Tutorial
+~~ %%
+~~ Copyright (C) 2005 - 2027 Daniel Sagenschneider
+~~ %%
+~~ Licensed under the Apache License, Version 2.0 (the "License");
+~~ you may not use this file except in compliance with the License.
+~~ You may obtain a copy of the License at
+~~ 
+~~      http://www.apache.org/licenses/LICENSE-2.0
+~~ 
+~~ Unless required by applicable law or agreed to in writing, software
+~~ distributed under the License is distributed on an "AS IS" BASIS,
+~~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+~~ See the License for the specific language governing permissions and
+~~ limitations under the License.
+~~ #L%
+~~~
+
+                                               -----------------------
+                                               Supplier Tutorial
+                                               -----------------------
+                                                Daniel Sagenschneider
+                                               -----------------------
+
+Supplier Tutorial
+
+  This tutorial demonstrates using the objects of another library for dependency injection.
+
+  Objects are normally configured one at a time in <<<officefloor/objects/>>>.  Some libraries create a number of objects themselves, and must be started and closed.  A supplier provides all the objects of such a library by one file.
+
+  {{{https://github.com/officefloor/OfficeFloor/tree/master/tutorials/native/infrastructure/SupplierHttpServer}Tutorial Source}}
+
+
+
+*The library
+
+  The following stands in for the library of someone else.  It provides two objects and must be closed:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/supplierhttpserver/CurrencyLibrary.java|ignoreDownloadError=false}
+
+
+
+*Writing the supplier
+
+  The supplier starts the library, provides its objects and closes it with the application:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/supplierhttpserver/CurrencySupplierSource.java|ignoreDownloadError=false}
+
+  Each object is provided by a <<<ManagedObjectSource>>>.  As the library has already created the objects, it only returns them:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/supplierhttpserver/SuppliedObject.java|ignoreDownloadError=false}
+
+  The same object is used by every request, so must be safe for use by many threads.
+
+  The first parameter of <<<addManagedObjectSource>>> is the qualifier, for when the library provides two objects of the same type.  See the {{{../../native-persistence/QualifierHttpServer/index.html}Qualifier tutorial}}.
+
+
+
+*Configuring the supplier
+
+  The supplier is a file in the <<<officefloor/suppliers/>>> directory, with any properties it requires:
+
+%{snippet|file=${basedir}/src/main/resources/officefloor/suppliers/currency.yml|ignoreDownloadError=false}
+
+
+
+*Using the objects
+
+  The objects are injected the same as any other:
+
+%{snippet|id=tutorial|file=${basedir}/src/main/java/net/officefloor/tutorial/supplierhttpserver/ConvertCurrency.java|ignoreDownloadError=false}
+
+
+
+*Unit Test
+
+%{snippet|id=tutorial|file=${basedir}/src/test/java/net/officefloor/tutorial/supplierhttpserver/SupplierHttpServerTest.java|ignoreDownloadError=false}
+
+  The following checks the library is started once, and is closed with the application:
+
+%{snippet|id=close|file=${basedir}/src/test/java/net/officefloor/tutorial/supplierhttpserver/SupplierHttpServerTest.java|ignoreDownloadError=false}
+
+
+
+Next
+
+  Return to the {{{../../../index.html}tutorials}}.
