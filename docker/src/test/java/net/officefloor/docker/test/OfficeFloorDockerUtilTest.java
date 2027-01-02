@@ -40,8 +40,8 @@ import com.github.dockerjava.api.model.Network;
 import com.github.dockerjava.core.DefaultDockerClientConfig;
 import com.github.dockerjava.core.DockerClientConfig;
 import com.github.dockerjava.core.DockerClientImpl;
-import com.github.dockerjava.httpclient5.ApacheDockerHttpClient;
 import com.github.dockerjava.transport.DockerHttpClient;
+import com.github.dockerjava.zerodep.ZerodepDockerHttpClient;
 
 import net.officefloor.frame.test.FileTestSupport;
 import net.officefloor.frame.test.LogTestSupport;
@@ -65,7 +65,7 @@ public class OfficeFloorDockerUtilTest {
 	@BeforeAll
 	public static void createDocker() {
 		DockerClientConfig dockerConfig = DefaultDockerClientConfig.createDefaultConfigBuilder().build();
-		DockerHttpClient dockerHttpClient = new ApacheDockerHttpClient.Builder()
+		DockerHttpClient dockerHttpClient = new ZerodepDockerHttpClient.Builder()
 				.dockerHost(dockerConfig.getDockerHost()).sslConfig(dockerConfig.getSSLConfig()).maxConnections(100)
 				.connectionTimeout(Duration.ofSeconds(30)).responseTimeout(Duration.ofSeconds(45)).build();
 		docker = DockerClientImpl.getInstance(dockerConfig, dockerHttpClient);
