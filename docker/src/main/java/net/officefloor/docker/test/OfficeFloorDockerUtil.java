@@ -51,8 +51,8 @@ import com.github.dockerjava.api.model.ResponseItem.ProgressDetail;
 import com.github.dockerjava.core.DefaultDockerClientConfig;
 import com.github.dockerjava.core.DockerClientConfig;
 import com.github.dockerjava.core.DockerClientImpl;
-import com.github.dockerjava.httpclient5.ApacheDockerHttpClient;
 import com.github.dockerjava.transport.DockerHttpClient;
+import com.github.dockerjava.zerodep.ZerodepDockerHttpClient;
 
 /**
  * Docker wrapper for running third party services (typically for testing).
@@ -278,7 +278,7 @@ public class OfficeFloorDockerUtil {
 	 */
 	private static DockerClient getDockerClient() {
 		DockerClientConfig dockerConfig = DefaultDockerClientConfig.createDefaultConfigBuilder().build();
-		DockerHttpClient dockerHttpClient = new ApacheDockerHttpClient.Builder()
+		DockerHttpClient dockerHttpClient = new ZerodepDockerHttpClient.Builder()
 				.dockerHost(dockerConfig.getDockerHost()).sslConfig(dockerConfig.getSSLConfig()).maxConnections(100)
 				.connectionTimeout(Duration.ofSeconds(30)).responseTimeout(Duration.ofSeconds(45)).build();
 		return DockerClientImpl.getInstance(dockerConfig, dockerHttpClient);
